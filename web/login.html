@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · RedPhoto Studio</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .pin { font-size: 22px !important; letter-spacing: .5em; text-align: center; height: 48px !important; }
+</style>
+</head>
+<body>
+<div class="auth">
+  <form class="auth-card" id="f">
+    <span class="wordmark">red<span class="mate">photo</span></span>
+    <div><h1>Sign in</h1><p class="muted" style="margin-top:6px">Type your own PIN.</p></div>
+    <input class="pin" id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" autofocus>
+    <button class="btn primary big wide">Sign in</button>
+  </form>
+</div>
+<script src="/static/js/common.js"></script>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    const r = await SF.api('/api/login', { pin: document.getElementById('pin').value });
+    const next = new URLSearchParams(location.search).get('next') || r.home || '/';
+    location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/';
+  } catch (err) { SF.toast(err.message, true); document.getElementById('pin').select(); }
+});
+</script>
+</body>
+</html>

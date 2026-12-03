@@ -1,0 +1,471 @@
+"""The work after payment, as jobs that survive a power cut: edit, print, deliver.
+
+Each job is safe to run again. Edits already saved are kept; prints already sent are never sent again; a print
+that was going out when the power went is marked "unknown" and waits for staff to say whether it came out.
+On start, jobs that were running go back in the queue.
+
+Order life: picked (customer chose) > billed > paid > editing > review (staff approve, if switched on) > printing >
+sending > ready > given. void at any point.
+"""
+import os
+import threading
+import time
+import traceback
+
+from PIL import Image
+
+from . import agent, delivery, imaging, printing
+from .common import (event, jl, log, now, now_s, q, q1, session_dir, settings, tx, x)
+from .billing import bill_path
+
+import datetime as dt
+import json
+
+
+class Waiting(Exception):
+    """The job needs a person before it can go on."""
+
+
+class Retry(Exception):
+    """Try again later (a network or printer hiccup)."""
+
+
+def _dumps(v):
+    return json.dumps(v, ensure_ascii=False)
+
+
+def enqueue(order_id, kind, reprint_id=None, delay=0):
+    with tx() as c:
+        r = c.execute("SELECT id FROM jobs WHERE order_id=? AND kind=? AND status IN ('queued','running','waiting') AND COALESCE(reprint_id,0)=?",
+                      (order_id, kind, reprint_id or 0)).fetchone()
+        if r:
+            return r['id']
+        ra = (now() + dt.timedelta(seconds=delay)).isoformat(sep=' ') if delay else None
+        cur = c.execute('INSERT INTO jobs(order_id, kind, status, created_at, updated_at, run_after, reprint_id) VALUES(?,?,?,?,?,?,?)',
+                        (order_id, kind, 'queued', now_s(), now_s(), ra, reprint_id))
+        return cur.lastrowid
+
+
+def set_order(order_id, **f):
+    if not f:
+        return
+    keys = ', '.join(f'{k}=?' for k in f)
+    x(f'UPDATE orders SET {keys}, version=COALESCE(version,1)+1 WHERE id=?', (*f.values(), order_id))
+
+
+def on_paid(order_id):
+    set_order(order_id, status='editing', error=None)
+    enqueue(order_id, 'edit')
+
+
+def resume():
+    """After a restart or power cut: put interrupted work back in the queue."""
+    n = x("UPDATE jobs SET status='queued', updated_at=? WHERE status='running'", (now_s(),))
+    x("UPDATE prints SET status='unknown', updated_at=? WHERE status='sending'", (now_s(),))
+    for o in q("SELECT id, status FROM orders WHERE status IN ('paid','editing','printing','sending')"):
+        active = q1("SELECT id FROM jobs WHERE order_id=? AND status IN ('queued','running','waiting','failed') AND reprint_id IS NULL", (o['id'],))
+        if active:
+            continue
+        kind = {'paid': 'edit', 'editing': 'edit', 'printing': 'print', 'sending': 'deliver'}[o['status']]
+        if o['status'] == 'paid':
+            set_order(o['id'], status='editing')
+        enqueue(o['id'], kind)
+        log.info('resumed order %s at %s', o['id'], kind)
+
+
+def claim(kinds):
+    with tx() as c:
+        r = c.execute(f"SELECT * FROM jobs WHERE status='queued' AND kind IN ({','.join('?' * len(kinds))}) "
+                      "AND (run_after IS NULL OR run_after<=?) ORDER BY id LIMIT 1", (*kinds, now_s())).fetchone()
+        if not r:
+            return None
+        c.execute("UPDATE jobs SET status='running', attempts=attempts+1, updated_at=? WHERE id=?", (now_s(), r['id']))
+        d = dict(r)
+        d['attempts'] += 1
+        return d
+
+
+def _order(oid):
+    o = q1('SELECT * FROM orders WHERE id=?', (oid,))
+    if not o:
+        raise RuntimeError(f'order {oid} is gone')
+    return o
+
+
+# ---------------------------------------------------------------- edit
+
+NEUTRAL = {k: v[2] for k, v in imaging.RANGES.items()}
+
+
+def _edit_row(oid, pid):
+    return q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (oid, pid))
+
+
+def _render_edit(o, p, recipe, faces_list, source, flags, note, auto=None):
+    st = settings()
+    im = imaging.load(p['orig'], max_edge=int(st['editing'].get('digital_long_edge') or 4000))
+    out, faces_edit = imaging.render(im, recipe, faces_list)
+    out = imaging.sharpen(out, recipe.get('sharpen', 0) * 0.6, 1.0)
+    edited = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}.jpg")
+    imaging.save_jpeg(out, edited, quality=92)
+    pv = out.copy()
+    pv.thumbnail((1400, 1400), Image.LANCZOS)
+    preview = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}_pv.jpg")
+    imaging.save_jpeg(pv, preview, quality=84)
+    row = _edit_row(o['id'], p['id'])
+    if auto is not None:
+        auto = dict(auto, faces_edit=faces_edit)
+    if row:
+        a = dict(jl(row['auto'], {}) if auto is None else auto, faces_edit=faces_edit)
+        x('UPDATE edits SET recipe=?, auto=?, source=?, flags=?, note=?, edited=?, preview=?, version=version+1, updated_at=? WHERE id=?',
+          (_dumps(recipe), _dumps(a), source, _dumps(flags or []), note, edited, preview, now_s(), row['id']))
+    else:
+        x('INSERT INTO edits(order_id, photo_id, recipe, auto, source, flags, note, edited, preview, version, updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?)',
+          (o['id'], p['id'], _dumps(recipe), _dumps(auto or {'faces_edit': faces_edit}), source, _dumps(flags or []), note, edited, preview, now_s()))
+
+
+def do_edit(job):
+    o = _order(job['order_id'])
+    if o['status'] in ('void', 'given'):
+        return
+    st = settings()
+    ids = jl(o['photo_ids'], [])
+    todo = []
+    for pid in ids:
+        e = _edit_row(o['id'], pid)
+        if e and e['edited'] and os.path.exists(e['edited']):
+            continue
+        p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+        if not p or not os.path.exists(p['orig'] or ''):
+            raise RuntimeError(f'photo {pid} is missing on disk')
+        small = imaging.load(p['orig'], max_edge=1024)
+        fl = imaging.faces(small)
+        auto = imaging.auto_recipe(small, fl)
+        pk = jl(o['package'], {})
+        if pk.get('kind') == 'passport':
+            auto['straighten'] = 1.0
+            auto['white_bg'] = 1.0 if pk.get('white_background') else 0.0
+        todo.append({'p': p, 'faces': fl, 'auto': auto, 'baseline': imaging.apply(small, auto, fl)})
+    if todo:
+        deltas, source, why = [{} for _ in todo], 'auto', ''
+        if st['editing'].get('ai'):
+            try:
+                deltas = agent.review([t['baseline'] for t in todo])
+                source = 'claude'
+            except agent.ClaudeUnavailable as e:
+                why = str(e)
+                event('agent', f'automatic edit only ({why})', o['id'])
+            except Exception as e:
+                why = f'Claude answer unusable: {e}'
+                event('agent', f'automatic edit only ({why})', o['id'])
+        skin_max = float(st['editing'].get('skin_smooth_max', 0.2))
+        passport = jl(o['package'], {}).get('kind') == 'passport'
+        for t, d in zip(todo, deltas):
+            recipe = imaging.combine(t['auto'], d, skin_max)
+            flags = [f for f in (d.get('flags') or []) if isinstance(f, str)][:5]
+            note = str(d.get('note') or why or '')[:140]
+            if passport and not t['faces']:
+                flags.insert(0, 'no_face')
+                note = 'No face found for the passport photo. Use a straight on photo.'
+            _render_edit(o, t['p'], recipe, t['faces'], source, flags, note, auto={'auto': t['auto'], 'faces': t['faces'], 'agent': recipe})
+        event('edit', f'{len(todo)} photo(s) edited ({source})', o['id'])
+    o = _order(o['id'])
+    if o['status'] != 'editing':
+        return
+    if st['editing'].get('approve_before_print', True):
+        set_order(o['id'], status='review')
+    else:
+        approve(o['id'])
+
+
+def approve(order_id):
+    o = _order(order_id)
+    if o['status'] not in ('review', 'editing'):
+        raise ValueError(f'order is {o["status"]}')
+    pkg = jl(o['package'], {})
+    from . import staff
+    by = staff.who()[2] or None
+    if pkg.get('kind') == 'digital':
+        set_order(order_id, status='sending', error=None, approved_by=by)
+        enqueue(order_id, 'deliver')
+    else:
+        set_order(order_id, status='printing', error=None, approved_by=by)
+        enqueue(order_id, 'print')
+    event('approve', 'edits approved', order_id)
+
+
+NUDGES = {'brighter': ('exposure', 0.25), 'darker': ('exposure', -0.25), 'warmer': ('warmth', 0.04), 'cooler': ('warmth', -0.04),
+          'smoother': ('skin_smooth', 0.08), 'natural': ('skin_smooth', -1.0)}
+
+
+def edit_photo(order_id, photo_id, action, custom=None):
+    """Staff touch on one photo while reviewing: brighter, darker, warmer, cooler, smoother, natural (no smoothing),
+    original (no edit, only the crop), auto (automatic edit only), redo (ask the agent again)."""
+    o = _order(order_id)
+    if o['status'] not in ('review', 'editing', 'printing', 'sending', 'ready', 'given'):
+        raise ValueError('this order is not edited yet')
+    e = _edit_row(order_id, photo_id)
+    p = q1('SELECT * FROM photos WHERE id=?', (photo_id,))
+    if not e or not p:
+        raise ValueError('no edit for this photo')
+    auto = jl(e['auto'], {})
+    fl = auto.get('faces') or []
+    if action == 'redo':
+        if o['status'] != 'review':
+            raise ValueError('redo works while reviewing')
+        x('DELETE FROM edits WHERE id=?', (e['id'],))
+        set_order(order_id, status='editing')
+        enqueue(order_id, 'edit')
+        return
+    recipe = jl(e['recipe'], {})
+    skin_max = float(settings()['editing'].get('skin_smooth_max', 0.2))
+    source = e['source'] or 'auto'
+    if action in NUDGES:
+        k, v = NUDGES[action]
+        recipe[k] = recipe.get(k, 0) + v
+        recipe = imaging.clamp_recipe(recipe, max(skin_max, 0.3) if action == 'smoother' else skin_max)
+        source = source.split(' ')[0] + ' + staff'
+    elif action == 'original':
+        recipe = dict(NEUTRAL, sharpen=0.0)
+        source = 'original'
+    elif action == 'auto':
+        recipe = imaging.clamp_recipe(auto.get('auto') or NEUTRAL, skin_max)
+        source = 'auto'
+    elif action == 'set':
+        recipe = imaging.clamp_recipe(dict(recipe, **(custom or {})), max(skin_max, 0.4))
+        source = source.split(' ')[0] + ' + staff'
+    else:
+        raise ValueError('unknown action')
+    _render_edit(o, p, recipe, fl, source, jl(e['flags'], []), e['note'])
+    # prints made from the old edit must be made again
+    x("DELETE FROM prints WHERE order_id=? AND photo_id=? AND status IN ('ready','new')", (order_id, photo_id))
+    event('edit', f'photo {photo_id}: {action}', order_id)
+
+
+# ---------------------------------------------------------------- print
+
+def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
+    """Makes the print files (once) and their rows."""
+    st = settings()
+    dpi = int(st['printing'].get('dpi') or 300)
+    s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    bill = o['bill_no'] or f"ORDER{o['id']}"
+    tag = f"_R{reprint_id}" if reprint_id else ''
+    all_ids = jl(o['photo_ids'], [])
+    n = len(all_ids)
+    for pid in photo_ids:
+        e = _edit_row(o['id'], pid)
+        if not e or not os.path.exists(e['edited'] or ''):
+            raise RuntimeError(f'photo {pid} has no edit yet')
+        idx = all_ids.index(pid) + 1 if pid in all_ids else 0
+        ea = jl(e['auto'], {}) or {}
+        faces = ea.get('faces_edit') or ea.get('faces') or []
+        im = Image.open(e['edited']).convert('RGB')
+        if pkg.get('kind') == 'passport':
+            size = pkg.get('sheet_size', '6x4')
+            one = imaging.passport_crop(im, pkg.get('spec', '35x45'), faces, bool(pkg.get('white_background')))
+            out, _ = imaging.passport_sheet(one, pkg.get('spec', '35x45'), size, dpi, f"{bill}   {s.get('name') or ''}   {idx:02d}")
+            name = f"{bill}{tag}_{idx:02d}_passport_{size}.jpg"
+            cp = copies or int(pkg.get('sheets') or 1)
+        else:
+            size = pkg.get('print_size', '6x4')
+            out = imaging.render_print(im, size, dpi, faces, 0.15)
+            name = f"{bill}{tag}_{idx:02d}of{n:02d}_{size}.jpg"
+            cp = copies or int(pkg.get('copies') or 1)
+        path = session_dir(o['session_id'], 'print', name)
+        imaging.save_jpeg(out, path, quality=95, dpi=dpi)
+        x('INSERT INTO prints(order_id, photo_id, file, size, copies, status, reprint_id, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
+          (o['id'], pid, path, size, cp, 'ready', reprint_id, now_s(), now_s()))
+
+
+def do_print(job):
+    o = _order(job['order_id'])
+    if o['status'] == 'void':
+        return
+    pkg = jl(o['package'], {})
+    rid = job.get('reprint_id')
+    if pkg.get('kind') == 'digital' and not rid:
+        set_order(o['id'], status='sending')
+        enqueue(o['id'], 'deliver')
+        return
+    cond = 'reprint_id=?' if rid else 'reprint_id IS NULL'
+    args = (o['id'], rid) if rid else (o['id'],)
+    rows = q(f'SELECT * FROM prints WHERE order_id=? AND {cond} ORDER BY id', args)
+    want = jl(o['photo_ids'], [])
+    copies = None
+    if rid:
+        r = q1('SELECT * FROM reprints WHERE id=?', (rid,))
+        want, copies = jl(r['photo_ids'], []), int(r['copies'] or 1)
+    have = {r['photo_id'] for r in rows}
+    missing = [p for p in want if p not in have]
+    if missing:
+        _print_rows_for(o, pkg, missing, copies, rid)
+        rows = q(f'SELECT * FROM prints WHERE order_id=? AND {cond} ORDER BY id', args)
+    if any(r['status'] == 'unknown' for r in rows):
+        raise Waiting('the power or the program stopped while a print was going out: check the printer, then say if it came out')
+    s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    total = len(rows)
+    for i, r in enumerate(rows):
+        if r['status'] == 'sent':
+            continue
+        if _order(o['id'])['status'] == 'void':            # voided while printing: stop here
+            return
+        x("UPDATE prints SET status='sending', updated_at=? WHERE id=?", (now_s(), r['id']))
+        doc = f"{o['bill_no']} {i + 1}of{total} {s.get('name') or ''}".strip()
+        try:
+            detail = printing.send(r['file'], r['size'], r['copies'], doc)
+        except printing.PrintUnsure as e:
+            x("UPDATE prints SET status='unknown', detail=?, updated_at=? WHERE id=?", (str(e)[:300], now_s(), r['id']))
+            raise Waiting(f'{e}: check the printer, then say if it came out')
+        except Exception as e:
+            x("UPDATE prints SET status='ready', detail=?, updated_at=? WHERE id=?", (str(e)[:300], now_s(), r['id']))
+            raise
+        x("UPDATE prints SET status='sent', detail=?, updated_at=? WHERE id=?", (detail[:300], now_s(), r['id']))
+    event('print', f'{total} print file(s) sent' + (f' (reprint {rid})' if rid else ''), o['id'])
+    if not rid:
+        o = _order(o['id'])
+        if o['status'] == 'printing':
+            set_order(o['id'], status='sending')
+            enqueue(o['id'], 'deliver')
+
+
+def confirm_prints(order_id, came_out):
+    x(f"UPDATE prints SET status=?, updated_at=? WHERE order_id=? AND status='unknown'", ('sent' if came_out else 'ready', now_s(), order_id))
+    x("UPDATE jobs SET status='queued', error=NULL, updated_at=? WHERE order_id=? AND status='waiting'", (now_s(), order_id))
+    set_order(order_id, error=None)
+    event('print', 'staff: the print came out' if came_out else 'staff: print again', order_id)
+
+
+def create_reprint(order_id, photo_ids, copies, reason, amount=0.0, method=''):
+    o = _order(order_id)
+    if o['status'] in ('picked', 'billed', 'paid', 'editing', 'void'):
+        raise ValueError('reprints are for orders already edited')
+    ids = [int(p) for p in photo_ids if int(p) in jl(o['photo_ids'], [])]
+    if not ids:
+        raise ValueError('choose the photos to print again')
+    from . import staff
+    rid = x('INSERT INTO reprints(order_id, photo_ids, copies, reason, amount, pay_method, created_at, made_by) VALUES(?,?,?,?,?,?,?,?)',
+            (order_id, _dumps(ids), max(1, int(copies or 1)), (reason or '')[:200], float(amount or 0), method or '', now_s(), staff.who()[2] or None))
+    enqueue(order_id, 'print', reprint_id=rid)
+    event('reprint', f'{len(ids)} photo(s) x {copies}: {reason}' + (f' (charged {amount})' if amount else ' (free)'), order_id)
+    return rid
+
+
+# ---------------------------------------------------------------- deliver
+
+def export_files(o):
+    """The digital copies, named by bill number, in one folder per bill (staff drag these into WhatsApp)."""
+    ids = jl(o['photo_ids'], [])
+    folder = session_dir(o['session_id'], 'export', o['bill_no'] or str(o['id']))
+    out = []
+    for i, pid in enumerate(ids):
+        e = _edit_row(o['id'], pid)
+        if not e or not os.path.exists(e['edited'] or ''):
+            continue
+        dest = os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}.jpg")
+        if not os.path.exists(dest) or os.path.getmtime(dest) < os.path.getmtime(e['edited']):
+            import shutil
+            shutil.copyfile(e['edited'], dest + '.part')
+            os.replace(dest + '.part', dest)
+        out.append(dest)
+    return folder, out
+
+
+def _delivery(oid, channel, status, detail):
+    x('INSERT INTO deliveries(order_id, channel, status, detail, created_at, updated_at) VALUES(?,?,?,?,?,?) '
+      'ON CONFLICT(order_id, channel) DO UPDATE SET status=excluded.status, detail=excluded.detail, updated_at=excluded.updated_at',
+      (oid, channel, status, (detail or '')[:400], now_s(), now_s()))
+
+
+def do_deliver(job, only=None):
+    o = _order(job['order_id'])
+    if o['status'] == 'void':
+        return
+    st = settings()
+    pkg = jl(o['package'], {})
+    s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    folder, files = export_files(o) if pkg.get('digital', True) else (None, [])
+    errors = []
+    have = {d['channel']: d for d in q('SELECT * FROM deliveries WHERE order_id=?', (o['id'],))}
+    if files:
+        if st['email'].get('enabled') and s.get('email') and (only in (None, 'email')):
+            if have.get('email', {}).get('status') != 'sent' or only == 'email':
+                try:
+                    _delivery(o['id'], 'email', 'sent', delivery.send_email(o, s, files, bill_path(o['id'])))
+                except Exception as e:
+                    _delivery(o['id'], 'email', 'failed', str(e))
+                    errors.append(str(e))
+        mode = st['whatsapp'].get('mode', 'assisted')
+        if s.get('phone') and only in (None, 'whatsapp'):
+            if mode == 'cloud' and (have.get('whatsapp', {}).get('status') != 'sent' or only == 'whatsapp'):
+                try:
+                    _delivery(o['id'], 'whatsapp', 'sent', delivery.send_whatsapp_cloud(o, s, files, fresh=(only == 'whatsapp')))
+                except Exception as e:
+                    _delivery(o['id'], 'whatsapp', 'failed', str(e))
+                    errors.append(str(e))
+            elif mode == 'assisted' and 'whatsapp' not in have:
+                _delivery(o['id'], 'whatsapp', 'todo', 'staff to send from the pickup screen')
+    if errors and job.get('attempts', 1) < 3 and only is None:
+        raise Retry('; '.join(errors))
+    o = _order(o['id'])
+    if o['status'] == 'sending':
+        set_order(o['id'], status='ready', ready_at=now_s(), error='; '.join(errors) or None)
+        event('ready', 'ready for the customer' + (f' (not sent: {"; ".join(errors)})' if errors else ''), o['id'])
+    elif errors:
+        set_order(o['id'], error='; '.join(errors))
+
+
+def resend(order_id, channel):
+    do_deliver({'order_id': order_id, 'attempts': 9}, only=channel)
+
+
+HANDLERS = {'edit': do_edit, 'print': do_print, 'deliver': do_deliver}
+
+
+class Runner(threading.Thread):
+    def __init__(self, kinds, name):
+        super().__init__(name=name, daemon=True)
+        self.kinds = kinds
+        self.stop = threading.Event()
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                job = claim(self.kinds)
+            except Exception:
+                log.exception('claim failed')
+                time.sleep(2)
+                continue
+            if not job:
+                self.stop.wait(0.7)
+                continue
+            try:
+                self._run(job)
+            except Exception:
+                log.exception('runner could not record job %s', job.get('id'))
+                time.sleep(2)
+
+    def _run(self, job):
+        try:
+            HANDLERS[job['kind']](job)
+            x("UPDATE jobs SET status='done', error=NULL, updated_at=? WHERE id=?", (now_s(), job['id']))
+        except Waiting as e:
+            x("UPDATE jobs SET status='waiting', error=?, updated_at=? WHERE id=?", (str(e), now_s(), job['id']))
+            set_order(job['order_id'], error=str(e))
+            event('waiting', str(e), job['order_id'])
+        except Exception as e:
+            msg = str(e) or type(e).__name__
+            log.error('job %s %s failed: %s\n%s', job['id'], job['kind'], msg, traceback.format_exc())
+            if job['attempts'] < 3 and not isinstance(e, (ValueError,)):
+                ra = (now() + dt.timedelta(seconds=20 * job['attempts'])).isoformat(sep=' ')
+                x("UPDATE jobs SET status='queued', error=?, run_after=?, updated_at=? WHERE id=?", (msg[:500], ra, now_s(), job['id']))
+            else:
+                x("UPDATE jobs SET status='failed', error=?, updated_at=? WHERE id=?", (msg[:500], now_s(), job['id']))
+                set_order(job['order_id'], error=f"{job['kind']} failed: {msg[:300]}")
+                event('failed', f"{job['kind']}: {msg[:200]}", job['order_id'])
+
+
+def retry(order_id):
+    x("UPDATE jobs SET status='queued', attempts=0, error=NULL, run_after=NULL, updated_at=? WHERE order_id=? AND status IN ('failed','waiting')",
+      (now_s(), order_id))
+    set_order(order_id, error=None)

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .sec { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; padding: 24px 0; border-top: 1px solid var(--line); }
+  .sec:first-of-type { border-top: 0; padding-top: 0; }
+  .sec > div:first-child p { margin: 6px 0 0; color: var(--text-3); font-size: var(--t-sm); }
+  @media (max-width: 900px) { .sec { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+  .sec .stack > label.check { display: flex; width: fit-content; }
+  .pk { display: grid; gap: 8px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--line-2);
+    grid-template-columns: minmax(120px, 1.3fr) minmax(128px, 1.2fr) minmax(70px, .75fr) minmax(56px, .6fr) minmax(116px, 1.15fr) minmax(64px, .7fr) minmax(72px, .8fr) auto; }
+  .pk:last-child { border-bottom: 0; }
+  .pk label.f > span { font-size: 12px; }
+  @media (max-width: 1400px) { .pk { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 700px) { .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .savebar { position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--panel) 30%); display: flex; justify-content: flex-end; gap: 10px; }
+  .checks .item { cursor: default; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><div><h1>Settings</h1><p class="muted" id="home"></p></div></div>
+  <div id="team" style="max-width:1200px"></div>
+  <div id="form" style="max-width:1200px"></div>
+</main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+let st = null, printers = [];
+
+const inp = (path, label, type = 'text', extra = {}) => {
+  const v = path.split('.').reduce((o, k) => o == null ? o : o[k], st);
+  if (type === 'check') return h('label', { class: 'check' }, h('input', Object.assign({ type: 'checkbox', 'data-p': path, checked: v ? true : null }, extra)), h('span', {}, label));
+  if (type === 'select') return h('label', { class: 'f' }, h('span', {}, label), h('select', { 'data-p': path }, extra.options.map(([val, txt]) => h('option', { value: val, selected: String(v) === String(val) ? true : null }, txt))));
+  return h('label', { class: 'f' }, h('span', {}, label), h('input', Object.assign({ type, 'data-p': path, value: v ?? '' }, extra)));
+};
+const sec = (title, hint, ...body) => h('section', { class: 'sec' }, h('div', {}, h('h2', {}, title), hint ? h('p', {}, hint) : null), h('div', { class: 'stack' }, ...body));
+
+function pkgRow(p, i) {
+  const sizes = st.print_sizes.map(s => [s, s]);
+  const specs = Object.keys(st.passport_specs).map(k => [k, k === '51x51' ? '2 x 2 in' : k.replace('x', ' x ') + ' mm']);
+  const f = (k, label, type = 'text', opts) => {
+    if (type === 'select') return h('label', { class: 'f' }, h('span', {}, label), h('select', { 'data-k': k, 'data-i': i }, opts.map(([v, t]) => h('option', { value: v, selected: String(p[k]) === String(v) ? true : null }, t))));
+    if (type === 'check') return h('label', { class: 'check', style: { height: '44px' } }, h('input', { type: 'checkbox', 'data-k': k, 'data-i': i, checked: p[k] ? true : null }), h('span', { class: 'small' }, label));
+    return h('label', { class: 'f' }, h('span', {}, label), h('input', { type, 'data-k': k, 'data-i': i, value: p[k] ?? '' }));
+  };
+  const kind = p.kind || 'print';
+  return h('div', { class: 'pk' },
+    f('name', 'Name'),
+    f('kind', 'Type', 'select', [['print', 'Prints'], ['digital', 'Digital only'], ['passport', 'Passport']]),
+    f('price', 'Price', 'number'),
+    f('photos', 'Photos', 'number'),
+    kind === 'passport' ? f('spec', 'Photo size', 'select', specs) : kind === 'digital' ? h('div') : f('print_size', 'Print size', 'select', sizes),
+    kind === 'passport' ? f('sheets', 'Sheets', 'number') : kind === 'digital' ? h('div') : f('copies', 'Copies each', 'number'),
+    f('extra_price', 'Extra photo', 'number'),
+    h('div', { class: 'row' }, f('digital', 'Digital copies', 'check'), h('button', { class: 'btn flat sm danger', onclick: () => { st.packages.splice(i, 1); render(); } }, 'Remove')));
+}
+
+function render() {
+  document.getElementById('home').textContent = `Photos, bills and backups are kept in ${st.home}`;
+  const prn = [['', 'Windows default printer'], ...printers.map(p => [p.name, p.name])];
+  if (st.printing.printer && !printers.find(p => p.name === st.printing.printer)) prn.push([st.printing.printer, st.printing.printer + ' (not found)']);
+  const form = document.getElementById('form');
+  form.replaceChildren(
+    sec('Studio', 'Shown on the customer screen and on bills.',
+      h('div', { class: 'fields' }, inp('studio.name', 'Studio name'), inp('studio.phone', 'Phone'), inp('studio.email', 'Email'), inp('studio.gstin', 'GSTIN')),
+      inp('studio.address', 'Address')),
+    sec('Billing', 'Bill numbers look like RP2611-0007 and start again each month.',
+      h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
+      inp('billing.tax_inclusive', 'Prices already include tax', 'check'),
+      h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI id for the QR code (blank = no QR)'), inp('billing.upi_name', 'Name on UPI'))),
+    sec('Packages', 'What customers choose on the screen. Photos beyond what a package includes cost the extra photo price.',
+      h('div', {}, st.packages.map(pkgRow)),
+      h('div', {}, h('button', { class: 'btn sm', onclick: () => { collect(); st.packages.push({ id: '', name: 'New package', kind: 'print', price: 0, photos: 1, print_size: '6x4', copies: 1, digital: true, extra_price: 0 }); render(); } }, 'Add package'))),
+    sec('Cameras', 'One station per camera and screen. Point the camera’s tether software at the folder.',
+      h('div', {}, st.stations.map((s, i) => h('div', { class: 'fields', style: { marginBottom: '10px' } },
+        h('label', { class: 'f' }, h('span', {}, `Station ${s.id} name`), h('input', { type: 'text', 'data-st': 'name', 'data-i': i, value: s.name })),
+        h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
+        st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
+    sec('Editing agent', 'Every photo gets a gentle automatic edit. The agent then looks at it and fine tunes it. If the agent is busy or off, the automatic edit is used.',
+      inp('editing.ai', 'Let the agent fine tune edits', 'check'),
+      inp('editing.approve_before_print', 'Staff check the edits before anything prints', 'check'),
+      h('div', { class: 'fields' }, inp('editing.model', 'Agent model', 'select', { options: [['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)'], ['opus', 'Opus (most careful)']] }),
+        inp('editing.timeout', 'Wait for the agent at most (seconds)', 'number'), inp('editing.skin_smooth_max', 'Most skin smoothing (0 to 0.4)', 'number', { step: 0.05 }),
+        inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number')),
+      inp('screen.consent_text', 'Line on the customer screen')),
+    sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on.',
+      h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
+        inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
+      inp('printing.hot_folder', 'Printer hot folder'),
+      inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
+      h('div', { class: 'row wrap' }, ...st.print_sizes.slice(0, 4).map(s => h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-print', { size: s }), `Test print ${s} sent`)) }, `Test print ${s}`)))),
+    sec('Email', 'For Gmail: turn on 2 step verification, make an app password, and use smtp.gmail.com, port 587.',
+      inp('email.enabled', 'Email the photos to customers', 'check'),
+      h('div', { class: 'fields' }, inp('email.host', 'SMTP server'), inp('email.port', 'Port', 'number'), inp('email.security', 'Security', 'select', { options: [['starttls', 'STARTTLS (587)'], ['ssl', 'SSL (465)'], ['none', 'None']] }),
+        inp('email.user', 'User'), h('label', { class: 'f' }, h('span', {}, st.secrets_set.email_password ? 'Password (saved, type to change)' : 'Password'), h('input', { type: 'password', id: 'email_password', autocomplete: 'new-password' })),
+        inp('email.from_email', 'From address'), inp('email.from_name', 'From name')),
+      h('div', { class: 'row' }, h('input', { type: 'email', id: 'testto', placeholder: 'Send a test to', style: { maxWidth: '280px' } }), h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-email', { to: testto.value }), 'Test email sent')) }, 'Send test'))),
+    sec('WhatsApp', 'Staff button: opens WhatsApp with the customer and the photo folder. Cloud API: sends by itself, needs your WhatsApp Business account, a verified number and an approved template.',
+      h('div', { class: 'fields' }, inp('whatsapp.mode', 'How', 'select', { options: [['assisted', 'Staff send button'], ['cloud', 'WhatsApp Cloud API'], ['off', 'Off']] }), inp('whatsapp.country_code', 'Country code')),
+      st.whatsapp.mode === 'cloud' ? h('div', { class: 'stack' },
+        h('div', { class: 'fields' }, inp('whatsapp.phone_number_id', 'Phone number id'), inp('whatsapp.template', 'Template name'), inp('whatsapp.language', 'Template language'),
+          h('label', { class: 'f' }, h('span', {}, st.secrets_set.whatsapp_token ? 'Access token (saved, type to change)' : 'Access token'), h('input', { type: 'password', id: 'whatsapp_token', autocomplete: 'new-password' }))),
+        inp('whatsapp.dry_run', 'Dry run: write the messages to the outbox folder, send nothing', 'check')) : null),
+    sec('Your PIN', 'Changing it signs you out on the other computers.',
+      h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Current PIN'), h('input', { type: 'password', id: 'pin_old', inputmode: 'numeric' })),
+        h('label', { class: 'f' }, h('span', {}, 'New PIN (owners and managers 6 to 8 digits)'), h('input', { type: 'password', id: 'pin_new', inputmode: 'numeric' }))),
+      h('div', {}, h('button', { class: 'btn sm', onclick: () => SF.act(() => api('/api/pin', { old: pin_old.value, new: pin_new.value }), 'PIN changed') }, 'Change PIN'))),
+    sec('Keeping photos', 'Photos of customers who took their order are deleted after this many days. 0 keeps them all. Bills always stay.',
+      h('div', { class: 'fields' }, inp('retention_days', 'Days', 'number'))),
+    sec('System check', '', h('div', { class: 'list checks', id: 'checks' })),
+    h('div', { class: 'savebar' }, h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save settings')));
+  form.querySelectorAll('select[data-k="kind"], select[data-p="whatsapp.mode"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
+  checks();
+}
+
+function collect() {
+  document.querySelectorAll('[data-p]').forEach(el => {
+    const keys = el.dataset.p.split('.');
+    let o = st;
+    keys.slice(0, -1).forEach(k => o = o[k]);
+    const k = keys[keys.length - 1];
+    o[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
+  });
+  document.querySelectorAll('[data-k]').forEach(el => {
+    const p = st.packages[Number(el.dataset.i)];
+    p[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value;
+  });
+  document.querySelectorAll('[data-st]').forEach(el => { st.stations[Number(el.dataset.i)][el.dataset.st] = el.value; });
+}
+
+async function save() {
+  collect();
+  const secrets = {};
+  for (const k of ['email_password', 'whatsapp_token']) { const el = document.getElementById(k); if (el && el.value) secrets[k] = el.value; }
+  const body = { studio: st.studio, billing: st.billing, editing: st.editing, printing: st.printing, email: st.email, whatsapp: st.whatsapp, screen: st.screen,
+    retention_days: st.retention_days, packages: st.packages, stations: st.stations, secrets };
+  await api('/api/settings', body);
+  st = await api('/api/settings');
+  render();
+}
+
+async function checks() {
+  const hc = await api('/api/health');
+  const box = document.getElementById('checks');
+  if (box) box.replaceChildren(...hc.checks.map(c => h('div', { class: 'item' }, h('i', { class: 'dotok' + (c.ok ? '' : ' no') }), h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's', title: c.text }, c.text)))));
+}
+
+// ---------------------------------------------------------------- people and computers
+let me = null;
+const ROLE_HINT = { owner: 'everything, staff and settings', manager: 'everything but staff', photographer: 'Desk', cashier: 'Cashier, Pickup, End of day', editor: 'Agent, Pickup' };
+
+function personDialog(p, roles) {
+  const chosen = new Set(p ? p.roles : ['cashier']);
+  const boxes = Object.entries(roles).map(([k, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: chosen.has(k) ? true : null, onchange: e => e.target.checked ? chosen.add(k) : chosen.delete(k) }),
+    h('span', {}, label, h('span', { class: 'faint small' }, ` \u00b7 ${ROLE_HINT[k]}`))));
+  const body = h('div', { class: 'stack' },
+    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'pn', value: p ? p.name : '' })),
+    h('div', { class: 'stack', style: { gap: '6px' } }, h('span', { class: 'small muted', style: { fontWeight: 500 } }, 'Roles'), ...boxes),
+    h('label', { class: 'f' }, h('span', {}, p ? 'New PIN (leave empty to keep)' : 'PIN (4 to 8 digits, owners and managers 6)'), h('input', { type: 'password', id: 'pp', inputmode: 'numeric', autocomplete: 'new-password' })),
+    p ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'pa', checked: p.active ? true : null }), h('span', {}, 'Can sign in')) : null);
+  SF.dialog(p ? p.name : 'Add a person', body, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      await SF.act(() => api('/api/staff', { id: p ? p.id : null, name: pn.value, roles: [...chosen], pin: pp.value || null, active: p ? pa.checked : true }), 'Saved');
+      close(); team();
+    } }, 'Save')]);
+}
+
+function deviceDialog(d) {
+  const body = h('div', { class: 'stack' },
+    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'dn2', value: d.name === 'Not named yet' ? '' : d.name })),
+    h('label', { class: 'f' }, h('span', {}, 'Open on start'), h('select', { id: 'dh2' }, [['', 'Today'], ['desk', 'Desk'], ['cashier', 'Cashier'], ['agent', 'Agent'], ['pickup', 'Pickup']].map(([k, t]) => h('option', { value: k, selected: k === (d.home || '') ? true : null }, t)))));
+  SF.dialog(d.name, body, close => [
+    h('button', { class: 'btn flat danger', onclick: async () => { await SF.act(() => api(`/api/devices/${d.id}`, { signout: true }), 'Signed out'); close(); team(); } }, 'Sign out this computer'),
+    h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/devices/${d.id}`, { name: dn2.value, home: dh2.value }), 'Saved'); close(); team(); } }, 'Save')]);
+}
+
+async function team() {
+  const box = document.getElementById('team');
+  const [devs, net, link, people] = await Promise.all([api('/api/devices'), api('/api/network'), api('/api/link'), me.areas.has('staff') ? api('/api/staff') : Promise.resolve(null)]);
+  const kids = [];
+  if (people) {
+    kids.push(sec('Staff', 'Everyone signs in with their own PIN, so the bill, the payment and the hand over show who did them.',
+      h('div', { class: 'list' }, people.staff.map(p => h('div', { class: 'item', onclick: () => personDialog(p, people.roles) },
+        h('span', { class: 'avatar' }, p.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()),
+        h('div', { class: 'grow' }, h('div', { class: 't' }, p.name, p.active ? '' : ' (cannot sign in)'), h('div', { class: 's' }, p.roles.map(r => people.roles[r]).join(', ') + (p.last_seen ? ` \u00b7 last seen ${SF.ago(p.last_seen)}` : ''))),
+        h('span', { class: 'btn sm' }, 'Edit')))),
+      h('div', {}, h('button', { class: 'btn sm', onclick: () => personDialog(null, people.roles) }, 'Add a person'))));
+  }
+  kids.push(sec('Computers', 'Every computer and tablet that signed in. They all work on the same customers, live.',
+    h('div', { class: 'list' }, devs.devices.length ? devs.devices.map(d => h('div', { class: 'item', onclick: () => deviceDialog(d) },
+      h('i', { class: 'dotok' + (d.online ? '' : ' no'), title: d.online ? 'online' : 'not open now' }),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, d.name, d.id === devs.me ? h('span', { class: 'faint small' }, '  this one') : ''),
+        h('div', { class: 's' }, [d.staff ? `${d.staff} signed in` : 'nobody signed in', d.page && d.page.startsWith('/') ? `on ${d.page === '/' ? 'Today' : d.page.slice(1)}` : d.page === 'login' ? 'just signed in' : '', d.online ? 'online' : `seen ${SF.ago(d.last_seen)}`, d.ip].filter(Boolean).join(' \u00b7 '))),
+      h('span', { class: 'btn sm' }, 'Edit'))) : [h('div', { class: 'empty' }, 'No other computer yet.')])));
+  const addr = net.addresses;
+  kids.push(sec('Connect a computer', 'Use the same studio Wi-Fi or cable as this main computer. Keep customers off that network.',
+    h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '20px' } },
+      h('img', { src: '/api/qr?text=' + encodeURIComponent(addr[0]), alt: 'QR code', style: { width: '132px', height: '132px', border: '1px solid var(--line)', borderRadius: '10px' } }),
+      h('div', { class: 'stack' },
+        h('div', {}, 'On the other computer or tablet, open this address in Chrome or Edge, then sign in with your own PIN:'),
+        ...addr.map((u, i) => h('div', { class: 'num', style: { fontSize: i ? 'var(--t)' : 'var(--t-lg)', fontWeight: i ? 400 : 500 } }, u, i ? h('span', { class: 'faint small' }, '  (if the name does not open)') : '')),
+        h('div', { class: 'faint small' }, 'Phones and tablets can scan the code. This main computer must stay on and never sleep while the studio is open.')))));
+  kids.push(sec('Camera on another computer', 'When the camera is plugged into another computer, run the camera link there. Every shot comes here within seconds, to the customer who was on that station when it was taken.',
+    h('div', { class: 'list' }, link.stations.map(st2 => h('div', { class: 'item', style: { cursor: 'default' } },
+      h('div', { class: 'grow' }, h('div', { class: 't' }, st2.name), h('div', { class: 's' }, 'Copy the file to the camera computer, double click it, and point the camera software at Pictures\\RedPhoto Camera')),
+      h('button', { class: 'btn flat sm', onclick: () => SF.act(() => api('/api/link/newkey', { s: st2.id }), 'New key made. Download the camera link again for that computer.') }, 'New key'),
+      h('a', { class: 'btn sm', href: st2.bat }, 'Download camera link'))))));
+  box.replaceChildren(...kids);
+}
+
+(async () => {
+  me = await SF.topbar('/settings');
+  st = await api('/api/settings');
+  render();
+  team();
+  setInterval(() => { if (!document.querySelector('dialog')) team(); }, 15000);
+  api('/api/printers').then(r => { printers = r.printers; collect(); render(); });
+})();
+</script>
+</body>
+</html>

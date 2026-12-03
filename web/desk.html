@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desk</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .who h1 { font-size: var(--t-xl); }
+  .actions { position: sticky; bottom: 16px; margin-top: 16px; display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: #1d1d1b; color: #fff; width: fit-content; box-shadow: var(--sh-pop); }
+  .actions .btn { background: rgba(255,255,255,.1); color: #fff; border-color: transparent; box-shadow: none; } .actions .btn:hover { background: rgba(255,255,255,.2); }
+  .folder { font-size: var(--t-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(37, 99, 235, .08); border: 3px dashed var(--brand); }
+  .drop.on { display: grid; }
+  .drop div { background: var(--panel); padding: 18px 24px; border-radius: 12px; box-shadow: var(--sh-pop); font-size: var(--t-md); font-weight: 500; }
+  .upbar { position: fixed; right: 20px; bottom: 20px; z-index: 85; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh-pop); padding: 12px 14px; width: 280px; }
+  .upbar .track { height: 4px; background: var(--sunken); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .upbar .track i { display: block; height: 100%; background: var(--brand); width: 0; transition: width .2s; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head">
+    <div><h1>Desk</h1><p class="muted">Start each customer here before you shoot. Their photos go to their screen.</p></div>
+    <div class="seg" id="stations"></div>
+  </div>
+  <div class="split">
+    <div class="stack">
+      <form class="card pad stack" id="newf">
+        <h2>Next customer</h2>
+        <label class="f"><span>Name</span><input type="text" name="name" required autocomplete="off"></label>
+        <label class="f"><span>WhatsApp number</span><input type="tel" name="phone" autocomplete="off" placeholder="98765 43210"></label>
+        <label class="f"><span>Email</span><input type="email" name="email" autocomplete="off"></label>
+        <button class="btn primary big wide">Start shooting</button>
+      </form>
+      <div class="card pad stack"><h2>Recent customers</h2><div class="list" id="recent"></div></div>
+    </div>
+    <div class="stack" id="main"></div>
+  </div>
+</main>
+<div class="drop" id="drop"><div id="droptext">Drop the photos</div></div>
+<input type="file" id="pick" multiple accept="image/*,.cr2,.cr3,.nef,.arw,.raf,.dng,.orf,.rw2,.pef,.srw,.heic" class="hide">
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+const PHOTO = /\.(jpe?g|png|tiff?|webp|heic|cr2|cr3|nef|arw|raf|dng|orf|rw2|pef|srw)$/i;
+let uploading = false;
+
+// photos added by hand: drag them onto the page, or choose them. They go to the customer on this station
+// (or wait as unassigned when nobody is started).
+async function uploadFiles(files) {
+  const list = [...files].filter(f => PHOTO.test(f.name));
+  if (!list.length) return SF.toast('Those files are not photos', true);
+  if (uploading) return SF.toast('Still adding the last photos, try again in a moment', true);
+  uploading = true;
+  const a = (data.stations.find(s => s.id === station) || {}).active;
+  const bar = h('div', { class: 'upbar' }, h('div', { class: 'small', id: 'uptext' }, ''), h('div', { class: 'track' }, h('i', { id: 'upfill' })));
+  document.body.append(bar);
+  let added = 0, dup = 0, bad = 0;
+  for (const [i, f] of list.entries()) {
+    document.getElementById('uptext').textContent = `Adding ${i + 1} of ${list.length} for ${a ? a.name : 'no customer yet'}`;
+    try {
+      const r = await fetch('/api/upload', { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Station': String(station),
+        'X-Session': a ? String(a.id) : '', 'X-File-Name': encodeURIComponent(f.name) } });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { bad++; SF.toast(`${f.name}: ${d.error || 'not added'}`, true); }
+      else if (d.duplicate) dup++; else added++;
+    } catch (e) { bad++; SF.toast(`${f.name}: the main computer did not answer`, true); }
+    document.getElementById('upfill').style.width = `${Math.round((i + 1) / list.length * 100)}%`;
+  }
+  bar.remove();
+  uploading = false;
+  SF.toast(`${added} photo${added === 1 ? '' : 's'} added${dup ? `, ${dup} already there` : ''}${bad ? `, ${bad} not added` : ''}`);
+}
+let depth = 0;
+const drop = document.getElementById('drop');
+window.addEventListener('dragenter', e => { if (![...(e.dataTransfer.types || [])].includes('Files')) return; e.preventDefault(); depth++;
+  const a = data && (data.stations.find(s => s.id === station) || {}).active;
+  document.getElementById('droptext').textContent = a ? `Drop the photos for ${a.name}` : 'Drop the photos (no customer started: they wait as unassigned)';
+  drop.classList.add('on'); });
+window.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+window.addEventListener('dragleave', e => { depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('on'); });
+window.addEventListener('drop', e => { e.preventDefault(); depth = 0; drop.classList.remove('on'); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
+document.getElementById('pick').addEventListener('change', e => { uploadFiles(e.target.files); e.target.value = ''; });
+const addButton = (label = 'Add photos') => h('button', { class: 'btn sm', onclick: () => document.getElementById('pick').click() }, label);
+let station = Number(localStorage.getItem('sf-station') || 1), data = null, sel = new Set();
+
+document.getElementById('newf').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  await SF.act(() => api('/api/sessions', { station, name: f.get('name'), phone: f.get('phone'), email: f.get('email') }), 'Customer started. Shoot away.');
+  e.target.reset();
+});
+
+function stationTabs() {
+  const box = document.getElementById('stations');
+  box.classList.toggle('hide', data.stations.length < 2);
+  box.replaceChildren(...data.stations.map(s => h('button', { class: s.id === station ? 'on' : '', onclick: () => { station = s.id; localStorage.setItem('sf-station', s.id); sel.clear(); render(); } }, s.name)));
+}
+
+function render() {
+  if (!data.stations.find(s => s.id === station)) station = data.stations[0].id;
+  stationTabs();
+  const st = data.stations.find(s => s.id === station);
+  const a = st.active;
+  const main = document.getElementById('main');
+  const kids = [];
+  const folder = h('div', { class: 'folder', title: st.hot_folder }, `Camera folder: ${st.hot_folder || 'not set'} · ${st.watch || 'starting'}${st.last_import ? ' · last photo ' + SF.ago(st.last_import) : ''}`);
+  if (!a) {
+    kids.push(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'No customer on this station'), 'Start the next customer on the left. Photos taken now wait below as unassigned.'), folder));
+  } else {
+    const photos = a.photo_list.filter(p => !p.hidden);
+    const order = a.order;
+    kids.push(h('div', { class: 'card pad stack' },
+      h('div', { class: 'spread who' },
+        h('div', {}, h('h1', {}, a.name), h('div', { class: 'muted' }, [a.phone, a.email].filter(Boolean).join(' · ') || 'No contact details')),
+        h('div', { style: { textAlign: 'right' } }, h('div', { class: 'muted small' }, 'Number'), h('div', { class: 'num', style: { fontSize: '30px' } }, a.token))),
+      h('div', { class: 'row wrap' },
+        order ? SF.chip(order.status) : SF.chip('picked', a.picked ? `${a.picked} picked on screen` : 'Choosing on screen'),
+        h('span', { class: 'muted small' }, `${photos.length} photo${photos.length === 1 ? '' : 's'}`),
+        h('span', { class: 'grow' }),
+        addButton(),
+        h('button', { class: 'btn flat sm', onclick: () => editCustomer(a) }, 'Edit details'),
+        h('button', { class: 'btn flat sm', onclick: async () => { await SF.act(() => api(`/api/stations/${station}/clear`, {}))} }, 'Clear screen')),
+      folder));
+    kids.push(photoGrid(a.photo_list, 'This customer’s photos', 'Photos from the camera appear here and on the screen. You can also drag photos onto this page, or press Add photos.'));
+  }
+  if (st.unassigned.length) kids.push(photoGrid(st.unassigned, `${st.unassigned.length} photo${st.unassigned.length > 1 ? 's' : ''} with no customer`, '', true));
+  main.replaceChildren(...kids);
+  document.getElementById('recent').replaceChildren(...(data.recent.length ? data.recent.slice(0, 15).map(s =>
+    h('div', { class: 'item' + (a && a.id === s.id ? ' on' : ''), onclick: () => openRecent(s) },
+      h('div', { class: 'grow' }, h('div', { class: 't' }, `${s.name}`), h('div', { class: 's' }, `No. ${s.token} · ${s.photos} photos · ${SF.ago(s.created_at)}`)),
+      s.order ? SF.chip(s.order.status) : null)) : [h('div', { class: 'empty' }, 'No customers yet today.')]));
+}
+
+function photoGrid(list, title, hint, unassigned) {
+  const a = data.stations.find(s => s.id === station).active;
+  const grid = list.length ? h('div', { class: 'photos' }, list.map(p => h('div', {
+      class: 'photo' + (sel.has(p.id) ? ' sel' : '') + (p.hidden ? ' off' : ''), onclick: () => { sel.has(p.id) ? sel.delete(p.id) : sel.add(p.id); render(); } },
+    h('img', { src: p.thumb, loading: 'lazy', alt: '' }), h('div', { class: 'tick' }), p.picked ? h('div', { class: 'badge' }, 'Picked') : null)))
+    : h('div', { class: 'empty' }, hint);
+  const mine = list.filter(p => sel.has(p.id)).map(p => p.id);
+  const bar = mine.length ? h('div', { class: 'actions' }, h('span', { class: 'small', style: { padding: '0 8px' } }, `${mine.length} selected`),
+    unassigned && a ? h('button', { class: 'btn sm', onclick: () => move(mine, a.id) }, `Give to ${a.name}`) : null,
+    h('button', { class: 'btn sm', onclick: () => moveDialog(mine) }, 'Move to…'),
+    !unassigned ? h('button', { class: 'btn sm', onclick: () => hide(mine, !list.find(p => p.id === mine[0]).hidden) }, list.find(p => p.id === mine[0]).hidden ? 'Show again' : 'Hide from screen') : null,
+    h('button', { class: 'btn sm', onclick: () => { sel.clear(); render(); } }, 'Done')) : null;
+  return h('div', { class: 'card pad stack' }, h('h2', {}, title), grid, bar);
+}
+
+async function move(ids, sid) { await SF.act(() => api('/api/photos/move', { photo_ids: ids, session_id: sid }), 'Moved'); sel.clear(); }
+async function hide(ids, hidden) { await SF.act(() => api('/api/photos/hide', { photo_ids: ids, hidden })); sel.clear(); }
+
+function moveDialog(ids) {
+  const list = h('div', { class: 'list' }, data.recent.slice(0, 12).map(s => h('div', { class: 'item', onclick: async () => { d.close(); await move(ids, s.id); } },
+    h('div', { class: 'grow' }, h('div', { class: 't' }, s.name), h('div', { class: 's' }, `No. ${s.token} · ${SF.ago(s.created_at)}`)))));
+  const d = SF.dialog('Move photos to', list, close => [h('button', { class: 'btn', onclick: close }, 'Cancel')]);
+}
+
+function editCustomer(a) {
+  const f = h('div', { class: 'stack' },
+    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'en', value: a.name })),
+    h('label', { class: 'f' }, h('span', {}, 'WhatsApp number'), h('input', { type: 'tel', id: 'ep', value: a.phone || '' })),
+    h('label', { class: 'f' }, h('span', {}, 'Email'), h('input', { type: 'email', id: 'ee', value: a.email || '' })));
+  SF.dialog('Customer details', f, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/sessions/${a.id}`, { name: en.value, phone: ep.value, email: ee.value }), 'Saved'); close(); } }, 'Save')]);
+}
+
+function openRecent(s) {
+  SF.dialog(s.name, h('p', { class: 'muted' }, `Number ${s.token}, ${s.photos} photos, started ${SF.ago(s.created_at)}. Show this customer on the screen of this station again?`),
+    close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/sessions/${s.id}/activate`, { station }), 'On the screen now'); close(); } }, 'Show on screen')]);
+}
+
+(async () => {
+  await SF.topbar('/desk');
+  SF.watch(async () => { data = await api('/api/desk'); render(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pickup</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .mini img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; display: block; background: #e9eee8; }
+  .chan { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line-2); }
+  .chan:last-child { border-bottom: 0; }
+  .chan .grow .s { font-size: 13px; color: var(--muted); }
+  .pickgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; }
+  .pickgrid .photo { aspect-ratio: 4 / 5; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><div><h1>Pickup</h1><p class="muted">Orders that are printed and edited. Send them, then hand them over.</p></div></div>
+  <div class="split">
+    <div class="card pad stack"><input type="search" id="q" placeholder="Bill number, name or phone"><div class="list" id="list"></div></div>
+    <div id="detail"></div>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+let current = null, term = '';
+const DL = { sent: 'Sent', failed: 'Not sent', todo: 'To send', opened: 'Opened, waiting for you' };
+
+async function load() {
+  const r = await api(term ? '/api/orders?view=all&q=' + encodeURIComponent(term) : '/api/orders?view=pickup');
+  const orders = r.orders;
+  if (!orders.find(o => o.id === current)) current = (orders.find(o => o.status === 'ready') || {}).id || null;
+  document.getElementById('list').replaceChildren(...(orders.length ? orders.map(o => h('div', { class: 'item' + (o.id === current ? ' on' : ''), onclick: () => { current = o.id; load(); } },
+    o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
+    h('div', { class: 'grow' }, h('div', { class: 't' }, o.session.name), h('div', { class: 's' }, `${o.bill_no || 'no bill'} · ${o.session.phone || 'no phone'}`)),
+    h('div', { class: 'r' }, SF.chip(o.status, o.status === 'ready' && o.deliveries.whatsapp && o.deliveries.whatsapp.status !== 'sent' ? 'Send WhatsApp' : null))))
+    : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : 'Nothing waiting'), term ? '' : 'Finished orders appear here.')]));
+  await detail();
+}
+
+async function detail() {
+  const box = document.getElementById('detail');
+  if (!current) return box.replaceChildren(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'Choose an order'), 'Search by bill number, name or phone.')));
+  const [o, st] = await Promise.all([api('/api/orders/' + current), api('/api/config')]);
+  SF.setOpenOrder(o.id);
+  const em = o.deliveries.email, wa = o.deliveries.whatsapp;
+  const chans = [];
+  if (o.package.digital) {
+    chans.push(h('div', { class: 'chan' }, h('div', { class: 'grow' }, h('div', {}, 'Email'),
+      h('div', { class: 's' }, em ? `${DL[em.status] || em.status}: ${em.detail}` : (!st.email.enabled ? 'Email is off in Settings' : o.session.email ? 'Not sent yet' : 'No email address'))),
+      st.email.enabled && o.session.email ? h('button', { class: 'btn sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/resend`, { channel: 'email' }), 'Email sent') }, em && em.status === 'sent' ? 'Send again' : 'Send') : null));
+    const waBtns = [];
+    if (o.session.phone && st.whatsapp.mode === 'assisted') {
+      waBtns.push(h('button', { class: 'btn sm', onclick: async () => { const r = await SF.act(() => api(`/api/orders/${o.id}/whatsapp`, {})); window.open(r.url, '_blank'); SF.toast(`WhatsApp opened. Drag the ${r.files} photos from the folder into the chat.`); } }, 'Open WhatsApp'));
+      if (wa && wa.status !== 'sent') waBtns.push(h('button', { class: 'btn sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/whatsapp-done`, {}), 'Marked as sent') }, 'Mark sent'));
+    } else if (o.session.phone && st.whatsapp.mode === 'cloud') {
+      waBtns.push(h('button', { class: 'btn sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/resend`, { channel: 'whatsapp' }), 'Sent on WhatsApp') }, wa && wa.status === 'sent' ? 'Send again' : 'Send'));
+    }
+    chans.push(h('div', { class: 'chan' }, h('div', { class: 'grow' }, h('div', {}, 'WhatsApp'),
+      h('div', { class: 's' }, wa ? `${DL[wa.status] || wa.status}${wa.status === 'sent' || wa.status === 'failed' ? ': ' + wa.detail : ''}` : (st.whatsapp.mode === 'off' ? 'WhatsApp is off in Settings' : o.session.phone ? 'Not sent yet' : 'No phone number'))), ...waBtns));
+  }
+  const prints = o.prints.filter(p => p.status === 'sent').reduce((n, p) => n + p.copies, 0);
+  box.replaceChildren(h('div', { class: 'card pad stack' },
+    h('div', { class: 'spread' },
+      h('div', {}, h('h1', {}, o.session.name), h('div', { class: 'muted' }, [o.session.phone, o.session.email].filter(Boolean).join(' · ') || 'No contact details')),
+      h('div', { style: { textAlign: 'right' } }, h('div', { class: 'muted small' }, 'Bill'), h('div', { class: 'num', style: { fontSize: '22px' } }, o.bill_no))),
+    h('div', { class: 'mini' }, o.edits.map(e => h('img', { src: e.preview, alt: '' }))),
+    h('div', { class: 'muted small' }, `${o.n} photo${o.n === 1 ? '' : 's'}, ${o.package.name}. ${prints ? prints + ' print' + (prints > 1 ? 's' : '') + ' sent to the printer.' : ''}`),
+    chans.length ? h('div', {}, chans) : null,
+    o.status === 'ready' ? h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/given`, {}), 'Done. Thank you!') }, 'Given to customer')
+      : h('div', { class: 'row' }, SF.chip(o.status), o.given_at ? h('span', { class: 'muted small' }, `given at ${SF.hm(o.given_at)}${o.given_by ? ' by ' + o.given_by : ''}`) : null),
+    h('div', { class: 'row wrap' },
+      ['ready', 'given'].includes(o.status) && o.package.kind !== 'digital' ? h('button', { class: 'btn flat sm', onclick: () => reprint(o) }, 'Reprint') : null,
+      o.package.digital ? h('button', { class: 'btn flat sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/open-folder`, {}), 'Folder opened on the studio PC') }, 'Open photo folder') : null,
+      o.bill_pdf ? h('a', { class: 'btn flat sm', href: o.bill_pdf, target: '_blank' }, 'Open bill') : null)));
+}
+
+function reprint(o) {
+  const picked = new Set();
+  const grid = h('div', { class: 'pickgrid' }, o.edits.map(e => {
+    const el = h('div', { class: 'photo', onclick: () => { picked.has(e.photo_id) ? picked.delete(e.photo_id) : picked.add(e.photo_id); el.classList.toggle('sel'); } }, h('img', { src: e.preview, alt: '' }), h('div', { class: 'tick' }));
+    return el;
+  }));
+  const body = h('div', { class: 'stack' }, grid,
+    h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Copies'), h('input', { type: 'number', id: 'rc', value: 1, min: 1 })),
+      h('label', { class: 'f' }, h('span', {}, 'Charge (0 = free)'), h('input', { type: 'number', id: 'ra', value: 0, min: 0 }))),
+    h('label', { class: 'f' }, h('span', {}, 'Reason'), h('input', { type: 'text', id: 'rr', placeholder: 'Printer smudge, extra copy for family…' })));
+  SF.dialog('Print again', body, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/orders/${o.id}/reprint`, { photo_ids: [...picked], copies: Number(rc.value), amount: Number(ra.value), method: 'cash', reason: rr.value }), 'Sent to the printer'); close(); } }, 'Print')]);
+}
+
+document.getElementById('q').addEventListener('input', e => { term = e.target.value.trim(); current = null; load(); });
+(async () => { await SF.topbar('/pickup'); SF.watch(load); })();
+</script>
+</body>
+</html>

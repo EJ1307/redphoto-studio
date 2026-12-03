@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>End of day</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  .kpi { padding: 18px 20px; }
+  .kpi .v { font-size: 26px; font-weight: 400; margin-top: 6px; letter-spacing: -0.02em; }
+  @media print { .side, .mobile-bar, .noprint { display: none !important; } .shell { display: block; height: auto; } body { background: #fff; } .card { box-shadow: none; } }
+</style>
+</head>
+<body>
+<main class="page stack">
+  <div class="head"><div><h1>End of day</h1><p class="muted" id="day"></p></div>
+    <div class="row noprint"><input type="date" id="d" style="width:180px"><button class="btn" onclick="print()">Print</button></div></div>
+  <div class="kpis" id="kpis"></div>
+  <div class="split">
+    <div class="stack"><div class="card pad stack"><h2>By payment</h2><table class="lines" id="by"></table></div>
+      <div class="card pad stack"><h2>Taken by</h2><table class="lines" id="bystaff"></table></div></div>
+    <div class="card pad stack"><h2>Details</h2><table class="lines" id="det"></table></div>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+const d = document.getElementById('d');
+d.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+async function load() {
+  const r = await api('/api/report?day=' + d.value);
+  document.getElementById('day').textContent = new Date(d.value).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const k = (label, v) => h('div', { class: 'card kpi' }, h('div', { class: 'muted small' }, label), h('div', { class: 'v num' }, v));
+  document.getElementById('kpis').replaceChildren(k('Taken', SF.money(r.net)), k('Paid orders', r.orders), k('Customers', r.customers), k('Prints', Object.values(r.prints).reduce((a, b) => a + b, 0)));
+  const by = Object.entries(r.by_method);
+  document.getElementById('by').replaceChildren(...(by.length ? by.map(([m, v]) => h('tr', {}, h('td', {}, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1)), h('td', {}, SF.money(v)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No payments'), h('td'))]),
+    h('tr', { class: 'total' }, h('td', {}, 'Total'), h('td', {}, SF.money(r.net))));
+  const bs = Object.entries(r.by_staff || {});
+  document.getElementById('bystaff').replaceChildren(...(bs.length ? bs.map(([n, v]) => h('tr', {}, h('td', {}, n), h('td', {}, SF.money(v)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No payments'), h('td'))]));
+  const rows = [['Sales', SF.money(r.gross)], ['Discounts given', SF.money(r.discounts)], ['Tax inside sales', SF.money(r.tax)], ['Voids', r.voids], ['Refunds', SF.money(r.refunds)],
+    ['Reprints', `${r.reprints} (${SF.money(r.reprint_amount)} charged)`], ...Object.entries(r.prints).map(([s, n]) => [`${s} prints`, n])];
+  document.getElementById('det').replaceChildren(...rows.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))));
+}
+d.addEventListener('change', load);
+(async () => { await SF.topbar('/report'); load(); })();
+</script>
+</body>
+</html>

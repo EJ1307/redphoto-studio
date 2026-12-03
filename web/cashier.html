@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cashier</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  .mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .mini img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: #e9eee8; display: block; }
+  .total-big { font-size: 40px; font-weight: 400; }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><div><h1>Cashier</h1><p class="muted">Customers who chose their package on the screen wait here.</p></div><a class="btn flat" href="/report" id="today"></a></div>
+  <div class="split">
+    <div class="card pad stack">
+      <input type="search" id="q" placeholder="Find a bill, name or phone">
+      <div class="list" id="list"></div>
+    </div>
+    <div id="detail"></div>
+  </div>
+</main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+let orders = [], current = Number(new URLSearchParams(location.search).get('o')) || null, me = null, method = 'cash', term = '';
+
+async function loadList() {
+  const r = term ? await api('/api/orders?view=all&q=' + encodeURIComponent(term)) : await api('/api/orders?view=cashier');
+  orders = r.orders.reverse();
+  if (term) orders.reverse();
+  if (!current && orders.length && !term) current = orders[0].id;
+  const list = document.getElementById('list');
+  list.replaceChildren(...(orders.length ? orders.map(o => h('div', { class: 'item' + (o.id === current ? ' on' : ''), onclick: () => { current = o.id; loadList(); } },
+    o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
+    h('div', { class: 'grow' }, h('div', { class: 't' }, o.session ? o.session.name : 'Customer'), h('div', { class: 's' }, `No. ${o.session ? o.session.token : ''} · ${o.n} photo${o.n === 1 ? '' : 's'} · ${o.package.name}`)),
+    h('div', { class: 'r' }, h('div', { class: 'num' }, SF.money(o.total)), SF.chip(o.status)))) : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : 'Nobody waiting'), term ? '' : 'New orders appear here by themselves.')]));
+  if (me && me.areas.has('report')) document.getElementById('today').textContent = `Today ${SF.money((await api('/api/report')).net)}`;
+  await loadDetail();
+}
+
+async function loadDetail() {
+  const box = document.getElementById('detail');
+  if (!current) return box.replaceChildren(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'Choose an order'), 'Pick one from the list.')));
+  const o = await api('/api/orders/' + current);
+  const st = await api('/api/config');
+  SF.setOpenOrder(o.id);
+  const v = { version: o.version };
+  const editable = ['picked', 'billed'].includes(o.status);
+  const lines = h('table', { class: 'lines' },
+    h('tr', {}, h('td', {}, `${o.package.name}`, h('div', { class: 'muted small' }, o.package.label)), h('td', {}, SF.money(o.package.price))),
+    o.extra_count ? h('tr', {}, h('td', {}, `${o.extra_count} extra photo${o.extra_count > 1 ? 's' : ''} at ${SF.money(o.package.extra_price)}`), h('td', {}, SF.money(o.extra_amount))) : null,
+    o.discount ? h('tr', {}, h('td', {}, 'Discount'), h('td', {}, '-' + SF.money(o.discount))) : null,
+    h('tr', { class: 'total' }, h('td', {}, 'Total'), h('td', {}, SF.money(o.total))),
+    o.tax ? h('tr', {}, h('td', { class: 'muted small' }, `${st.billing.tax_inclusive ? 'Includes ' : ''}${st.billing.tax_label} ${st.billing.tax_rate}%`), h('td', { class: 'muted small' }, SF.money(o.tax))) : null);
+  const pkSel = h('select', { disabled: editable ? null : true, onchange: e => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, package_id: e.target.value })) },
+    st.packages.map(p => h('option', { value: p.id, selected: p.id === o.package.id ? true : null }, `${p.name} · ${SF.money(p.price)}`)));
+  const disc = h('input', { type: 'number', min: 0, step: 1, value: o.discount || '', placeholder: '0', disabled: editable ? null : true,
+    onchange: e => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, discount: Number(e.target.value || 0) })) });
+  let action = null;
+  if (o.status === 'picked') {
+    action = h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v }), 'Bill made') }, 'Make bill');
+  } else if (o.status === 'billed') {
+    const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === method ? 'on' : '', onclick: () => { method = m; loadDetail(); } }, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1))));
+    action = h('div', { class: 'stack' }, h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),
+      h('button', { class: 'btn primary big wide', onclick: () => SF.act(async () => { await api(`/api/orders/${o.id}/pay`, { ...v, method }); current = null; }, `Paid. The agent is editing ${o.session.name}’s photos.`) }, `Mark ${SF.money(o.total)} paid`));
+  } else {
+    action = h('div', { class: 'row' }, SF.chip(o.status), o.paid_at ? h('span', { class: 'muted small' }, `paid ${SF.hm(o.paid_at)} by ${(o.pay_method || '').toUpperCase()}${o.paid_by ? ', taken by ' + o.paid_by : ''}`) : null);
+  }
+  box.replaceChildren(h('div', { class: 'card pad stack' },
+    o.open_elsewhere.length ? h('div', {}, h('span', { class: 'elsewhere' }, `Also open on ${o.open_elsewhere.join(', ')}`)) : null,
+    h('div', { class: 'spread' },
+      h('div', {}, h('h1', {}, o.session.name), h('div', { class: 'muted' }, [o.session.phone, o.session.email].filter(Boolean).join(' · ') || 'No contact details')),
+      h('div', { style: { textAlign: 'right' } }, h('div', { class: 'muted small' }, o.bill_no ? 'Bill' : 'Number'), h('div', { class: 'num', style: { fontSize: '22px' } }, o.bill_no || o.session.token))),
+    h('div', { class: 'mini' }, o.photos.map(p => h('img', { src: p.thumb, alt: '' }))),
+    h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Package'), pkSel), h('label', { class: 'f' }, h('span', {}, 'Discount'), disc)),
+    lines,
+    action,
+    h('div', { class: 'row wrap' },
+      o.bill_pdf ? h('a', { class: 'btn flat sm', href: o.bill_pdf, target: '_blank' }, 'Open bill') : null,
+      o.status !== 'void' ? h('button', { class: 'btn flat sm danger', onclick: () => voidDialog(o) }, 'Void') : h('span', { class: 'flag' }, `Void: ${o.void_reason}`))));
+}
+
+function voidDialog(o) {
+  const body = h('div', { class: 'stack' },
+    h('p', { class: 'muted', style: { margin: 0 } }, 'The bill number stays on record as void. Nothing is deleted.'),
+    h('label', { class: 'f' }, h('span', {}, 'Reason'), h('input', { type: 'text', id: 'vr' })),
+    o.paid_amount ? h('label', { class: 'f' }, h('span', {}, `Refund (paid ${SF.money(o.paid_amount)} by ${(o.pay_method || '').toUpperCase()})`), h('input', { type: 'number', id: 'va', value: o.paid_amount })) : null,
+    o.paid_amount ? h('label', { class: 'f' }, h('span', {}, 'PIN of a manager or the owner'), h('input', { type: 'password', id: 'vp', inputmode: 'numeric', autocomplete: 'off' })) : null);
+  SF.dialog(`Void ${o.bill_no || 'order'}`, body, close => [h('button', { class: 'btn', onclick: close }, 'Keep'),
+    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/orders/${o.id}/void`, { version: o.version, reason: vr.value, refund_amount: window.va ? Number(va.value) : 0, refund_method: o.pay_method, manager_pin: window.vp ? vp.value : '' }), 'Voided'); close(); } }, 'Void it')]);
+}
+
+document.getElementById('q').addEventListener('input', e => { term = e.target.value.trim(); current = null; loadList(); });
+(async () => { me = await SF.topbar('/cashier'); SF.watch(loadList); })();
+</script>
+</body>
+</html>

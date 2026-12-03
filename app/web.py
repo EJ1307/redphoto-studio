@@ -1,0 +1,1222 @@
+"""The local web server on the hub PC: every screen in the studio is a browser page on this PC's address, so every
+computer in the studio works on the same customers, live.
+
+Open without a PIN: /screen?s=<station>&k=<key> (the customer screen, only its own station's current customer) and
+the camera link upload (its own key). Everything else needs a staff sign in, and each screen needs the right role.
+"""
+import hashlib
+import json
+import mimetypes
+import os
+import re
+import shutil
+import time
+import traceback
+import urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import datetime as dt
+import secrets as _secrets
+import socket
+import uuid
+
+from . import agent, billing, delivery, imaging, jobs, printing, staff, watcher
+from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB, event, get_secret, jl, log, next_counter,
+                     now, now_s, package_by_id, q, q1, replace_settings_key, rev, save_settings, screen_key, screen_key_ok,
+                     set_secret, settings, station_by_id, today_s, tx, x)
+
+PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'agent.html',
+         '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html'}
+OPEN_PAGES = {'/screen', '/login'}
+ROUTES = []
+_fails = {'n': 0, 'until': 0.0}
+WATCHER = None          # set by server.py, for the health page
+
+
+PAGE_AREAS = {'/': 'today', '/desk': 'desk', '/cashier': 'cashier', '/agent': 'agent', '/pickup': 'pickup',
+              '/settings': 'settings', '/report': 'report'}
+UPLOAD_MAX = 250 * 1024 * 1024
+
+
+def route(method, pattern, auth=True, area=None, raw=False):
+    """area: the role area this needs (see staff.AREAS). raw: the handler reads the request body itself (uploads)."""
+    def deco(fn):
+        ROUTES.append((method, re.compile('^' + pattern + '$'), fn, auth, area, raw))
+        return fn
+    return deco
+
+
+def need(h, *areas_):
+    """Refuses unless the signed in person has one of these areas."""
+    mine = staff.areas(h.staff() or {})
+    if not any(a in mine for a in areas_):
+        raise PermissionError('your role cannot do this; ask the owner or a manager')
+
+
+def _fresh(order, b):
+    """Stale write guard: the screen sends the order's version; a newer one means someone else changed it."""
+    v = b.get('version')
+    if v is not None and int(v) != int(order.get('version') or 1):
+        last = q1('SELECT who FROM events WHERE order_id=? AND who IS NOT NULL ORDER BY id DESC LIMIT 1', (order['id'],))
+        raise ValueError(f"this order was just changed{' by ' + last['who'] if last and last['who'] else ''}; it has been reloaded")
+
+
+class Raw:
+    def __init__(self, data, ctype, headers=None, status=200):
+        self.data, self.ctype, self.headers, self.status = data, ctype, headers or {}, status
+
+
+class FileResp:
+    def __init__(self, path, ctype=None, cache=0, download=None):
+        self.path, self.ctype, self.cache, self.download = path, ctype, cache, download
+
+
+# ---------------------------------------------------------------- shapes
+
+def _pkg_label(p):
+    cur = settings()['studio']['currency']
+    if p.get('kind') == 'passport':
+        spec = PASSPORT_SPECS.get(p.get('spec', '35x45'), (0, 0, 'Passport'))[2]
+        return f"{spec}, {p.get('sheets', 1)} sheet{'s' if int(p.get('sheets', 1)) > 1 else ''}" + (', digital copy' if p.get('digital') else '')
+    if p.get('kind') == 'digital':
+        return f"{p.get('photos')} edited photos, digital"
+    extra = f", {p.get('copies')} copies each" if int(p.get('copies') or 1) > 1 else ''
+    return f"{p.get('photos')} photos, {p.get('print_size')} prints{extra}" + (' + digital' if p.get('digital') else '')
+
+
+def pkg_json(p):
+    d = dict(p)
+    d['label'] = _pkg_label(p)
+    return d
+
+
+def photo_json(p, station=None):
+    base = f"/media/s/{station}/{p['id']}" if station else f"/media/p/{p['id']}"
+    tail = f"?k={screen_key(station)}" if station else ''
+    return {'id': p['id'], 'name': p['name'], 'w': p['w'], 'h': p['h'], 'picked': bool(p['picked']), 'hidden': bool(p['hidden']),
+            'thumb': base + '/thumb' + tail, 'preview': base + '/preview' + tail, 'session_id': p['session_id'], 'imported_at': p['imported_at']}
+
+
+def session_json(s, counts=True):
+    if not s:
+        return None
+    d = {k: s[k] for k in ('id', 'station', 'name', 'phone', 'email', 'token', 'status', 'created_at')}
+    if counts:
+        c = q1('SELECT COUNT(*) n, SUM(picked) k FROM photos WHERE session_id=? AND hidden=0', (s['id'],))
+        d['photos'] = c['n'] or 0
+        d['picked'] = c['k'] or 0
+        o = q1("SELECT id, status, bill_no FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (s['id'],))
+        d['order'] = o
+    return d
+
+
+ORDER_FIELDS = ('id', 'session_id', 'station', 'status', 'bill_no', 'subtotal', 'extra_count', 'extra_amount', 'discount', 'tax', 'total',
+                'pay_method', 'paid_amount', 'created_at', 'billed_at', 'paid_at', 'ready_at', 'given_at', 'void_at', 'void_reason',
+                'refund_amount', 'refund_method', 'error', 'version', 'billed_by', 'paid_by', 'approved_by', 'given_by', 'void_by')
+
+
+def order_json(o, full=False):
+    d = {k: o[k] for k in ORDER_FIELDS}
+    d['package'] = pkg_json(jl(o['package'], {}))
+    d['photo_ids'] = jl(o['photo_ids'], [])
+    d['n'] = len(d['photo_ids'])
+    s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],))
+    d['session'] = session_json(s, counts=False)
+    first = d['photo_ids'][0] if d['photo_ids'] else None
+    d['cover'] = f'/media/p/{first}/thumb' if first else None
+    dl = {r['channel']: r for r in q('SELECT channel, status, detail, updated_at FROM deliveries WHERE order_id=?', (o['id'],))}
+    d['deliveries'] = dl
+    jb = q("SELECT kind, status, error, attempts, reprint_id FROM jobs WHERE order_id=? AND status IN ('queued','running','waiting','failed') ORDER BY id", (o['id'],))
+    d['jobs'] = jb
+    d['flags'] = sum(len(jl(e['flags'], [])) for e in q('SELECT flags FROM edits WHERE order_id=?', (o['id'],)))
+    if full:
+        ids = d['photo_ids']
+        ph = {p['id']: p for p in q(f"SELECT * FROM photos WHERE id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
+        d['photos'] = [photo_json(ph[i]) for i in ids if i in ph]
+        d['edits'] = [{'photo_id': e['photo_id'], 'source': e['source'], 'flags': jl(e['flags'], []), 'note': e['note'],
+                       'recipe': jl(e['recipe'], {}), 'agent': (jl(e['auto'], {}) or {}).get('agent') or {},
+                       'preview': f"/media/e/{o['id']}/{e['photo_id']}?v={e['version']}",
+                       'full': f"/media/e/{o['id']}/{e['photo_id']}/full?v={e['version']}"}
+                      for e in q('SELECT * FROM edits WHERE order_id=?', (o['id'],))]
+        d['prints'] = [{'id': p['id'], 'photo_id': p['photo_id'], 'size': p['size'], 'copies': p['copies'], 'status': p['status'],
+                        'detail': p['detail'], 'reprint_id': p['reprint_id'], 'file': os.path.basename(p['file'] or ''),
+                        'url': f"/media/print/{p['id']}"} for p in q('SELECT * FROM prints WHERE order_id=? ORDER BY id', (o['id'],))]
+        d['events'] = q('SELECT t, kind, text FROM events WHERE order_id=? ORDER BY id', (o['id'],))
+        d['reprints'] = q('SELECT * FROM reprints WHERE order_id=? ORDER BY id', (o['id'],))
+        d['wa_link'] = delivery.wa_link(o, s or {}) if o['bill_no'] else None
+        d['upi'] = bool(billing.upi_link(o))
+        d['bill_pdf'] = f"/files/bill/{o['id']}" if os.path.exists(billing.bill_path(o['id'])) else None
+        me = getattr(staff.current, 'device', None)
+        d['open_elsewhere'] = staff.open_elsewhere(o['id'], me['id'] if me else None)
+    return d
+
+
+# ---------------------------------------------------------------- auth, pages
+
+def _cookie_headers(staff_row, device, token=None):
+    hs = [('Set-Cookie', f'sf={staff.make_cookie(staff_row["id"], device["id"])}; Path=/; HttpOnly; SameSite=Strict; Max-Age={staff.SIGN_IN_DAYS * 86400}')]
+    if token:
+        hs.append(('Set-Cookie', f'sfd={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={5 * 365 * 86400}'))
+    return hs
+
+
+@route('POST', '/api/login', auth=False)
+def api_login(h, m, b, qs):
+    wait = _fails['until'] - time.time()
+    if wait > 0:
+        raise ValueError(f'too many wrong PINs, wait {int(wait) + 1} seconds')
+    person = staff.find_by_pin(str(b.get('pin', '')))
+    if not person:
+        _fails['n'] += 1
+        if _fails['n'] >= 5:                                   # 30 s, then 60, 120 ... up to an hour, from any computer
+            _fails['until'] = time.time() + min(3600, 30 * 2 ** (_fails['n'] - 5))
+        raise ValueError('wrong PIN')
+    _fails['n'], _fails['until'] = 0, 0.0
+    device, token = staff.device_for(h._cookie('sfd'), h.client_address[0], h.headers.get('User-Agent'))
+    staff.current.staff, staff.current.device = person, device
+    staff.hello(device, person, h.client_address[0], 'login', None)
+    event('sign in', f"{person['name']} signed in")
+    home = staff.HOMES.get(device.get('home') or '', '/') if device.get('home') else '/'
+    if device.get('home') and device['home'] not in staff.areas(person):
+        home = '/'
+    body = json.dumps({'ok': True, 'name': person['name'], 'home': home, 'named': bool(device.get('name'))}).encode()
+    return Raw(body, 'application/json', _cookie_headers(person, device, token if token != h._cookie('sfd') else None))
+
+
+@route('POST', '/api/logout', auth=False)
+def api_logout(h, m, b, qs):
+    return Raw(b'{"ok": true}', 'application/json', [('Set-Cookie', 'sf=; Path=/; Max-Age=0; SameSite=Strict')])
+
+
+@route('GET', '/api/rev', auth=False)
+def api_rev(h, m, b, qs):
+    return {'rev': rev()}
+
+
+@route('GET', '/api/me')
+def api_me(h, m, b, qs):
+    st = settings()
+    me, dev = h.staff(), h.device()
+    return {'ok': True, 'studio': st['studio']['name'], 'currency': st['studio']['currency'],
+            'staff': staff.staff_json(me), 'device': {'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])},
+            'stations': [{'id': s['id'], 'name': s['name'], 'screen': f"/screen?s={s['id']}&k={screen_key(s['id'])}"} for s in st['stations']]}
+
+
+@route('POST', '/api/device/hello')
+def api_hello(h, m, b, qs):
+    """Every few seconds from each open staff screen: which computer, who, which screen and order."""
+    staff.hello(h.device(), h.staff(), h.client_address[0], b.get('page'), b.get('order_id'))
+    return {'ok': True}
+
+
+@route('POST', '/api/device')
+def api_name_device(h, m, b, qs):
+    """Names this computer and picks its start screen and alerts."""
+    dev = h.device()
+    name = (b.get('name') or dev['name'] or '').strip()[:40]
+    if not name:
+        raise ValueError('give this computer a name, like Cashier counter')
+    home = b.get('home', dev['home'] or '')
+    if home and home not in staff.HOMES:
+        raise ValueError('unknown start screen')
+    x('UPDATE devices SET name=?, home=?, alerts=? WHERE id=?', (name, home, 1 if b.get('alerts', dev['alerts']) else 0, dev['id']))
+    return {'ok': True}
+
+
+@route('GET', '/api/devices', area='settings')
+def api_devices(h, m, b, qs):
+    return {'devices': staff.list_devices(), 'me': h.device()['id']}
+
+
+@route('POST', r'/api/devices/(\d+)', area='settings')
+def api_device_edit(h, m, b, qs):
+    did = int(m.group(1))
+    d = q1('SELECT * FROM devices WHERE id=?', (did,))
+    if not d:
+        raise ValueError('no such computer')
+    if b.get('signout'):
+        x('UPDATE devices SET signout_at=?, staff_id=NULL WHERE id=?', (now_s(), did))
+        event('computer', f"signed out {d['name'] or 'a computer'}")
+        return {'ok': True}
+    if b.get('forget'):
+        x('DELETE FROM devices WHERE id=?', (did,))
+        return {'ok': True}
+    x('UPDATE devices SET name=?, home=? WHERE id=?', ((b.get('name') or d['name'] or '').strip()[:40], b.get('home', d['home']) or '', did))
+    return {'ok': True}
+
+
+@route('GET', '/api/staff', area='staff')
+def api_staff(h, m, b, qs):
+    return {'staff': staff.list_staff(), 'roles': staff.ROLES}
+
+
+@route('POST', '/api/staff', area='staff')
+def api_staff_save(h, m, b, qs):
+    sid = staff.save_staff(b)
+    event('staff', f"saved {b.get('name')} ({', '.join(b.get('roles') or [])})")
+    return {'ok': True, 'id': sid}
+
+
+def _hub_addresses(h):
+    port = h.server.server_address[1]
+    host = socket.gethostname()
+    ips = []
+    try:
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sk.connect(('10.255.255.255', 1))
+        ips.append(sk.getsockname()[0])
+        sk.close()
+    except Exception:
+        pass
+    return [f'http://{host}:{port}'] + [f'http://{ip}:{port}' for ip in ips if not ip.startswith('127.')]
+
+
+@route('GET', '/api/network')
+def api_network(h, m, b, qs):
+    return {'addresses': _hub_addresses(h), 'current': f"http://{h.headers.get('Host')}"}
+
+
+@route('GET', '/api/qr')
+def api_qr(h, m, b, qs):
+    import io
+    import qrcode
+    text = (qs.get('text') or [''])[0][:300]
+    if not text.startswith('http'):
+        raise ValueError('only addresses')
+    bio = io.BytesIO()
+    qrcode.make(text, border=2, box_size=8).save(bio, 'PNG')
+    return Raw(bio.getvalue(), 'image/png')
+
+
+@route('GET', '/api/config')
+def api_config(h, m, b, qs):
+    """What every staff screen needs from Settings, without the keys."""
+    st = settings()
+    return {'packages': [pkg_json(p) for p in st['packages']], 'billing': {k: st['billing'].get(k) for k in ('tax_rate', 'tax_inclusive', 'tax_label', 'prefix')},
+            'email': {'enabled': bool(st['email'].get('enabled'))}, 'whatsapp': {'mode': st['whatsapp'].get('mode')},
+            'studio': st['studio']}
+
+
+@route('GET', '/api/counts')
+def api_counts(h, m, b, qs):
+    """The red numbers in the sidebar: what waits for a person on each screen."""
+    c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
+    stuck = q1("SELECT COUNT(DISTINCT order_id) n FROM jobs WHERE status IN ('failed','waiting')")['n']
+    cust = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (today_s(),))['n']
+    return {'cashier': c['cashier'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust}
+
+
+# ---------------------------------------------------------------- customer screen (open, one station only)
+
+def _screen_station(src):
+    """The station of an open screen request (query string or body), after checking its key."""
+    def get(k):
+        v = src.get(k)
+        return (v[0] if v else '') if isinstance(v, list) else (v if v is not None else '')
+    sid = int(get('s') or 1)
+    if not screen_key_ok(sid, get('k')):
+        raise PermissionError('this screen address is not right; open it again from the studio home page')
+    return sid
+
+
+def _station_session(sid):
+    if not station_by_id(sid):
+        raise ValueError('no such station')
+    r = q1('SELECT active_session FROM stations WHERE id=?', (sid,))
+    return q1('SELECT * FROM sessions WHERE id=?', (r['active_session'],)) if r and r['active_session'] else None
+
+
+def _latest_order(session_id):
+    return q1("SELECT * FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (session_id,))
+
+
+@route('GET', '/api/screen', auth=False)
+def api_screen(h, m, b, qs):
+    sid = _screen_station(qs)
+    st = settings()
+    stn = station_by_id(sid)
+    if not stn:
+        raise ValueError('no such station')
+    s = _station_session(sid)
+    out = {'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'station': {'id': sid, 'name': stn['name']},
+           'session': None, 'photos': [], 'order': None, 'packages': [pkg_json(p) for p in st['packages']],
+           'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev()}
+    if s:
+        out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status']}
+        out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
+        o = _latest_order(s['id'])
+        if o:
+            out['order'] = {'id': o['id'], 'status': o['status'], 'bill_no': o['bill_no'], 'total': o['total'], 'n': len(jl(o['photo_ids'], [])),
+                            'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
+                            'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
+    return out
+
+
+def _screen_photo(sid, pid):
+    s = _station_session(sid)
+    p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+    if not s or not p or p['session_id'] != s['id'] or p['hidden']:
+        raise PermissionError('not this screen\'s photo')
+    return s, p
+
+
+def _screen_can_choose(s):
+    o = _latest_order(s['id'])
+    if o and o['status'] != 'picked':
+        raise ValueError('this order is already with the cashier')
+    return o
+
+
+@route('POST', '/api/screen/pick', auth=False)
+def api_screen_pick(h, m, b, qs):
+    sid = _screen_station(b)
+    s, p = _screen_photo(sid, int(b['photo_id']))
+    _screen_can_choose(s)
+    x('UPDATE photos SET picked=? WHERE id=?', (1 if b.get('picked') else 0, p['id']))
+    return {'ok': True}
+
+
+@route('POST', '/api/screen/order', auth=False)
+def api_screen_order(h, m, b, qs):
+    sid = _screen_station(b)
+    s = _station_session(sid)
+    if not s:
+        raise ValueError('no customer on this screen')
+    pkg = package_by_id(b.get('package_id'))
+    if not pkg:
+        raise ValueError('choose a package')
+    with tx() as c:                       # a double tap makes one order, not two
+        old = c.execute("SELECT * FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (s['id'],)).fetchone()
+        if old and old['status'] != 'picked':
+            raise ValueError('this order is already with the cashier')
+        ids = [r['id'] for r in c.execute('SELECT id FROM photos WHERE session_id=? AND picked=1 AND hidden=0 ORDER BY id', (s['id'],)).fetchall()]
+        if not ids:
+            raise ValueError('pick at least one photo')
+        pr = billing.price(len(ids), pkg)
+        if old:
+            c.execute("DELETE FROM orders WHERE id=? AND status='picked'", (old['id'],))
+        cur = c.execute('INSERT INTO orders(session_id, station, package, photo_ids, status, subtotal, extra_count, extra_amount, discount, tax, total, created_at) '
+                        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (s['id'], sid, json.dumps(pkg, ensure_ascii=False), json.dumps(ids), 'picked', pr['subtotal'],
+                                                            pr['extra_count'], pr['extra_amount'], pr['discount'], pr['tax'], pr['total'], now_s()))
+        oid = cur.lastrowid
+        c.execute("UPDATE sessions SET status='ordered' WHERE id=?", (s['id'],))
+    event('order', f"{len(ids)} photo(s), {pkg['name']}", oid, s['id'])
+    return {'ok': True, 'order_id': oid}
+
+
+@route('POST', '/api/screen/back', auth=False)
+def api_screen_back(h, m, b, qs):
+    s = _station_session(_screen_station(b))
+    if s:
+        o = _screen_can_choose(s)
+        if o:
+            x("DELETE FROM orders WHERE id=? AND status='picked'", (o['id'],))
+        x("UPDATE sessions SET status='choosing' WHERE id=?", (s['id'],))
+    return {'ok': True}
+
+
+@route('GET', r'/api/screen/upi\.png', auth=False)
+def api_screen_upi(h, m, b, qs):
+    s = _station_session(_screen_station(qs))
+    o = _latest_order(s['id']) if s else None
+    png = billing.upi_png(o) if o and o['status'] == 'billed' else None
+    if not png:
+        raise FileNotFoundError('no UPI code')
+    return Raw(png, 'image/png', {'Cache-Control': 'no-store'})
+
+
+@route('GET', r'/media/s/(\d+)/(\d+)/(thumb|preview)', auth=False)
+def media_screen(h, m, b, qs):
+    if not screen_key_ok(int(m.group(1)), (qs.get('k') or [''])[0]):
+        raise PermissionError('not this screen')
+    _, p = _screen_photo(int(m.group(1)), int(m.group(2)))
+    return FileResp(p[m.group(3)], 'image/jpeg', cache=600)
+
+
+# ---------------------------------------------------------------- desk (photographer)
+
+@route('GET', '/api/desk', area='desk')
+def api_desk(h, m, b, qs):
+    st = settings()
+    out = []
+    for stn in st['stations']:
+        sid = int(stn['id'])
+        r = q1('SELECT * FROM stations WHERE id=?', (sid,)) or {}
+        s = q1('SELECT * FROM sessions WHERE id=?', (r.get('active_session'),)) if r.get('active_session') else None
+        sj = session_json(s)
+        if s:
+            sj['photo_list'] = [photo_json(p) for p in q('SELECT * FROM photos WHERE session_id=? ORDER BY id', (s['id'],))]
+        out.append({'id': sid, 'name': stn['name'], 'hot_folder': stn.get('hot_folder'), 'last_import': r.get('last_import'),
+                    'watch': (WATCHER.status.get(sid) if WATCHER else None), 'active': sj,
+                    'unassigned': [photo_json(p) for p in q('SELECT * FROM photos WHERE session_id IS NULL AND station=? AND hidden=0 ORDER BY id', (sid,))]})
+    recent = [session_json(s) for s in q('SELECT * FROM sessions ORDER BY id DESC LIMIT 40')]
+    return {'stations': out, 'recent': recent}
+
+
+@route('POST', '/api/sessions', area='desk')
+def api_new_session(h, m, b, qs):
+    sid = int(b.get('station', 1))
+    if not station_by_id(sid):
+        raise ValueError('no such station')
+    name = (b.get('name') or '').strip()[:80] or 'Walk in'
+    with tx() as c:
+        token = next_counter(c, f'token:{today_s()}')
+        cur = c.execute("INSERT INTO sessions(station, name, phone, email, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?)",
+                        (sid, name, (b.get('phone') or '').strip()[:30], (b.get('email') or '').strip()[:120], token, 'shooting', now_s(),
+                         staff.who()[2] or None))
+        new = cur.lastrowid
+    watcher.switch_station(sid, new)
+    event('customer', f'{name} started on station {sid} (number {token})', session_id=new)
+    return {'ok': True, 'id': new, 'token': token}
+
+
+@route('POST', r'/api/sessions/(\d+)', area='desk')
+def api_update_session(h, m, b, qs):
+    sid = int(m.group(1))
+    s = q1('SELECT * FROM sessions WHERE id=?', (sid,))
+    if not s:
+        raise ValueError('no such customer')
+    x('UPDATE sessions SET name=?, phone=?, email=? WHERE id=?', ((b.get('name', s['name']) or '').strip()[:80], (b.get('phone', s['phone']) or '').strip()[:30],
+                                                                  (b.get('email', s['email']) or '').strip()[:120], sid))
+    return {'ok': True}
+
+
+@route('POST', r'/api/sessions/(\d+)/activate', area='desk')
+def api_activate(h, m, b, qs):
+    sid = int(m.group(1))
+    s = q1('SELECT * FROM sessions WHERE id=?', (sid,))
+    if not s:
+        raise ValueError('no such customer')
+    stn = int(b.get('station') or s['station'] or 1)
+    watcher.switch_station(stn, sid)
+    if s['status'] == 'closed':
+        x("UPDATE sessions SET status='choosing' WHERE id=?", (sid,))
+    return {'ok': True}
+
+
+@route('POST', r'/api/stations/(\d+)/clear', area='desk')
+def api_clear_station(h, m, b, qs):
+    watcher.switch_station(int(m.group(1)), None)
+    return {'ok': True}
+
+
+@route('GET', r'/api/sessions/(\d+)')
+def api_session(h, m, b, qs):
+    s = q1('SELECT * FROM sessions WHERE id=?', (int(m.group(1)),))
+    if not s:
+        raise ValueError('no such customer')
+    d = session_json(s)
+    d['photo_list'] = [photo_json(p) for p in q('SELECT * FROM photos WHERE session_id=? ORDER BY id', (s['id'],))]
+    d['orders'] = [order_json(o) for o in q('SELECT * FROM orders WHERE session_id=? ORDER BY id DESC', (s['id'],))]
+    return d
+
+
+def _in_open_order(ids):
+    busy = set()
+    for o in q("SELECT photo_ids FROM orders WHERE status != 'void'"):
+        busy |= set(jl(o['photo_ids'], []))
+    hit = [i for i in ids if i in busy]
+    if hit:
+        raise ValueError(f'{len(hit)} of these photos are already in an order; void the order first')
+
+
+@route('POST', '/api/photos/move', area='desk')
+def api_move(h, m, b, qs):
+    ids = [int(i) for i in b.get('photo_ids', [])]
+    _in_open_order(ids)
+    target = int(b['session_id'])
+    s = q1('SELECT * FROM sessions WHERE id=?', (target,))
+    if not s or not ids:
+        raise ValueError('choose photos and a customer')
+    for i in ids:
+        x('UPDATE photos SET session_id=?, picked=0 WHERE id=?', (target, i))
+    return {'ok': True}
+
+
+@route('POST', '/api/photos/hide', area='desk')
+def api_hide(h, m, b, qs):
+    if b.get('hidden', True):
+        _in_open_order([int(i) for i in b.get('photo_ids', [])])
+    for i in b.get('photo_ids', []):
+        x('UPDATE photos SET hidden=?, picked=CASE WHEN ? THEN 0 ELSE picked END WHERE id=?', (1 if b.get('hidden', True) else 0, 1 if b.get('hidden', True) else 0, int(i)))
+    return {'ok': True}
+
+
+@route('POST', '/api/photos/pick', area='desk')
+def api_staff_pick(h, m, b, qs):
+    for i in b.get('photo_ids', []):
+        x('UPDATE photos SET picked=? WHERE id=?', (1 if b.get('picked', True) else 0, int(i)))
+    return {'ok': True}
+
+
+@route('GET', r'/media/p/(\d+)/(thumb|preview|orig)')
+def media_photo(h, m, b, qs):
+    p = q1('SELECT * FROM photos WHERE id=?', (int(m.group(1)),))
+    if not p:
+        raise FileNotFoundError('no photo')
+    return FileResp(p[m.group(2)], None, cache=600)
+
+
+@route('GET', r'/media/e/(\d+)/(\d+)(/full)?')
+def media_edit(h, m, b, qs):
+    e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (int(m.group(1)), int(m.group(2))))
+    if not e:
+        raise FileNotFoundError('no edit')
+    return FileResp(e['edited'] if m.group(3) else e['preview'], 'image/jpeg', cache=3600)
+
+
+@route('GET', r'/media/print/(\d+)')
+def media_print(h, m, b, qs):
+    p = q1('SELECT * FROM prints WHERE id=?', (int(m.group(1)),))
+    if not p:
+        raise FileNotFoundError('no print')
+    return FileResp(p['file'], 'image/jpeg', cache=600)
+
+
+# ---------------------------------------------------------------- orders
+
+VIEWS = {
+    'cashier': "status IN ('picked','billed')",
+    'agent': "status IN ('paid','editing','review','printing','sending') OR (status='ready' AND error IS NOT NULL)",
+    'pickup': "status='ready' OR (status='given' AND substr(given_at,1,10)=date('now','localtime'))",
+    'paid_today': "substr(paid_at,1,10)=date('now','localtime')",
+    'all': '1=1',
+}
+
+
+@route('GET', '/api/orders')
+def api_orders(h, m, b, qs):
+    view = qs.get('view', ['all'])[0]
+    need(h, *({'cashier': ['cashier'], 'agent': ['agent'], 'pickup': ['pickup'], 'paid_today': ['report']}.get(view, ['cashier', 'agent', 'pickup', 'report'])))
+    where = VIEWS.get(view, '1=1')
+    term = (qs.get('q', [''])[0] or '').strip()
+    args = []
+    if term:
+        where = f'({where}) AND (bill_no LIKE ? OR session_id IN (SELECT id FROM sessions WHERE name LIKE ? OR phone LIKE ?))' if view != 'all' else \
+            '(bill_no LIKE ? OR session_id IN (SELECT id FROM sessions WHERE name LIKE ? OR phone LIKE ?))'
+        t = f'%{term}%'
+        args = [t, t, '%' + re.sub(r'\D', '', term)[-10:] + '%' if re.sub(r'\D', '', term) else t]
+    rows = q(f'SELECT * FROM orders WHERE {where} ORDER BY id DESC LIMIT 200', args)
+    return {'orders': [order_json(o) for o in rows]}
+
+
+@route('GET', r'/api/orders/(\d+)')
+def api_order(h, m, b, qs):
+    o = q1('SELECT * FROM orders WHERE id=?', (int(m.group(1)),))
+    if not o:
+        raise ValueError('no such order')
+    return order_json(o, full=True)
+
+
+def _oid(m):
+    return int(m.group(1))
+
+
+@route('POST', r'/api/orders/(\d+)/reprice', area='cashier')
+def api_reprice(h, m, b, qs):
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    billing.reprice(_oid(m), b.get('package_id'), b.get('discount'), b.get('photo_ids'))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/bill', area='cashier')
+def api_bill(h, m, b, qs):
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    if b.get('package_id') or b.get('discount') is not None:
+        billing.reprice(_oid(m), b.get('package_id'), b.get('discount'))
+    return {'ok': True, 'bill_no': billing.make_bill(_oid(m))}
+
+
+@route('POST', r'/api/orders/(\d+)/pay', area='cashier')
+def api_pay(h, m, b, qs):
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if o and o['status'] != 'billed' and o['paid_at']:
+        raise ValueError(f"already paid {SF_time(o['paid_at'])}{' to ' + o['paid_by'] if o['paid_by'] else ''}")
+    _fresh(o or {'id': 0}, b)
+    billing.pay(_oid(m), b.get('method'))
+    jobs.on_paid(_oid(m))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/void', area='cashier')
+def api_void(h, m, b, qs):
+    if not (b.get('reason') or '').strip():
+        raise ValueError('say why it is voided')
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if o and o['paid_at']:                       # money already taken: a manager or the owner types their PIN too
+        boss = staff.find_by_pin(str(b.get('manager_pin') or ''))
+        if not boss or 'refund' not in staff.areas(boss):
+            raise PermissionError('a paid bill needs the PIN of a manager or the owner to void')
+        b['reason'] = f"{b['reason'].strip()} (allowed by {boss['name']})"
+    billing.void(_oid(m), b.get('reason'), b.get('refund_amount') or 0, b.get('refund_method') or '')
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if o and o['bill_no']:
+        billing.bill_pdf(o['id'])
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/approve', area='agent')
+def api_approve(h, m, b, qs):
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    jobs.approve(_oid(m))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/photo', area='agent')
+def api_edit_photo(h, m, b, qs):
+    jobs.edit_photo(_oid(m), int(b['photo_id']), b.get('action'), b.get('recipe') if isinstance(b.get('recipe'), dict) else None)
+    return {'ok': True}
+
+
+_SMALL = {}
+
+
+@route('POST', r'/api/orders/(\d+)/preview', area='agent')
+def api_preview(h, m, b, qs):
+    """The retouch panel's live picture: the recipe on a 1000 px copy, back in about a second."""
+    import io
+    from PIL import Image
+    pid = int(b['photo_id'])
+    p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+    if not p or pid not in jl(q1('SELECT photo_ids FROM orders WHERE id=?', (_oid(m),))['photo_ids'], []):
+        raise ValueError('not a photo of this order')
+    if pid not in _SMALL:
+        if len(_SMALL) > 24:
+            _SMALL.pop(next(iter(_SMALL)))
+        small = imaging.load(p['orig'], max_edge=1000)
+        _SMALL[pid] = (small, imaging.faces(small))
+    small, fl = _SMALL[pid]
+    e = q1('SELECT recipe FROM edits WHERE order_id=? AND photo_id=?', (_oid(m), pid))
+    base = jl(e['recipe'], {}) if e else {}
+    r = imaging.clamp_recipe(dict(base, **(b.get('recipe') or {})), 0.4)
+    out, _ = imaging.render(small, r, fl)
+    out = imaging.sharpen(out, r.get('sharpen', 0) * 0.5, 0.8)
+    bio = io.BytesIO()
+    out.save(bio, 'JPEG', quality=86)
+    return Raw(bio.getvalue(), 'image/jpeg', {'Cache-Control': 'no-store'})
+
+
+@route('POST', r'/api/orders/(\d+)/retry', area='agent')
+def api_retry(h, m, b, qs):
+    jobs.retry(_oid(m))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/confirm-prints', area='agent')
+def api_confirm_prints(h, m, b, qs):
+    jobs.confirm_prints(_oid(m), bool(b.get('came_out')))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/given', area='pickup')
+def api_given(h, m, b, qs):
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if not o or o['status'] != 'ready':
+        raise ValueError('this order is not ready yet')
+    jobs.set_order(o['id'], status='given', given_at=now_s(), given_by=staff.who()[2] or None)
+    x("UPDATE sessions SET status='closed', closed_at=? WHERE id=?", (now_s(), o['session_id']))
+    for r in q('SELECT id FROM stations WHERE active_session=?', (o['session_id'],)):      # next shots never join a closed customer
+        watcher.switch_station(r['id'], None)
+    event('given', 'given to the customer', o['id'])
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/reprint', area='pickup')
+def api_reprint(h, m, b, qs):
+    rid = jobs.create_reprint(_oid(m), b.get('photo_ids') or [], b.get('copies') or 1, b.get('reason') or '', b.get('amount') or 0, b.get('method') or '')
+    return {'ok': True, 'reprint_id': rid}
+
+
+@route('POST', r'/api/orders/(\d+)/resend', area='pickup')
+def api_resend(h, m, b, qs):
+    ch = b.get('channel')
+    if ch not in ('email', 'whatsapp'):
+        raise ValueError('email or whatsapp')
+    jobs.resend(_oid(m), ch)
+    d = q1('SELECT * FROM deliveries WHERE order_id=? AND channel=?', (_oid(m), ch))
+    if d and d['status'] == 'failed':
+        raise ValueError(d['detail'])
+    return {'ok': True, 'detail': d['detail'] if d else ''}
+
+
+def _open_folder(o):
+    folder, files = jobs.export_files(o)
+    if os.name == 'nt' and os.path.isdir(folder) and not os.environ.get('REDPHOTO_TEST'):
+        try:
+            os.startfile(folder)
+        except Exception as e:
+            log.info('could not open %s: %s', folder, e)
+    return folder, files
+
+
+@route('POST', r'/api/orders/(\d+)/whatsapp', area='pickup')
+def api_whatsapp(h, m, b, qs):
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) if o else None
+    link = delivery.wa_link(o, s or {}) if o and o['bill_no'] else None
+    if not link:
+        raise ValueError('no phone number for this customer')
+    folder, files = _open_folder(o)
+    jobs._delivery(o['id'], 'whatsapp', 'opened', f'opened WhatsApp at {now_s()[11:16]}, {len(files)} photos in {folder}')
+    return {'ok': True, 'url': link, 'folder': folder, 'files': len(files)}
+
+
+@route('POST', r'/api/orders/(\d+)/whatsapp-done', area='pickup')
+def api_whatsapp_done(h, m, b, qs):
+    jobs._delivery(_oid(m), 'whatsapp', 'sent', f'sent by staff at {now_s()[11:16]}')
+    event('whatsapp', 'sent on WhatsApp by staff', _oid(m))
+    return {'ok': True}
+
+
+@route('POST', r'/api/orders/(\d+)/open-folder', area='pickup')
+def api_open_folder(h, m, b, qs):
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    folder, files = _open_folder(o)
+    return {'ok': True, 'folder': folder}
+
+
+@route('GET', r'/files/bill/(\d+)')
+def file_bill(h, m, b, qs):
+    p = billing.bill_path(_oid(m))
+    if not os.path.exists(p):
+        billing.bill_pdf(_oid(m))
+    return FileResp(p, 'application/pdf')
+
+
+@route('GET', '/api/report', area='report')
+def api_report(h, m, b, qs):
+    return billing.report(qs.get('day', [today_s()])[0])
+
+
+# ---------------------------------------------------------------- settings and health
+
+SECRET_KEYS = ('email_password', 'whatsapp_token')
+
+
+@route('GET', '/api/settings', area='settings')
+def api_settings(h, m, b, qs):
+    st = settings()
+    st['secrets_set'] = {k: bool(get_secret(k)) for k in SECRET_KEYS}
+    st['print_sizes'] = list(PRINT_SIZES)
+    st['passport_specs'] = {k: v[2] for k, v in PASSPORT_SPECS.items()}
+    st['home'] = HOME
+    return st
+
+
+@route('POST', '/api/settings', area='settings')
+def api_save_settings(h, m, b, qs):
+    for k, v in (b.get('secrets') or {}).items():
+        if k in SECRET_KEYS and isinstance(v, str):
+            set_secret(k, v.strip())
+    if 'stations' in b:
+        sts = b['stations']
+        ids = set()
+        for i, s in enumerate(sts):
+            s['id'] = int(s.get('id') or i + 1)
+            if s['id'] in ids:
+                raise ValueError('two stations have the same number')
+            ids.add(s['id'])
+            s['name'] = (s.get('name') or f'Studio {s["id"]}').strip()
+            s['hot_folder'] = (s.get('hot_folder') or '').strip()
+        if not sts:
+            raise ValueError('keep at least one station')
+        replace_settings_key('stations', sts)
+    if 'packages' in b:
+        pk = b['packages']
+        seen = set()
+        for p in pk:
+            p['id'] = re.sub(r'[^a-z0-9_-]', '', (p.get('id') or p.get('name') or 'pkg').lower().replace(' ', '-'))[:30] or 'pkg'
+            while p['id'] in seen:
+                p['id'] += '-2'
+            seen.add(p['id'])
+            if p.get('kind') not in ('print', 'digital', 'passport'):
+                raise ValueError(f"package {p.get('name')}: kind must be print, digital or passport")
+            if p['kind'] == 'print' and p.get('print_size') not in PRINT_SIZES:
+                raise ValueError(f"package {p.get('name')}: print size must be one of {', '.join(PRINT_SIZES)}")
+            if p['kind'] == 'passport' and p.get('spec', '35x45') not in PASSPORT_SPECS:
+                raise ValueError(f"package {p.get('name')}: passport size must be one of {', '.join(PASSPORT_SPECS)}")
+            for k in ('price', 'extra_price'):
+                p[k] = float(p.get(k) or 0)
+            for k in ('photos', 'copies', 'sheets'):
+                if k in p:
+                    p[k] = max(0 if k == 'photos' else 1, int(p.get(k) or 0))
+        replace_settings_key('packages', pk)
+    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days')}
+    if rest:
+        save_settings(rest)
+    return {'ok': True}
+
+
+@route('GET', '/api/printers', area='settings')
+def api_printers(h, m, b, qs):
+    return {'printers': printing.list_printers()}
+
+
+@route('POST', '/api/test-print', area='settings')
+def api_test_print(h, m, b, qs):
+    from PIL import Image, ImageDraw
+    from . import imaging
+    size = b.get('size') or '6x4'
+    if size not in PRINT_SIZES:
+        raise ValueError('unknown size')
+    dpi = int(settings()['printing'].get('dpi') or 300)
+    w, hh = imaging.print_px(size, dpi)
+    im = Image.new('RGB', (w, hh), 'white')
+    d = ImageDraw.Draw(im)
+    for i in range(0, 11):                          # grey steps, colour patches and a frame 2 mm in from the edge
+        v = int(255 * i / 10)
+        d.rectangle([int(w * 0.1 + i * w * 0.07), int(hh * 0.12), int(w * 0.1 + (i + 1) * w * 0.07), int(hh * 0.22)], fill=(v, v, v))
+    for i, c in enumerate([(220, 40, 40), (40, 170, 70), (40, 80, 220), (240, 200, 40), (200, 60, 200), (40, 200, 220)]):
+        d.rectangle([int(w * 0.1 + i * w * 0.13), int(hh * 0.28), int(w * 0.1 + (i + 1) * w * 0.13) - 6, int(hh * 0.38)], fill=c)
+    mm2 = int(dpi * 2 / 25.4)
+    d.rectangle([mm2, mm2, w - mm2, hh - mm2], outline=(0, 0, 0), width=3)
+    d.text((int(w * 0.1), int(hh * 0.5)), f'RedPhoto Studio test print {size}\nThe black frame should sit 2 mm in from every edge.\n{now_s()}',
+           fill=(30, 30, 30), font=imaging._font(int(dpi * 0.14)))
+    path = os.path.join(HOME, 'outbox', f'test-print-{size}.jpg')
+    imaging.save_jpeg(im, path, 95, dpi)
+    return {'ok': True, 'detail': printing.send(path, size, 1, f'RedPhoto Studio test print {size}')}
+
+
+@route('POST', '/api/test-email', area='settings')
+def api_test_email(h, m, b, qs):
+    to = (b.get('to') or '').strip()
+    if '@' not in to:
+        raise ValueError('type an email address')
+    from PIL import Image
+    path = os.path.join(HOME, 'outbox', 'test-email.jpg')
+    Image.new('RGB', (600, 400), (31, 138, 76)).save(path, 'JPEG')
+    fake_order = {'id': 0, 'bill_no': 'TEST'}
+    st = settings()
+    was = st['email'].get('enabled')
+    detail = delivery.send_email(fake_order, {'name': 'Test', 'email': to}, [path])
+    return {'ok': True, 'detail': detail + ('' if was else ' (email sending is still switched off for orders)')}
+
+
+@route('POST', '/api/pin')
+def api_pin(h, m, b, qs):
+    """Changes the signed in person's own PIN (this signs them out on other computers)."""
+    me = h.staff()
+    staff.change_own_pin(me['id'], str(b.get('old', '')), str(b.get('new', '')))
+    me = q1('SELECT * FROM staff WHERE id=?', (me['id'],))
+    return Raw(b'{"ok": true}', 'application/json', _cookie_headers(me, h.device()))
+
+
+@route('GET', '/api/health')
+def api_health(h, m, b, qs):
+    st = settings()
+    checks = []
+    for stn in st['stations']:
+        r = q1('SELECT last_import FROM stations WHERE id=?', (int(stn['id']),)) or {}
+        folder = stn.get('hot_folder') or ''
+        ok = bool(folder) and os.path.isdir(folder)
+        txt = (WATCHER.status.get(int(stn['id'])) if WATCHER else '') or ''
+        checks.append({'name': f"Camera folder, {stn['name']}", 'ok': ok and txt == 'watching',
+                       'text': f"{folder or 'not set'} ({txt or 'not started'}; last photo {r.get('last_import') or 'none yet'})"})
+    pp = printing.printer_problem()
+    checks.append({'name': 'Printer', 'ok': pp is None, 'text': pp or f"{st['printing'].get('mode')}: {st['printing'].get('printer') or st['printing'].get('hot_folder') or 'saved files'}"})
+    a = agent.status()
+    checks.append({'name': 'Editing agent', 'ok': a['ok'], 'text': a['text']})
+    em = st['email']
+    eok = (not em.get('enabled')) or bool(em.get('host') and (em.get('user') or em.get('from_email')))
+    checks.append({'name': 'Email', 'ok': eok, 'text': ('on, ' + (em.get('from_email') or em.get('user') or '')) if em.get('enabled') else 'off'})
+    wa = st['whatsapp']
+    wtxt = {'assisted': 'staff send button', 'cloud': 'Cloud API' + (' (dry run, nothing sent)' if wa.get('dry_run', True) else ''), 'off': 'off'}.get(wa.get('mode'), wa.get('mode'))
+    wok = wa.get('mode') != 'cloud' or wa.get('dry_run', True) or bool(get_secret('whatsapp_token') and wa.get('phone_number_id'))
+    checks.append({'name': 'WhatsApp', 'ok': wok, 'text': wtxt})
+    free = shutil.disk_usage(HOME).free / 1e9
+    checks.append({'name': 'Disk space', 'ok': free > 10, 'text': f'{free:.0f} GB free where photos are kept ({HOME})'})
+    bk = sorted(f for f in os.listdir(BACKUP_DIR) if f.endswith('.db')) if os.path.isdir(BACKUP_DIR) else []
+    checks.append({'name': 'Daily backup', 'ok': bool(bk), 'text': bk[-1] if bk else 'none yet'})
+    failed = q1("SELECT COUNT(*) n FROM jobs WHERE status IN ('failed','waiting')")['n']
+    checks.append({'name': 'Stuck work', 'ok': failed == 0, 'text': f'{failed} job(s) need a person' if failed else 'none'})
+    return {'checks': checks, 'time': now_s()}
+
+
+def SF_time(t):
+    return (t or '')[11:16]
+
+
+# ---------------------------------------------------------------- photos in by hand and from other computers
+
+def _receive(h, station, name):
+    """Streams an upload into a temp file, with its SHA-256. Returns (path, sha, folder)."""
+    n = int(h.headers.get('Content-Length') or 0)
+    if n <= 0 or n > UPLOAD_MAX:
+        raise ValueError('no photo, or bigger than 250 MB')
+    name = os.path.basename((name or 'photo.jpg').replace('\\', '/'))[:120] or 'photo.jpg'
+    if not imaging.is_photo(name):
+        raise ValueError(f'{name} is not a photo (JPEG, PNG, TIFF, HEIC or camera RAW)')
+    folder = os.path.join(HOME, 'inbox', uuid.uuid4().hex)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, name)
+    sha = hashlib.sha256()
+    left = n
+    with open(path, 'wb') as f:
+        while left:
+            chunk = h.rfile.read(min(left, 1 << 20))
+            if not chunk:
+                break
+            sha.update(chunk)
+            f.write(chunk)
+            left -= len(chunk)
+    h._read = True
+    if left:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise ValueError('the upload stopped half way')
+    return path, sha.hexdigest(), folder
+
+
+@route('POST', '/api/upload', area='desk', raw=True)
+def api_upload(h, m, b, qs):
+    """Photos added by hand on the Desk (drag and drop or choose files): one file per request."""
+    station = int(h.headers.get('X-Station') or 1)
+    if not station_by_id(station):
+        raise ValueError('no such station')
+    target = h.headers.get('X-Session')
+    sess = int(target) if target and target.isdigit() else watcher.active_session(station)
+    if sess and not q1('SELECT id FROM sessions WHERE id=?', (sess,)):
+        raise ValueError('no such customer')
+    path, sha, folder = _receive(h, station, urllib.parse.unquote(h.headers.get('X-File-Name') or ''))
+    try:
+        dup = q1('SELECT id, session_id FROM photos WHERE sha=? AND COALESCE(session_id, 0)=?', (sha, sess or 0))
+        if dup:
+            return {'ok': True, 'duplicate': True, 'photo_id': dup['id']}
+        pid = watcher.import_photo(station, path, f'up|{sha}|{sess or 0}', sess, sha=sha, via='added by hand')
+        event('upload', f'{os.path.basename(path)} added by hand', session_id=sess)
+        return {'ok': True, 'photo_id': pid}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@route('POST', '/api/link/upload', auth=False, raw=True)
+def api_link_upload(h, m, b, qs):
+    """The camera link on another computer sends each new photo here. The photo goes to the customer who was on that
+    station when it was shot (its time moved onto this PC's clock), or to Unassigned when that is not clear."""
+    station = int(h.headers.get('X-Station') or 0)
+    keys = get_secret('link_keys', {}) or {}
+    want = keys.get(str(station))
+    import hmac as _h
+    if not want or not _h.compare_digest(str(want), str(h.headers.get('X-Link-Key') or '')):
+        raise PermissionError('wrong camera link key; download the camera link again from Settings')
+    path, sha, folder = _receive(h, station, urllib.parse.unquote(h.headers.get('X-File-Name') or ''))
+    try:
+        dup = q1('SELECT id FROM photos WHERE sha=?', (sha,))
+        if dup:
+            return {'ok': True, 'duplicate': True, 'photo_id': dup['id']}
+        try:
+            offset = time.time() - float(h.headers.get('X-Client-Now'))
+            shot = dt.datetime.fromtimestamp(float(h.headers.get('X-File-Mtime')) + offset).replace(microsecond=0)
+        except Exception:
+            shot = now()
+        sess = watcher.session_at(station, shot)
+        pid = watcher.import_photo(station, path, f'link|{sha}', sess, sha=sha, shot_at=shot.isoformat(sep=' '), via='camera link')
+        return {'ok': True, 'photo_id': pid, 'session_id': sess}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _link_key(station, new=False):
+    keys = get_secret('link_keys', {}) or {}
+    if new or not keys.get(str(station)):
+        keys[str(station)] = _secrets.token_urlsafe(18)
+        set_secret('link_keys', keys)
+    return keys[str(station)]
+
+
+@route('GET', '/api/link', area='settings')
+def api_link(h, m, b, qs):
+    return {'stations': [{'id': s['id'], 'name': s['name'], 'bat': f"/api/link/bat?s={s['id']}"} for s in settings()['stations']]}
+
+
+@route('POST', '/api/link/newkey', area='settings')
+def api_link_newkey(h, m, b, qs):
+    _link_key(int(b.get('s') or 1), new=True)
+    event('camera link', f"new camera link key for station {b.get('s')}; download the camera link again on that computer")
+    return {'ok': True}
+
+
+@route('GET', '/api/link/bat', area='settings')
+def api_link_bat(h, m, b, qs):
+    """A ready to run camera link for another computer, with this hub's address and the station key inside."""
+    sid = int((qs.get('s') or ['1'])[0])
+    stn = station_by_id(sid)
+    if not stn:
+        raise ValueError('no such station')
+    hub = f"http://{h.headers.get('Host')}"
+    key = _link_key(sid)
+    text = (f'@echo off\r\nrem RedPhoto Studio camera link for {stn["name"]}. Keep this window open while shooting.\r\n'
+            f'title RedPhoto camera link: {stn["name"]}\r\n'
+            f'set FOLDER=%USERPROFILE%\\Pictures\\RedPhoto Camera\r\n'
+            f'powershell -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -UseBasicParsing {hub}/static/tools/camera-link.ps1 -OutFile $env:TEMP\\redphoto-camera-link.ps1"\r\n'
+            f'powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP%\\redphoto-camera-link.ps1" -Hub {hub} -Station {sid} -Key {key} -Folder "%FOLDER%"\r\n'
+            'pause\r\n')
+    return Raw(text.encode('utf-8'), 'application/octet-stream',
+               [('Content-Disposition', f'attachment; filename="RedPhoto camera link - {re.sub(r"[^A-Za-z0-9 ]", "", stn["name"])}.bat"')])
+
+
+# ---------------------------------------------------------------- the handler
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'RedPhoto/1'
+    protocol_version = 'HTTP/1.1'
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _cookie(self, name='sf'):
+        for part in (self.headers.get('Cookie') or '').split(';'):
+            k, _, v = part.strip().partition('=')
+            if k == name:
+                return v
+        return ''
+
+    def device(self):
+        if not hasattr(self, '_dev'):
+            self._dev = staff.device_for(self._cookie('sfd'), create=False)[0]
+        return self._dev
+
+    def staff(self):
+        if not hasattr(self, '_who'):
+            self._who = staff.check_cookie(self._cookie('sf'), self.device())
+        return self._who
+
+    def discard_body(self):
+        """A refused request still has its body on the line (an upload): read it away so the answer gets through."""
+        if self.command != 'POST' or getattr(self, '_read', False):
+            return
+        self._read = True
+        left = int(self.headers.get('Content-Length') or 0)
+        if left > UPLOAD_MAX:
+            self.close_connection = True
+            return
+        while left > 0:
+            chunk = self.rfile.read(min(left, 1 << 20))
+            if not chunk:
+                break
+            left -= len(chunk)
+
+    def send_json(self, obj, status=200, headers=None):
+        if status >= 400:
+            try:
+                self.discard_body()
+            except Exception:
+                self.close_connection = True
+        data = json.dumps(obj, ensure_ascii=False, default=str).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(data)))
+        self.send_header('Cache-Control', 'no-store')
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_file(self, path, ctype=None, cache=0):
+        if not path or not os.path.isfile(path):
+            return self.send_json({'error': 'not found'}, 404)
+        ctype = ctype or mimetypes.guess_type(path)[0] or 'application/octet-stream'
+        size = os.path.getsize(path)
+        self.send_response(200)
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(size))
+        self.send_header('Cache-Control', f'private, max-age={cache}' if cache else 'no-cache')
+        self.end_headers()
+        with open(path, 'rb') as f:
+            shutil.copyfileobj(f, self.wfile, 256 * 1024)
+
+    def do_GET(self):
+        self.handle_any('GET')
+
+    def do_POST(self):
+        self.handle_any('POST')
+
+    def handle_any(self, method):
+        u = urllib.parse.urlsplit(self.path)
+        path = u.path.rstrip('/') or '/'
+        qs = urllib.parse.parse_qs(u.query)
+        for k in ('_dev', '_who', '_read'):              # one connection can carry several requests
+            self.__dict__.pop(k, None)
+        staff.current.staff = staff.current.device = None
+        try:
+            if method == 'POST':                        # another web site must not post into the studio
+                origin = self.headers.get('Origin')
+                if origin and origin != 'null' and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'):
+                    return self.send_json({'error': 'not from this studio'}, 403)
+            staff.current.staff, staff.current.device = self.staff(), self.device()
+            if method == 'GET' and path in PAGES:
+                area = PAGE_AREAS.get(path)
+                if path not in OPEN_PAGES and self.staff() and area and area not in staff.areas(self.staff()):
+                    self.send_response(302)
+                    self.send_header('Location', '/')
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                if path not in OPEN_PAGES and not self.staff():
+                    self.send_response(302)
+                    self.send_header('Location', '/login?next=' + urllib.parse.quote(self.path))
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                return self.send_file(os.path.join(WEB, PAGES[path]), 'text/html; charset=utf-8')
+            if method == 'GET' and path.startswith('/static/'):
+                full = os.path.realpath(os.path.join(WEB, urllib.parse.unquote(path[len('/static/'):])))
+                web = os.path.realpath(WEB)
+                try:
+                    inside = os.path.commonpath([full, web]) == web
+                except ValueError:                    # another drive
+                    inside = False
+                if not inside:
+                    return self.send_json({'error': 'not found'}, 404)
+                return self.send_file(full, None, cache=0)
+            for meth, rx, fn, auth, area, raw in ROUTES:
+                if meth != method:
+                    continue
+                mm = rx.match(path)
+                if not mm:
+                    continue
+                if auth and not self.staff():
+                    return self.send_json({'error': 'sign in with your staff PIN'}, 401)
+                if area and area not in staff.areas(self.staff() or {}):
+                    return self.send_json({'error': 'your role cannot open this; ask the owner or a manager'}, 403)
+                body = {}
+                if method == 'POST' and not raw:
+                    n = int(self.headers.get('Content-Length') or 0)
+                    if n > 5_000_000:
+                        return self.send_json({'error': 'too big'}, 413)
+                    raw = self.rfile.read(n) if n else b''
+                    self._read = True
+                    body = json.loads(raw.decode('utf-8')) if raw else {}
+                res = fn(self, mm, body, qs)
+                if isinstance(res, FileResp):
+                    return self.send_file(res.path, res.ctype, res.cache)
+                if isinstance(res, Raw):
+                    self.send_response(res.status)
+                    self.send_header('Content-Type', res.ctype)
+                    self.send_header('Content-Length', str(len(res.data)))
+                    for k, v in (res.headers.items() if isinstance(res.headers, dict) else res.headers):
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(res.data)
+                    return
+                return self.send_json(res)
+            return self.send_json({'error': 'not found'}, 404)
+        except (ValueError, KeyError) as e:
+            return self.send_json({'error': str(e).strip("'") or 'bad request'}, 400)
+        except PermissionError as e:
+            return self.send_json({'error': str(e)}, 403)
+        except FileNotFoundError as e:
+            return self.send_json({'error': str(e) or 'not found'}, 404)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
+        except Exception as e:
+            log.error('%s %s failed: %s\n%s', method, self.path, e, traceback.format_exc())
+            try:
+                return self.send_json({'error': f'{type(e).__name__}: {e}'}, 500)
+            except Exception:
+                return
+
+
+def make_server(port, host='0.0.0.0'):
+    ThreadingHTTPServer.daemon_threads = True
+    ThreadingHTTPServer.allow_reuse_address = False
+    return ThreadingHTTPServer((host, port), Handler)

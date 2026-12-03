@@ -1,0 +1,1 @@
+"""RedPhoto Studio app package."""

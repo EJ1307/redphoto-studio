@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+# PhotoCraft (content-aware fill) is downloaded, never committed
+engine/vendor/
+# the desktop build
+desktop/bundle/
+desktop/dist/
+desktop/*.log

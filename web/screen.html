@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Studio</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  /* The customer screen in the Redmate look: light, calm, the photos are the colour. Sized for a TV or a tablet. */
+  body { background: var(--bg); color: var(--text); overflow-x: hidden; user-select: none; -webkit-user-select: none; font-size: 16px; }
+  .top2 { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 40px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  .top2 .studio { font-weight: 500; font-size: 17px; }
+  .wrap { padding: 32px 40px 140px; max-width: 1800px; margin: 0 auto; }
+  .hello { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
+  .hello h1 { font-size: 34px; font-weight: 500; letter-spacing: -0.025em; }
+  .hello p { margin: 6px 0 0; color: var(--text-2); font-size: 17px; }
+  .tok { color: var(--text-3); font-size: 14px; text-align: right; white-space: nowrap; }
+  .tok b { display: block; color: var(--text); font-size: 30px; font-weight: 500; letter-spacing: -0.02em; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .tile { position: relative; border-radius: 12px; overflow: hidden; background: var(--sunken); aspect-ratio: 4 / 5; cursor: pointer; border: 1px solid var(--line); box-shadow: var(--sh-1); }
+  .tile.new { animation: fade .5s ease; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s var(--ease); }
+  .tile:hover img { transform: scale(1.015); }
+  .tile .pick { position: absolute; top: 10px; right: 10px; width: 42px; height: 42px; border-radius: 50%; border: 2px solid #fff; background: rgba(29, 29, 27, .25); display: grid; place-items: center; cursor: pointer; box-shadow: var(--sh-2); }
+  .tile.on { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand); }
+  .tile.on .pick { background: var(--brand); border-color: var(--brand); }
+  .tile.on .pick::after, .vpick.on::before { content: ""; width: 14px; height: 8px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: translateY(-2px) rotate(-45deg); }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 16px 40px; display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+  .bar .n { font-size: 20px; font-weight: 500; }
+  .bar .n span { color: var(--text-3); font-size: 16px; font-weight: 400; }
+  .sbtn { height: 54px; padding: 0 28px; border-radius: 10px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-size: 17px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(20, 50, 150, .25); }
+  .sbtn:hover { background: var(--brand-2); }
+  .sbtn[disabled] { opacity: .35; }
+  .sbtn.ghost { background: var(--panel); color: var(--text); border-color: var(--line-2); box-shadow: var(--sh-1); }
+  .sbtn.ghost:hover { background: var(--hover); }
+  .center { min-height: calc(100vh - 64px); display: grid; place-items: center; text-align: center; padding: 40px; }
+  .center h1 { font-size: 46px; font-weight: 500; letter-spacing: -0.03em; }
+  .center p { color: var(--text-2); font-size: 20px; margin: 12px 0 0; }
+  .center .big { font-size: 88px; font-weight: 400; letter-spacing: -0.04em; margin: 14px 0 4px; }
+  .qr { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; width: 290px; height: 290px; margin: 24px auto 0; box-shadow: var(--sh-2); }
+  .qr img { width: 100%; height: 100%; }
+  .wait { color: var(--text-3); font-size: 19px; padding: 80px 0; text-align: center; }
+  /* viewer */
+  .viewer { position: fixed; inset: 0; z-index: 50; background: rgba(247, 247, 245, .98); display: grid; grid-template-rows: 1fr auto; }
+  .viewer .stage { position: relative; display: grid; place-items: center; padding: 30px 90px 0; min-height: 0; }
+  .viewer .stage img { max-width: 100%; max-height: calc(100vh - 140px); object-fit: contain; border-radius: 8px; box-shadow: var(--sh-pop); }
+  .viewer .nav2 { position: absolute; top: 50%; transform: translateY(-50%); width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 28px; cursor: pointer; box-shadow: var(--sh-2); }
+  .viewer .prev { left: 18px; } .viewer .next { right: 18px; }
+  .viewer .foot2 { display: flex; justify-content: center; align-items: center; gap: 16px; padding: 20px; }
+  .vpick { display: inline-flex; align-items: center; gap: 12px; }
+  .vpick::before { content: ""; }
+  .x { position: absolute; top: 18px; right: 22px; width: 50px; height: 50px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel); color: var(--text); font-size: 26px; cursor: pointer; z-index: 2; box-shadow: var(--sh-1); }
+  /* packages */
+  .wrap.pkpage { min-height: calc(100vh - 64px); display: flex; flex-direction: column; justify-content: center; padding-bottom: 130px; }
+  .picks { display: flex; gap: 8px; }
+  .picks img { width: 64px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); box-shadow: var(--sh-1); display: block; }
+  .pk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 8px; }
+  .pcard { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; padding: 30px; min-height: 250px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; color: var(--text); box-shadow: var(--sh-1); transition: border-color .15s, box-shadow .15s; }
+  .pcard:hover { border-color: var(--line-2); box-shadow: var(--sh-2); }
+  .pcard.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
+  .pcard h2 { font-size: 25px; font-weight: 500; letter-spacing: -0.02em; }
+  .pcard p { color: var(--text-2); margin: 8px 0 20px; font-size: 16px; line-height: 1.45; }
+  .pcard .price { font-size: 38px; font-weight: 500; letter-spacing: -0.03em; margin-top: auto; }
+  .pcard .ex { color: var(--text-3); font-size: 14px; margin-top: 4px; min-height: 20px; }
+  .consent { color: var(--text-3); font-size: 14px; margin-top: 20px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="/static/js/common.js"></script>
+<script>
+const { h } = SF;
+const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get('k') || '';
+let state = null, view = 'photos', chosen = null, viewerAt = -1, doneSince = 0, touchX = 0, lastJson = '';
+const shown = new Set();
+const app = document.getElementById('app');
+
+async function load() {
+  let next;
+  try { next = await fetch('/api/screen?s=' + S + '&k=' + encodeURIComponent(K)).then(r => r.json()); } catch (e) { return; }
+  const j = JSON.stringify(Object.assign({}, next, { rev: 0 }));
+  if (j === lastJson) return;          // something changed elsewhere in the studio, not on this screen
+  lastJson = j;
+  state = next;
+  if (state.error) { app.replaceChildren(h('div', { class: 'center' }, h('div', {}, h('h1', {}, 'Screen not set up'), h('p', {}, state.error)))); return; }
+  SF.setCurrency(state.currency);
+  document.title = state.studio;
+  render();
+}
+
+async function post(path, body) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s: S, k: K }, body)) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { SF.toast(d.error || 'Something went wrong', true); throw new Error(d.error); }
+  return d;
+}
+
+function picked() { return state.photos.filter(p => p.picked); }
+
+async function togglePick(p) {
+  p.picked = !p.picked;
+  render();
+  try { await post('/api/screen/pick', { photo_id: p.id, picked: p.picked }); } catch (e) { p.picked = !p.picked; render(); }
+}
+
+function render() {
+  renderBody();
+  app.prepend(h('div', { class: 'top2' }, h('span', { class: 'studio' }, state.studio), h('span', { class: 'wordmark', style: { fontSize: '17px' } }, 'red', h('span', { class: 'mate' }, 'photo'))));
+}
+
+function renderBody() {
+  const s = state.session, o = state.order;
+  if (!s) { view = 'photos'; return app.replaceChildren(welcome()); }
+  if (o && o.status !== 'picked') return app.replaceChildren(after(o));
+  if (o && o.status === 'picked') return app.replaceChildren(sent(o));
+  if (view === 'packages') return app.replaceChildren(packages());
+  app.replaceChildren(gallery());
+  state.photos.forEach(p => shown.add(p.id));
+  if (viewerAt >= 0) app.append(viewer());
+}
+
+function welcome() {
+  return h('div', { class: 'center' }, h('div', {}, h('h1', {}, state.studio), h('p', {}, 'Welcome. Your photos will appear here as we take them.')));
+}
+
+function gallery() {
+  const s = state.session, n = picked().length;
+  const grid = state.photos.length
+    ? h('div', { class: 'grid' }, state.photos.map((p, i) => h('div', { class: 'tile' + (p.picked ? ' on' : '') + (shown.has(p.id) ? '' : ' new'), onclick: () => { viewerAt = i; render(); } },
+        h('img', { src: p.thumb, loading: 'lazy', alt: '' }),
+        h('div', { class: 'pick', onclick: e => { e.stopPropagation(); togglePick(p); } }))))
+    : h('div', { class: 'wait' }, 'Your photos will appear here in a moment.');
+  return h('div', {},
+    h('div', { class: 'wrap' },
+      h('div', { class: 'hello' },
+        h('div', {}, h('h1', {}, `Hi ${s.name}`), h('p', {}, 'Tap a photo to see it big. Pick the ones you love.')),
+        h('div', { class: 'tok' }, 'Your number', h('b', { class: 'num' }, s.token))),
+      grid),
+    h('div', { class: 'bar' },
+      h('div', { class: 'n num' }, n, h('span', {}, n === 1 ? ' photo picked' : ' photos picked')),
+      h('button', { class: 'sbtn', disabled: n ? null : true, onclick: () => { view = 'packages'; chosen = null; render(); } }, 'Choose package')));
+}
+
+function viewer() {
+  const p = state.photos[viewerAt];
+  if (!p) { viewerAt = -1; return h('div'); }
+  const go = d => { viewerAt = (viewerAt + d + state.photos.length) % state.photos.length; render(); };
+  return h('div', { class: 'viewer' },
+    h('button', { class: 'x', onclick: () => { viewerAt = -1; render(); }, 'aria-label': 'Close' }, '×'),
+    h('div', { class: 'stage', ontouchstart: e => { touchX = e.touches[0].clientX; }, ontouchend: e => { const d = e.changedTouches[0].clientX - touchX; if (Math.abs(d) > 60) go(d < 0 ? 1 : -1); } },
+      h('img', { src: p.preview, alt: '' }),
+      state.photos.length > 1 ? h('button', { class: 'nav2 prev', onclick: () => go(-1), 'aria-label': 'Previous' }, '‹') : null,
+      state.photos.length > 1 ? h('button', { class: 'nav2 next', onclick: () => go(1), 'aria-label': 'Next' }, '›') : null),
+    h('div', { class: 'foot2' },
+      h('span', { class: 'muted num', style: { color: 'var(--smute)' } }, `${viewerAt + 1} of ${state.photos.length}`),
+      h('button', { class: 'sbtn vpick' + (p.picked ? ' on' : ' ghost'), onclick: () => togglePick(p) }, p.picked ? 'Picked' : 'Pick this photo')));
+}
+
+function priceFor(pk, n) {
+  const extra = pk.photos ? Math.max(0, n - pk.photos) : 0;
+  return { extra, total: Number(pk.price) + extra * Number(pk.extra_price || 0) };
+}
+
+function packages() {
+  const n = picked().length;
+  const cards = state.packages.map(pk => {
+    const pr = priceFor(pk, n);
+    return h('button', { class: 'pcard' + (chosen === pk.id ? ' on' : ''), onclick: () => { chosen = pk.id; render(); } },
+      h('h2', {}, pk.name), h('p', {}, pk.label),
+      h('div', { class: 'price num' }, SF.money(pr.total)),
+      h('div', { class: 'ex' }, pr.extra ? `includes ${pr.extra} extra photo${pr.extra > 1 ? 's' : ''} at ${SF.money(pk.extra_price)}` : ''));
+  });
+  const pk = state.packages.find(p => p.id === chosen);
+  return h('div', {},
+    h('div', { class: 'wrap pkpage' },
+      h('div', { class: 'hello' }, h('div', {}, h('h1', {}, 'Choose your package'), h('p', {}, `You picked ${n} photo${n === 1 ? '' : 's'}.`)),
+        h('div', { class: 'picks' }, picked().slice(0, 8).map(p => h('img', { src: p.thumb, alt: '' })))),
+      h('div', { class: 'pk' }, cards),
+      state.consent ? h('div', { class: 'consent' }, state.consent) : null),
+    h('div', { class: 'bar' },
+      h('button', { class: 'sbtn ghost', onclick: () => { view = 'photos'; render(); } }, 'Back to photos'),
+      h('button', { class: 'sbtn', disabled: pk ? null : true, onclick: async () => { await post('/api/screen/order', { package_id: chosen }); view = 'photos'; } },
+        pk ? `Send to cashier · ${SF.money(priceFor(pk, n).total)}` : 'Send to cashier')));
+}
+
+function sent(o) {
+  return h('div', { class: 'center' }, h('div', {},
+    h('h1', {}, `Thank you, ${state.session.name}`),
+    h('p', {}, 'Please go to the cashier. Your number is'),
+    h('div', { class: 'big num' }, state.session.token),
+    h('p', {}, `${o.n} photo${o.n === 1 ? '' : 's'}, ${o.package}, ${SF.money(o.total)}`),
+    h('div', { style: { marginTop: '36px' } }, h('button', { class: 'sbtn ghost', onclick: () => post('/api/screen/back', {}) }, 'Change my choice'))));
+}
+
+function after(o) {
+  if (o.status === 'billed') {
+    return h('div', { class: 'center' }, h('div', {},
+      h('p', {}, `Bill ${o.bill_no}`),
+      h('div', { class: 'big num' }, SF.money(o.total)),
+      o.upi ? h('div', {}, h('div', { class: 'qr' }, h('img', { src: `/api/screen/upi.png?s=${S}&k=${encodeURIComponent(K)}&b=${o.bill_no}`, alt: 'UPI code' })), h('p', {}, 'Scan with any UPI app, or pay at the counter.'))
+            : h('p', {}, 'Please pay at the counter.')));
+  }
+  if (!doneSince) doneSince = Date.now();
+  if (Date.now() - doneSince > (state.idle_seconds || 90) * 1000) return welcome();
+  return h('div', { class: 'center' }, h('div', {},
+    h('h1', {}, 'Thank you!'),
+    h('p', {}, 'We are finishing your photos now.'),
+    h('p', {}, 'They will come on WhatsApp and email, and your prints at the counter.')));
+}
+
+document.addEventListener('keydown', e => {
+  if (viewerAt < 0) return;
+  if (e.key === 'Escape') { viewerAt = -1; render(); }
+  if (e.key === 'ArrowRight') { viewerAt = (viewerAt + 1) % state.photos.length; render(); }
+  if (e.key === 'ArrowLeft') { viewerAt = (viewerAt - 1 + state.photos.length) % state.photos.length; render(); }
+  if (e.key === ' ') { e.preventDefault(); togglePick(state.photos[viewerAt]); }
+});
+let lastSession = null;
+SF.watch(async () => { await load(); if (state && state.session && state.session.id !== lastSession) { lastSession = state.session.id; doneSince = 0; view = 'photos'; viewerAt = -1; render(); } });
+setInterval(() => { if (state && state.order && !['picked', 'billed'].includes(state.order.status)) render(); }, 5000);
+</script>
+</body>
+</html>
