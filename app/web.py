@@ -721,14 +721,12 @@ def api_photoshop(h, m, b, qs):
     h._read = True
     if data[:2] != b'\xff\xd8':
         raise ValueError('save the Photoshop edit as a JPEG and try again')
-    from PIL import Image
-    import io as _io
-    path = session_dir(o['session_id'], 'edited', f"{oid}_{pid}_studio.jpg")
-    with open(path + '.part', 'wb') as f:
+    raw = session_dir(o['session_id'], 'edited', f"{oid}_{pid}_studio_upload.jpg")
+    with open(raw + '.part', 'wb') as f:
         f.write(data)
-    os.replace(path + '.part', path)
-    im = Image.open(_io.BytesIO(data))
-    im = imaging.ImageOps.exif_transpose(im).convert('RGB')
+    os.replace(raw + '.part', raw)
+    im = imaging.load(raw)                       # turned the right way up and in sRGB (Photoshop often saves Adobe RGB)
+    path = imaging.save_jpeg(im, session_dir(o['session_id'], 'edited', f"{oid}_{pid}_studio.jpg"), quality=97)
     fl = imaging.faces(im)
     a = jl(e['auto'], {}) or {}
     auto = {'look': True, 'mode': 'replaced', 'base': path, 'faces': fl, 'people': None, 'kind': a.get('kind'),

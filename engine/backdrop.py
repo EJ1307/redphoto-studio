@@ -113,6 +113,29 @@ def _k(n):
     return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * n + 1, 2 * n + 1))
 
 
+TELEA_STEP = 4                  # the quick light's radius in its own small pixels (smaller: closer to full size, slower)
+
+
+def telea_low(img, mask, t):
+    """OpenCV's Telea inpaint of a smooth (already blurred) picture, worked out at a fraction of the size: the same
+    light, about a thousand times quicker (at full size one call took over a minute on a 36 MP photo). img: uint8
+    (H, W) or (H, W, 3); mask: uint8, nonzero where unknown; t: the radius at full size. Known pixels stay as they are."""
+    k = max(1, int(t // TELEA_STEP))
+    if k <= 1:
+        return cv2.inpaint(img, mask, t, cv2.INPAINT_TELEA)
+    H, W = mask.shape[:2]
+    sw, sh = max(8, -(-W // k)), max(8, -(-H // k))
+    small = cv2.resize(img, (sw, sh), interpolation=cv2.INTER_AREA)
+    unk = cv2.resize((mask > 0).astype(np.float32), (sw, sh), interpolation=cv2.INTER_AREA) > 0
+    unk = cv2.dilate(unk.astype(np.uint8), _k(1))        # a cell that took in any of the hole is not known either
+    inp = cv2.inpaint(small, unk * 255, max(3, int(round(t / k))), cv2.INPAINT_TELEA)
+    up = cv2.resize(inp, (W, H), interpolation=cv2.INTER_LINEAR)
+    out = img.copy()
+    m = mask > 0
+    out[m] = up[m]
+    return out
+
+
 def _grow(mask, r):
     """mask grown by r pixels (a round brush), worked out by distance so a big r costs no more than a small one."""
     if r < 1:
@@ -569,7 +592,7 @@ def _fill_carpet(f, carpet, hole, people):
         unk = comp | other
         lo = cv2.GaussianBlur(fc, (0, 0), blur)
         t = max(3, int(S * 0.004))
-        low = cv2.inpaint(np.clip(lo, 0, 255).astype(np.uint8), cv2.dilate(unk.astype(np.uint8), _k(t)) * 255, t, cv2.INPAINT_TELEA).astype(np.float32)
+        low = telea_low(np.clip(lo, 0, 255).astype(np.uint8), cv2.dilate(unk.astype(np.uint8), _k(t)) * 255, t).astype(np.float32)
         low = cv2.GaussianBlur(low, (0, 0), blur)
         detail = fc - lo
         src = ~_grow(unk, S * 0.006) & _carpet_here(fc, unk, S)

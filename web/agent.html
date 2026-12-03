@@ -13,7 +13,9 @@
   .tl div { padding: 3px 0; }
   .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
   .prints a { display: block; text-decoration: none; font-size: 12px; color: var(--muted); }
-  .modes { margin-top: 8px; }
+  .modes { margin-top: 8px; display: flex; width: 100%; }
+  .modes { gap: 1px; }
+  .modes button { flex: 1 1 auto; min-width: 0; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
   .psbox { margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--claude-line); background: #fff; display: grid; gap: 8px; }
   .psbox .row { gap: 6px; }
   .working { opacity: .55; }
@@ -52,7 +54,7 @@ let current = null;
 const SRC = { claude: 'Edited by your agent', auto: 'Automatic edit', original: 'Original, only cropped', studio: 'The studio look', photoshop: 'The studio\u2019s own Photoshop edit' };
 const FLAG = { no_face: 'No face found for the passport crop', no_faces: 'No faces found', eyes_closed: 'Eyes may be closed', blurry: 'May be blurry', bad_crop: 'Crop cuts the person',
   red_eye: 'Red eye', check_backdrop: 'Check the backdrop: a big repair, or a mark your agent could not clear', other: 'Check this one' };
-const MODES = [['less', 'Less'], ['auto', 'Studio look'], ['more', 'More'], ['original', 'Original']];
+const MODES = [['less', 'Less'], ['auto', 'Studio'], ['more', 'More'], ['original', 'Original']];
 
 function needsYou(o) { return o.status === 'review' || o.jobs.some(j => ['failed', 'waiting'].includes(j.status)) || (o.status === 'ready' && o.error); }
 

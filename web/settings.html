@@ -147,7 +147,7 @@ function geminiSec() {
   if (st.editing.look !== 'studio') return null;
   const g = st.look.gemini;
   const key = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Paste the Gemini API key' });
-  return sec('Gemini', 'Gemini paints the backdrop spots the studio\u2019s own tools could not clean, like a stand foot or a cable. Your agent checks each one and undoes any that is not clean. Make a key once at aistudio.google.com/apikey with billing on, paste it here and press Connect. Google charges for each spot, about \u20b94 to \u20b912.',
+  return sec('Gemini', 'Paints the backdrop spots our own tools could not clean, like a stand foot or a cable; your agent checks each one. Make a key once at aistudio.google.com/apikey with billing on. About \u20b94 to \u20b912 a spot.',
     h('div', { class: 'muted small' }, g.connected ? `Connected: ${g.model}, key ending ${g.tail}, since ${(g.at || '').slice(0, 16)}` : 'Not connected'),
     h('div', { class: 'row' }, key,
       h('button', { class: 'btn sm', onclick: (ev) => SF.act(async () => { ev.target.textContent = 'Checking the key\u2026'; try { st.look = (await api('/api/settings/gemini', { key: key.value })).look; } finally { ev.target.textContent = 'Connect'; } render(); }, 'Gemini connected') }, 'Connect'),
@@ -158,7 +158,7 @@ function learnSec() {
   if (st.editing.look !== 'studio') return null;
   const L = st.look.learning, r = L.report;
   const last = r ? (r.adopted ? `Last learned ${(r.at || '').slice(0, 16)} from ${r.pairs} edits: closer to your editors (${r.dE_now} to ${r.dE_new}).` : `Last try ${(r.at || '').slice(0, 16)}: ${r.why || 'kept the look in use'}.`) : '';
-  return sec('Learning', 'Every photo your editors finish in Photoshop (Needs Photoshop, then Upload the edit) is kept with its camera photo. Once 5 new ones are in, the look learns from them, and it only switches when it gets closer to your editors on customers it has not seen.',
+  return sec('Learning', 'Every Photoshop edit uploaded on the Agent screen is kept. Once 5 new ones are in, the look learns from them, and switches only when it gets closer to your editors.',
     h('div', { class: 'muted small' }, `${L.pairs} edit${L.pairs === 1 ? '' : 's'} kept, ${L.fresh} new. The look in use: ${L.learned ? 'learned from your edits' : 'the one it came with'}. ${last}`),
     h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: L.running || !L.pairs ? true : null, onclick: () => SF.act(async () => { st.look = (await api('/api/learning/run', {})).look; render(); }, 'Learning done') }, L.running ? 'Learning\u2026' : 'Learn now'),
       L.learned ? h('button', { class: 'btn flat sm', onclick: () => SF.act(async () => { st.look = (await api('/api/learning/undo', {})).look; render(); }, 'Put back') }, 'Undo the last change') : null));

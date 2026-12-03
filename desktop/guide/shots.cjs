@@ -27,6 +27,10 @@ const up = async () => { for (let i = 0; i < 150; i++) { const ok = await new Pr
 
 // outline the element the find() script returns, scroll it into view, take the picture
 async function shot(win, name, find, pad = 10) {
+  for (let i = 0; i < 60; i++) {                     // a fresh server takes a few seconds for the printer list
+    if (await win.webContents.executeJavaScript(`!!(${find})()`)) break;
+    await wait(500);
+  }
   const found = await win.webContents.executeJavaScript(`(() => {
     document.querySelectorAll('.guide-ring').forEach((x) => x.remove());
     document.documentElement.style.scrollBehavior = 'auto';
@@ -35,7 +39,10 @@ async function shot(win, name, find, pad = 10) {
     el.scrollIntoView({ block: 'center', behavior: 'instant' });
     return true;
   })()`);
-  if (!found) throw new Error(`${name}: nothing to outline`);
+  if (!found) {
+    const seen = await win.webContents.executeJavaScript(`location.href + ' | ' + Array.from(document.querySelectorAll('h1,h2')).map((x) => x.textContent).join(', ')`);
+    throw new Error(`${name}: nothing to outline (${seen})`);
+  }
   await wait(700);                                   // measured once the page has stopped moving
   const r = await win.webContents.executeJavaScript(`(() => {
     const el = (${find})();
@@ -72,6 +79,8 @@ app.whenReady().then(async () => {
     await shot(win, '1 sign in', `() => document.querySelector('#f')`, 14);
     await win.webContents.executeJavaScript(`(() => { const i = document.querySelector('#pin'); i.value = ${JSON.stringify(pin)}; document.querySelector('#f').requestSubmit(); })()`);
     await wait(2500);
+    // the first sign in on a computer asks for its name: given here, so the pictures show the page itself
+    await win.webContents.executeJavaScript(`fetch('/api/device', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Main computer', home: '', alerts: false }) }).then((r) => r.ok)`);
     await win.loadURL(`${URL}/settings`).catch(() => {});
     await wait(4000);
     await shot(win, '2 staff', section('Staff'));

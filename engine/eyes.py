@@ -424,8 +424,7 @@ def _fill(f, hole, people, S, avoid=None):
         lo = backdrop._nblur(fc, (~unk).astype(np.float32), blur)       # no colour from people or the hole bleeds in
         t = max(3, int(S * 0.004))
         unk_d = cv2.dilate(unk.astype(np.uint8), backdrop._k(t)) > 0
-        low = cv2.inpaint(np.clip(lo, 0, 255).astype(np.uint8), unk_d.astype(np.uint8) * 255, t,
-                          cv2.INPAINT_TELEA).astype(np.float32)
+        low = backdrop.telea_low(np.clip(lo, 0, 255).astype(np.uint8), unk_d.astype(np.uint8) * 255, t).astype(np.float32)
         if _banded(lo, unk_d, S):                         # bands across (the floor line): carried across row by row,
             ok = (~unk).astype(np.float32)                # its light smoothed sideways only, so the line stays sharp
             sx, sy = blur, max(1.0, S * 0.0015, 0.35 * blur)  # grain never carried across as streaks
