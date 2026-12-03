@@ -1,10 +1,12 @@
 """Prices, bill numbers, the bill PDF, UPI QR codes, payments, voids and the end of day report.
 
-Bill numbers look like RP2611-0007: the prefix, year and month, and a running number that starts again each month.
+Bill numbers look like RP2611-0007 (the prefix, year and month, a running number that starts again each month), or
+MG1126117 in the month-year style, or the number typed from the studio's bill book.
 They are given out inside one database transaction and never reused; a void keeps its number.
 """
 import io
 import os
+import re
 import urllib.parse
 
 from .common import (BILLS_DIR, jl, money, now, now_s, package_by_id, q, q1, settings, tx, next_counter, event)
@@ -58,7 +60,20 @@ def _dumps(v):
     return json.dumps(v, ensure_ascii=False)
 
 
-def make_bill(order_id):
+BILL_FORMATS = {                 # name: (pattern, example)
+    'year-month': ('{prefix}{YY}{MM}-{n:04d}', 'RP2611-0007'),
+    'month-year': ('{prefix}{MM}{YY}{n}', 'MG1126117'),   # the studio's bill book style: month, year, running number
+}
+
+
+def bill_number(b, t, n):
+    """A bill number from Settings, Billing: the prefix, the month and year in the chosen order, the running number
+    (from 1 again each month)."""
+    pat = BILL_FORMATS.get(b.get('format') or 'year-month', BILL_FORMATS['year-month'])[0]
+    return pat.format(prefix=(b.get('prefix') or 'RP').strip(), YY=t.strftime('%y'), MM=t.strftime('%m'), n=n)
+
+
+def make_bill(order_id, typed=None):
     st = settings()
     with tx() as c:
         o = c.execute('SELECT * FROM orders WHERE id=?', (order_id,)).fetchone()
@@ -67,10 +82,21 @@ def make_bill(order_id):
         if o['status'] not in ('picked', 'billed'):
             raise ValueError(f'order is {o["status"]}')
         bill = o['bill_no']
+        typed = re.sub(r'\s+', '', str(typed or '')).upper()[:24]
+        if typed and not bill:                           # the number from the studio's bill book
+            if not re.fullmatch(r'[A-Z0-9][A-Z0-9/_-]*', typed):
+                raise ValueError('a bill number has letters, digits, / and - only')
+            if c.execute('SELECT id FROM orders WHERE bill_no=? AND id<>?', (typed, order_id)).fetchone():
+                raise ValueError(f'bill {typed} is already used')
+            bill = typed
         if not bill:
-            ym = now().strftime('%y%m')
-            n = next_counter(c, f'bill:{ym}')
-            bill = f"{st['billing'].get('prefix') or 'RP'}{ym}-{n:04d}"
+            t = now()
+            n = next_counter(c, f"bill:{t.strftime('%y%m')}")
+            while True:
+                bill = bill_number(st['billing'], t, n)
+                if not c.execute('SELECT id FROM orders WHERE bill_no=?', (bill,)).fetchone():
+                    break
+                n = next_counter(c, f"bill:{t.strftime('%y%m')}")
         from . import staff
         c.execute("UPDATE orders SET bill_no=?, status='billed', billed_at=COALESCE(billed_at, ?), billed_by=COALESCE(billed_by, ?), version=COALESCE(version,1)+1 WHERE id=?",
                   (bill, now_s(), staff.who()[2] or None, order_id))

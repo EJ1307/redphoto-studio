@@ -1,0 +1,73 @@
+# RedPhoto Studio: install notes for Claude
+
+Rule: install everything in this file first, then run the checks at the end, before anything else.
+
+## What is in the zip
+
+- `RedPhoto Studio Setup 2.0.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
+  packages, no model downloads.
+- `RedPhoto Studio guide.pdf`: the same steps for the staff, with pictures.
+- `CLAUDE-INSTALL.md`: this file.
+
+## What the installer carries (inside `resources\bundle`)
+
+| Part | Version | Where |
+| --- | --- | --- |
+| The studio app (server, staff screens, customer screen, the studio look) | 2.0.0 | `bundle\app` |
+| Python | 3.12.10 | `bundle\python` (only its own packages; user site-packages are switched off) |
+| Python packages | pillow 12.3.0, numpy 2.5.3, opencv-python-headless 5.0.0.93, scipy 1.18.1, rembg 2.0.85, onnxruntime 1.31.0, reportlab 5.0.1, requests 2.34.2, qrcode 8.2, rawpy 0.28.0 and what they need (`bundle\python\packages.json`) | `bundle\python\Lib\site-packages` |
+| Cut-out model isnet-general-use | 178,648,008 bytes | `bundle\rembg\models\isnet-general-use` (REMBG_HOME) |
+| Face model YuNet 2023mar | 232,589 bytes | `bundle\app\models` and `bundle\app\engine\models` |
+| PhotoCraft command line (the backdrop's content-aware fill) | 0.23.1 | `bundle\app\engine\vendor\photocraft` |
+| Claude Code (your agent; used only when the PC has no Claude app) | 2.1.330 | `bundle\claude` |
+
+## Install
+
+1. Run `RedPhoto Studio Setup 2.0.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
+   you pick the folder, and makes the "RedPhoto Studio" shortcut on the desktop and in the Start menu. Windows may
+   say the publisher is unknown (the installer is not signed): More info, Run anyway.
+2. Open RedPhoto Studio. The first open shows the owner's PIN (6 digits). Write it down. Help, "Owner PIN (first
+   start)" shows it again until the file is deleted.
+3. Windows Firewall asks whether Python may use the network: allow it on Private networks, so the other computers,
+   the tablets and the TV can reach it.
+4. Sign in with the owner PIN. Settings: the studio's name, phone and address; Studio logo (a PNG with a see-through
+   background); Billing (prefix MG and the style "Month, year, number" gives MG1126117 like the bill book); the
+   packages and prices; Staff (each person with their own PIN and roles); Cameras (each station's folder); Printing;
+   Email; WhatsApp.
+5. USER: the studio's own Claude account. Help, "Sign in to Claude (your agent)" opens a window that signs Claude
+   Code in through the browser. Without it every edit still works, minus the agent's check of the backdrop, closed
+   eyes and blur (small specks are still healed).
+6. USER: the studio's own Google account, once. Make a Gemini API key at https://aistudio.google.com/apikey and turn
+   on billing for its project (with billing on, Google does not use the photos to improve its products). Help,
+   "Connect Gemini (paints what the clean-up cannot)" opens Settings, Gemini: paste the key, press Connect. It checks
+   the key, picks the best Gemini picture model (a Pro one first) and has it paint one small test picture, so a key
+   without billing is told at once. Gemini then paints only the spots the agent's check says our own tools could not
+   clean, and the agent checks each one. Google charges for each spot (about 4 to 12 rupees by model). It needs step 5.
+
+## Where things live
+
+- The studio's records, photos, edits, settings, PINs, keys and backups: `%APPDATA%\RedPhoto Studio\data`
+  (Help, "Open the studio folder"). Back this folder up. An update or an uninstall never touches it.
+- The logs: `%APPDATA%\RedPhoto Studio\server.log` and `data\logs\redphoto-studio.log` (Help).
+- The app listens on port 8460. Other computers and tablets open the address in Help, "Address for other computers";
+  the customer screen links are in Settings, Connect a computer.
+
+## Update
+
+Run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays as it is.
+
+## Checks
+
+1. RedPhoto Studio opens and shows the sign in page; the owner PIN signs in.
+2. Settings, System check: every line green except the ones not set up yet (email, WhatsApp, Gemini are optional).
+   "Studio look" says the backdrop fill and the cut-out are ready.
+3. Help, "Address for other computers": another computer on the network opens that address and sees the sign in page.
+4. Desk: start a customer, copy a camera photo into the station's camera folder: it shows on the customer screen.
+5. Pick it, choose a package, make the bill and mark it paid: on the Agent screen the photo comes back in the studio
+   look with a note under it (for example "Group: light retouch, backdrop cleaned, centred").
+6. Approve and print to "Microsoft Print to PDF" once to see the print path works; the logo sits bottom right.
+7. Settings, Gemini says "Connected" with the model's name. On a photo with a stand or cable left by the clean-up,
+   the note under it says "Gemini painted 1 of them".
+
+If the app says the server did not start: another RedPhoto Studio may already use port 8460 (close it), or read the
+server log.

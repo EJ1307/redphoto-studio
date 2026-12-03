@@ -75,8 +75,8 @@ PASSPORT_SPECS = {       # name: (width mm, height mm, label)
 }
 
 DEFAULTS = {
-    'studio': {'name': 'Your Studio', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹'},
-    'billing': {'prefix': 'RP', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
+    'studio': {'name': 'Your Studio', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
+    'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
     'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(HOME, 'hotfolder', 'station-1')}],
     'packages': [
         {'id': 'classic', 'name': 'Classic', 'kind': 'print', 'price': 499, 'photos': 2, 'print_size': '6x4', 'copies': 1, 'digital': True, 'extra_price': 150},
@@ -84,7 +84,7 @@ DEFAULTS = {
         {'id': 'digital', 'name': 'Digital only', 'kind': 'digital', 'price': 299, 'photos': 5, 'digital': True, 'extra_price': 50},
         {'id': 'passport', 'name': 'Passport photos', 'kind': 'passport', 'price': 150, 'photos': 1, 'spec': '35x45', 'sheet_size': '6x4', 'sheets': 1, 'white_background': False, 'digital': True, 'extra_price': 100},
     ],
-    'editing': {'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': True, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
+    'editing': {'look': 'studio', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': True, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
     'printing': {'mode': 'spooler', 'printer': '', 'hot_folder': '', 'dpi': 300, 'borderless': True, 'paper_names': {}, 'print_to_file_dir': ''},
     'email': {'enabled': False, 'host': 'smtp.gmail.com', 'port': 587, 'security': 'starttls', 'user': '', 'from_email': '', 'from_name': '', 'max_mb': 20},
     'whatsapp': {'mode': 'assisted', 'country_code': '91', 'phone_number_id': '', 'template': 'photos_ready', 'language': 'en', 'api_base': 'https://graph.facebook.com/v23.0', 'dry_run': True},

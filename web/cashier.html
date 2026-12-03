@@ -60,7 +60,9 @@ async function loadDetail() {
     onchange: e => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, discount: Number(e.target.value || 0) })) });
   let action = null;
   if (o.status === 'picked') {
-    action = h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v }), 'Bill made') }, 'Make bill');
+    const book = h('input', { type: 'text', placeholder: 'Bill book number (blank = next number)', autocomplete: 'off', style: { textTransform: 'uppercase' } });
+    action = h('div', { class: 'stack' }, book,
+      h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v, bill_no: book.value.trim() || undefined }), 'Bill made') }, 'Make bill'));
   } else if (o.status === 'billed') {
     const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === method ? 'on' : '', onclick: () => { method = m; loadDetail(); } }, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1))));
     action = h('div', { class: 'stack' }, h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),

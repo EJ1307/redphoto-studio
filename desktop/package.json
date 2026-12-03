@@ -1,0 +1,60 @@
+{
+  "name": "redphoto-studio",
+  "productName": "RedPhoto Studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "RedPhoto Studio: the studio's flow from camera to hand over, with the studio look, all on this computer.",
+  "main": "main.cjs",
+  "author": "Red Dot Consultancy",
+  "scripts": {
+    "start": "electron .",
+    "bundle": "node build-bundle.mjs",
+    "pack:win": "node build-bundle.mjs && electron-builder --win nsis --x64",
+    "pack:only": "electron-builder --win nsis --x64",
+    "pack:dir": "electron-builder --win dir --x64"
+  },
+  "build": {
+    "appId": "com.reddotconsultancy.redphoto",
+    "productName": "RedPhoto Studio",
+    "executableName": "RedPhoto Studio",
+    "copyright": "Red Dot Consultancy",
+    "files": [
+      "main.cjs",
+      "icon.png"
+    ],
+    "extraResources": [
+      {
+        "from": "bundle",
+        "to": "bundle",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "asar": true,
+    "compression": "normal",
+    "win": {
+      "icon": "icon.png",
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": "always",
+      "createStartMenuShortcut": true,
+      "shortcutName": "RedPhoto Studio",
+      "artifactName": "RedPhoto Studio Setup ${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

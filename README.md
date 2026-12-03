@@ -13,7 +13,7 @@ a browser page, so the cashier, the photographer, a TV and a tablet can all use 
 | 4 Customer picks package | Customer screen | Package cards with the price, extra photos added automatically |
 | 5 Cashier gets package, makes bill | Cashier | The order is already there. Change the package or give a discount, then Make bill |
 | 6 Customer pays | Cashier, customer screen | UPI QR code on the customer screen, then Mark paid (cash, UPI or card) |
-| 7 Agent edits the photo | Agent | Automatic edit, then Claude fine tunes every photo and flags closed eyes or blur. Staff check |
+| 7 Agent edits the photo | Agent | The studio look (learned from the studio's own editors): backdrop cleaned, colour and retouch, people centred. Claude checks every repair and flags closed eyes or blur. Staff check |
 | 8 Agent sends to printer with bill number | Agent | Approve and print. Every print file and print job starts with the bill number |
 | 9 Sent on WhatsApp and email | Pickup | Email goes by itself. WhatsApp: one button opens the chat and the photo folder |
 | 10 Given to customer | Pickup | Given to customer. Reprints from the same screen |
@@ -68,6 +68,29 @@ Forgot the owner PIN: on the main computer run `python tools\reset_owner_pin.py`
   customer was on goes to Unassigned on the Desk. Nothing needs installing there.
 - By hand: on the Desk, drag photos from a card reader or a folder onto the page, or press Add photos.
 
+## The studio look
+
+Every photo gets the studio look, learned from the studio's own before and after edits:
+
+- The backdrop is cleaned the way the studio's editors do it: black studio at the edges, flags, light stands, rails,
+  cables and the end of the floor are painted out, hanging folds and creases come out of the cloth. What the editors
+  leave alone stays as shot: clean cloth, the line where cloth meets carpet, chairs and props, a real room.
+- Your agent (Claude) looks each photo over for what is left, our own tools repair it, and the agent checks every
+  repair; one that is not clean is undone.
+- Gemini (optional): what our own tools could not clean, like a stand foot by a shoe, is painted by Gemini and checked
+  the same way. The owner connects it once: Settings, Gemini, paste a key from aistudio.google.com/apikey (billing
+  on), Connect. Google charges for each spot, about 4 to 12 rupees.
+- Skin and colour move the way the studio's editors move them, faces are retouched (real on portraits, light on
+  groups, very light on passports) and the people are centred left to right.
+- The studio logo goes bottom right on prints and digital copies (Settings, Studio logo), never on passports.
+
+On the Agent screen each photo has Less, Studio look, More and Original. Needs Photoshop holds the order: press Camera
+photo to get the file, finish it in Photoshop, save a JPEG and press Upload the edit. It is used as it is, and the
+look learns from every 5 such edits (Settings, Learning), switching only when it gets closer to the studio's editors.
+
+Passports: eyes levelled, a plain white background, 8 photos 35 x 45 mm on a 6x4 sheet, and the digital files
+offices ask for (413 x 531, 600 x 600, 354 x 472) in the order's folder.
+
 ## Retouching faces and passport photos
 
 Every photo gets an automatic edit, and your agent picks the retouch each face needs. On the Agent screen, point at
@@ -85,7 +108,8 @@ a photo and press Retouch to change anything yourself, with a live picture:
 ## Set it up once (Settings)
 
 1. Studio: name, phone, address, GSTIN. These go on the bill and the customer screen.
-2. Billing: bill prefix (bills look like RP2611-0007), GST rate, and the studio's UPI id for the QR code.
+2. Billing: bill prefix and style (RP2611-0007, or MG1126117: month, year, running number), GST rate, and the studio's
+   UPI id for the QR code. The cashier can also type the number from the bill book; each number is used once.
 3. Packages: name, type (prints, digital only, passport sheet), price, photos included, print size, copies, price
    of each extra photo.
 4. Cameras: one station per camera and screen. Point the camera software at the station's folder:

@@ -18,7 +18,8 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   polls; RAW is skipped when a JPEG twin exists; files older than 30 minutes at start are ignored.
 - `app/web.py`: every endpoint. `/screen` and `/api/screen*` and `/media/s/...` need no PIN but need the station's
   screen key (`k`, in secrets.json) and only reach the station's active customer. Everything else needs the staff cookie.
-- `app/billing.py`: prices, bill numbers (prefix + YYMM + running number, inside a transaction), bill PDF with
+- `app/billing.py`: prices, bill numbers (Settings, Billing: year-month RP2611-0007 or month-year MG1126117, the running
+  number from 1 each month, inside a transaction; or the number typed from the bill book, used once only), bill PDF with
   photo thumbnails, UPI QR, void and refund, end of day report.
 - `app/jobs.py`: the state machine after payment. Order statuses: picked, billed, paid, editing, review, printing,
   sending, ready, given, void. Jobs: edit, print, deliver; retried 3 times; resume() on start puts running jobs back
@@ -30,19 +31,39 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   every skin tone): pimples and red spots (median background + connected components + inpaint + grain), dark marks
   only when asked, redness, under eyes, shine, teeth, eyes, red eye, bilateral skin smoothing, the spot brush
   (recipe `spots` [[x, y, r]]), and straighten (level eyes, trim turned corners). imaging.render() runs it all.
+- `app/studio.py` + `engine/` + `config/look.json`, `config/look-person.json`: the studio look (Settings, Editing, Edit
+  style "studio", the default), moved in from Red Dot's Emerald build for Paramount Photographers on 3 Dec 2026. The
+  engine (engine/look.py) crops like the studio's editors when worth it, cleans the backdrop (engine/backdrop.py: black
+  studio, flags, stands, rails, cables, the floor's end, folds, creases; PhotoCraft fills from engine/vendor/photocraft),
+  lets your agent look it over and check every repair (engine/eyes.py, Claude through the Claude Code command line),
+  lets Gemini paint what our tools could not clean once the owner connects it (engine/gemini.py, Settings, Gemini; key
+  in secrets.json as geminiKey, never sent to a browser), puts the person's colour and tone through the table learned
+  from the studio's pairs, retouches faces and centres the people. Its picture is the edit's `base`
+  (edits.auto.look/base/mode/people); staff nudges and the Retouch panel go on top of it. Less, Studio look, More and
+  Original run it again in the background (jobs.WORKING); Needs Photoshop holds the order until the studio's own JPEG
+  is uploaded (/api/orders/N/photoshop), which is used as it is and kept for the learner (engine/learn.py, HOME/learning,
+  hourly from server.py housekeeping, Settings, Learning). Passports: engine/passport.py (white, levelled, 8 on a 6x4,
+  digital 413x531, 600x600, 354x472 in the export). The studio logo (HOME/brand/logo.png, Settings) goes bottom right
+  on prints and digital copies, never on passports. The engine's data folder is HOME (REDPHOTO_ENGINE_DATA): eyes cache
+  HOME/eyes. Off switches: REDPHOTO_EYES=0, REDPHOTO_GEMINI=0, and the stand in for Claude turns both off.
 - `app/agent.py`: one headless Claude call per order (`claude -p`, stream-json input with the photos inline, no
   tools, trimmed system prompt). Claude returns only slider nudges, flags and a note; it never chooses crops. Any
   failure (limit, timeout, signed out, bad JSON) falls back to the automatic edit.
 - `app/printing.py` + `tools/print_image.ps1`: Windows spooler (System.Drawing), hot folder, or save only.
 - `app/delivery.py`: SMTP email (photos shrunk to fit one email), WhatsApp Cloud API template per photo, wa.me link.
 - `web/`: one page per screen; `js/common.js` has the API helper and the change watcher (polls /api/rev).
+- `desktop/`: the one-file installer, RedPhoto Studio (Electron window; `build-bundle.mjs` gathers the app, Python 3.12
+  with only the app's packages, the cut-out model, PhotoCraft and Claude Code; the studio's data lives in
+  `%APPDATA%\RedPhoto Studio\data`, never in the install folder; the server stops when the app is gone,
+  REDPHOTO_PARENT_PID). `npm run pack:win` there. Never let the data folder, a logo or customer photos into the bundle.
 
 ## Rules
 
 - Test with the stand in for Claude (`REDPHOTO_FAKE_CLAUDE=tools/fake_claude.py`) and a throwaway
   REDPHOTO_HOME. Never run tests against the studio's real data folder or spend the studio's Claude plan on tests;
   `tools/claude_check.py` is the one real call, run it only when asked.
-- After any change run `python tools/selftest.py --pdf` and keep it at 74 of 74.
+- After any change run `python tools/selftest.py --pdf` and keep every check passing. It runs the studio look's own
+  checks too (`tools/engine_check.py`, stand ins for Claude and Gemini: tests never call Claude or Google).
 - One hub, many computers: never trust the browser for roles; every route has its `area`. Orders carry `version`;
   screens send it back and stale changes are refused. Photos from the camera link go to the customer who was on the
   station at the shot time (station_log), else Unassigned.
@@ -52,4 +73,10 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   marks; passport photos only get spot, tone and levelling fixes.
 - The look is Redmate's (web/css/app.css copies its tokens) in blue: sidebar shell, warm greys, blue (--brand, #2563eb)
   for the one main button per area, Claude orange for the agent's work. Screens say "your agent", never "Claude" (owner docs may).
+- The studio look's backdrop steps never change a person's pixels (one exception: a painted dark prop's chipped edge
+  the cut-out took in, `eyes._repaint`), never copy props into a repair, and leave what the studio's editors leave as
+  shot (clean cloth, cloth in deep shadow, the line where cloth meets carpet, chairs and props, a real room). Claude
+  only looks and judges; every pixel is painted by our own code, except Gemini's fills (only the spot, lined up, its
+  light matched, checked by Claude like any repair, undone when not clean). Judge backdrop changes against the studio's
+  own edits (C:\BrainNotBraining\emerald-scoring\score.py), not by eye alone.
 - Screen text: plain words, no em dashes, light DM Sans (300 to 500).

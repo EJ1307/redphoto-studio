@@ -74,16 +74,45 @@ def retention():
 
 
 def housekeeping(stop):
-    last = None
+    last, learned = None, 0.0
     while not stop.is_set():
         try:
             if last != today_s():
                 backup_now()
                 retention()
                 last = today_s()
+            if time.time() - learned > 3600:          # the look learns from new Photoshop edits once 5 are in
+                learned = time.time()
+                from app import studio
+                studio.maybe_learn()
         except Exception:
             log.exception('housekeeping failed')
         stop.wait(300)
+
+
+def _alive(pid):
+    if os.name == 'nt':
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x1000, False, pid)            # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return False
+        code = ctypes.c_ulong()
+        k.GetExitCodeProcess(h, ctypes.byref(code))
+        k.CloseHandle(h)
+        return code.value == 259                         # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def _watch_parent(pid, srv):
+    while _alive(pid):
+        time.sleep(2)
+    log.info('the desktop app is gone: stopping')
+    srv.shutdown()
 
 
 def main():
@@ -119,6 +148,9 @@ def main():
     if pin:
         print(f'  First start: the owner PIN is {pin} (also in {os.path.join(HOME, "first-login.txt")}). Add staff in Settings.')
     print('Keep this window open. Close it or press Ctrl+C to stop.\n', flush=True)
+    parent = int(os.environ.get('REDPHOTO_PARENT_PID') or 0)
+    if parent:                                       # started by the desktop app: stop when it is gone
+        threading.Thread(target=_watch_parent, args=(parent, srv), name='parent', daemon=True).start()
     try:
         srv.serve_forever(poll_interval=0.5)
     except KeyboardInterrupt:

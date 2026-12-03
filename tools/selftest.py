@@ -112,6 +112,94 @@ class WAHandler(BaseHTTPRequestHandler):
 
 # ---------------------------------------------------------------- helpers
 
+GEM_GOOD, GEM_NOBILL = 'AIzaGoodKeyGoodKeyGoodKey1234', 'AIzaNoBillingNoBillingNoBilling'
+
+
+class GemHandler(BaseHTTPRequestHandler):
+    """A stand in for Google's Gemini API: a good key, a key without billing (429) and wrong keys (400)."""
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, d):
+        b = json.dumps(d).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def _key(self):
+        k = self.headers.get('x-goog-api-key')
+        if k not in (GEM_GOOD, GEM_NOBILL):
+            self._send(400, {'error': {'message': 'API key not valid. Please pass a valid API key.'}})
+            return None
+        return k
+
+    def do_GET(self):
+        if self._key():
+            self._send(200, {'models': [{'name': f'models/{n}', 'supportedGenerationMethods': ['generateContent']} for n in
+                                        ('gemini-2.5-flash', 'gemini-2.5-flash-image', 'gemini-3-pro-image-preview', 'imagen-4.0-generate-001')]})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get('Content-Length') or 0))
+        k = self._key()
+        if k == GEM_NOBILL:
+            self._send(429, {'error': {'message': 'Quota exceeded for this project.'}})
+        elif k:
+            self._send(200, {'candidates': [{'content': {'parts': [{'inlineData': {'mimeType': 'image/png', 'data': 'iVBORw0KGgo='}}]}}]})
+
+
+def engine_checks(face):
+    """The picture engine's own checks (tools/engine_check.py), each with stand ins: never Claude, never Google."""
+    def run(arg):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'engine_check.py'), arg], capture_output=True, text=True, encoding='utf-8')
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1]), ''
+        except Exception:
+            return None, (r.stderr or '')[-300:]
+    lr, err = run(face)
+    kept = lambda v: v is None or v >= 0.8
+    check('studio look: a thin hair strand and a mole keep their contrast, nothing above the forehead, faces lighter, people untouched',
+          lr and kept(lr['strand']) and kept(lr['mole']) and lr['guardFace'] > 0.99 and lr['guardScalp'] < 0.01 and lr['lighter'] > 0.5
+          and lr['peopleSame'] is True and (lr['strip'] is None or 0.6 <= lr['strip'] <= 2.5), lr or err)
+    fr, err = run('--folds')
+    check('studio look: a hanging fold in the cloth is taken out, clean cloth stays as shot',
+          fr and fr['folds'] == 1 and fr['gone'] >= 0.7 and fr['awaySame'] is True and fr['cleanSame'] is True, fr or err)
+    rr, err = run('--room')
+    check('studio look: a real room is kept as shot, a studio cloth with black sides is still cleaned',
+          rr and rr['room'] is True and rr['keptAsShot'] is True and rr['studioRoom'] is False, rr or err)
+    cr, err = run('--centre')
+    check('studio look: people off centre are centred, the print keeps heads and feet',
+          cr and cr['off'] <= 0.015 and cr['heightKept'] and cr['centredAlone'] and cr['edgeAlone'] and cr['printHead'] and cr['printFeet'], cr or err)
+    er, err = run('--eyes')
+    check("studio look: your agent's eyes (stand in) heal specks, clear marks, undo a bad repair, keep people and the floor line, off in tests",
+          er and er['stick'] <= 4 and er['stickBefore'] >= 15 and er['petal'] <= 4 and er['speckSame'] and er['personSame'] and er['awaySame']
+          and er['line'] <= 2 and er['undone'] == 1 and er['offInTests'] and ','.join(er['steps']) == 'find,check,check,guide,find'
+          and er['specksHealed'] == 8 and er['signedOutHealed'] and er['speckLeft'] <= 4 and er['stickKept'] and er['carpetSame']
+          and er['clothCrunch'] <= 0.85 and er['clothClouds'] >= 0.98 and er['propChips'] <= 15 and er['propChipsBefore'] >= 60
+          and er['propDressSame'] and er['propCarpetSame'], er or err)
+    gr, err = run('--gemini')
+    check("studio look: Gemini's fill (stand ins) painted and checked, people and the rest as shot, a bad picture refused, off in tests",
+          gr and gr['painted'] == 1 and ','.join(gr['gemSteps']) == 'find,check,check,check,find' and gr['gemFoot'] <= 2 and gr['gemFootBefore'] >= 15
+          and gr['gemLine'] <= 2 and gr['gemPersonSame'] and gr['gemAwaySame'] and gr['gemCached'] and gr['gemLeftUsed'] == 0
+          and gr['gemLeftNote'] == 'Gemini left the hole' and gr['gemCall'] and '429' in gr['gemError'] and gr['gemReady'] and gr['gemOffInTests'], gr or err)
+
+
+def edit_of(o, pid):
+    return [e for e in o['edits'] if e['photo_id'] == pid][0]
+
+
+def wait_free(app, oid, pid, secs=240):
+    """Waits until the studio look has finished redoing one photo."""
+    t = time.time()
+    while time.time() - t < secs:
+        e = edit_of(app.order(oid), pid)
+        if not e['working']:
+            return e
+        time.sleep(0.5)
+    return edit_of(app.order(oid), pid)
+
+
 class App:
     def __init__(self, home, port, env):
         self.home, self.port, self.env, self.proc = home, port, env, None
@@ -204,12 +292,14 @@ def main():
     os.makedirs(hot, exist_ok=True)
     pdf_dir = os.path.join(home, 'printed-pdfs')
 
-    smtp_port, wa_port, port = free_port(), free_port(), free_port()
+    smtp_port, wa_port, port, gem_port = free_port(), free_port(), free_port(), free_port()
     socketserver.ThreadingTCPServer.allow_reuse_address = True
     smtp = socketserver.ThreadingTCPServer(('127.0.0.1', smtp_port), SMTPHandler)
     threading.Thread(target=smtp.serve_forever, daemon=True).start()
     wa = ThreadingHTTPServer(('127.0.0.1', wa_port), WAHandler)
     threading.Thread(target=wa.serve_forever, daemon=True).start()
+    gem = ThreadingHTTPServer(('127.0.0.1', gem_port), GemHandler)
+    threading.Thread(target=gem.serve_forever, daemon=True).start()
 
     use_pdf = a.pdf and 'Microsoft Print to PDF' in subprocess.run(
         ['powershell', '-NoProfile', '-Command', '(Get-Printer).Name'], capture_output=True, text=True).stdout
@@ -227,7 +317,7 @@ def main():
     with open(os.path.join(home, 'secrets.json'), 'w', encoding='utf-8') as f:
         json.dump({'whatsapp_token': 'TEST-TOKEN'}, f)
     env = dict(os.environ, REDPHOTO_HOME=home, REDPHOTO_FAKE_CLAUDE=os.path.join(ROOT, 'tools', 'fake_claude.py'),
-               REDPHOTO_PIN='2468', REDPHOTO_TEST='1', PYTHONIOENCODING='utf-8')
+               REDPHOTO_PIN='2468', REDPHOTO_TEST='1', PYTHONIOENCODING='utf-8', REDPHOTO_GEMINI_API=f'http://127.0.0.1:{gem_port}')
     app = App(home, port, env)
     print(f'test data folder: {home}\nprinting: {"Microsoft Print to PDF (real spooler)" if use_pdf else "saved files"}\n')
     try:
@@ -275,7 +365,9 @@ def main():
         # 7 agent edits
         o = app.wait(oid, ('review',), 120)
         check('7 agent edited every photo', o['status'] == 'review' and len(o['edits']) == 3, o['status'])
-        check('7 edits came from the agent', all(e['source'] == 'claude' for e in o['edits']))
+        check('7 edits made in the studio look', all(e['look'] and e['source'] == 'studio' and e['mode'] == 'auto' for e in o['edits']),
+              [(e['source'], e['mode']) for e in o['edits']])
+        check('7 the studio look says what it did', all(e['note'] for e in o['edits']), [e['note'] for e in o['edits']])
         check('7 agent warnings reach the staff', any('eyes_closed' in e['flags'] for e in o['edits']))
         v0 = [e for e in o['edits'] if e['photo_id'] == ids[0]][0]['preview']
         app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[0], 'action': 'brighter'})
@@ -292,6 +384,34 @@ def main():
         check('7 retouch is saved with the spot brush', e2['recipe'].get('blemish') == 0.8 and len(e2['recipe'].get('spots', [])) == 2 and 'staff' in e2['source'],
               e2['source'])
 
+        # the studio look per photo: Less runs it again lighter, Studio look goes back; Needs Photoshop waits for the
+        # studio's own edit, which is used as it is and kept for the learner
+        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'less'})
+        e3 = wait_free(app, oid, ids[2])
+        check('7 Less runs the studio look again, lighter', e3['mode'] == 'less' and 'lighter look' in (e3['note'] or ''), (e3['mode'], e3['note']))
+        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'auto'})
+        e3 = wait_free(app, oid, ids[2])
+        check('7 Studio look puts it back', e3['mode'] == 'auto' and 'lighter' not in (e3['note'] or ''), (e3['mode'], e3['note']))
+        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'photoshop'})
+        r = app.post(f'/api/orders/{oid}/approve', {})
+        check('7 nothing prints while a photo waits for Photoshop', r.status_code == 400 and 'Photoshop' in r.text, r.text[:100])
+        cam = app.get(f'/media/p/{ids[2]}/orig').content
+        from PIL import Image, ImageEnhance
+        import io as _io
+        bio = _io.BytesIO()
+        ImageEnhance.Brightness(Image.open(_io.BytesIO(cam)).convert('RGB')).enhance(1.08).save(bio, 'JPEG', quality=92)
+        r = app.s.post(f'{app.base}/api/orders/{oid}/photoshop?photo_id={ids[2]}', data=bio.getvalue(), headers={'Content-Type': 'image/jpeg'})
+        e3 = edit_of(app.order(oid), ids[2])
+        pairs = [f for f in os.listdir(os.path.join(home, 'learning', 'pairs'))] if os.path.isdir(os.path.join(home, 'learning', 'pairs')) else []
+        check("7 the studio's Photoshop edit is used and kept for the learner", r.ok and e3['source'] == 'photoshop' and 'photoshop' not in e3['flags']
+              and any(f.endswith('.json') for f in pairs), (r.text[:100], e3['source'], pairs[:3]))
+        lg = Image.new('RGBA', (300, 120), (0, 0, 0, 0))
+        lg.paste((220, 20, 30, 255), (0, 0, 300, 120))
+        bio = _io.BytesIO()
+        lg.save(bio, 'PNG')
+        r = app.s.post(f'{app.base}/api/settings/logo', data=bio.getvalue(), headers={'Content-Type': 'image/png'})
+        check('the studio logo is saved from Settings', r.ok and r.json()['look']['logo'], r.text[:100])
+
         # 8 print, 9 send
         app.j(f'/api/orders/{oid}/approve', {})
         o = app.wait(oid, ('ready',), 240)
@@ -300,6 +420,12 @@ def main():
         if use_pdf:
             pdfs = [f for f in os.listdir(pdf_dir) if f.startswith(bill)] if os.path.isdir(pdf_dir) else []
             check('8 the Windows spooler printed 3 pages', len(pdfs) == 3, pdfs)
+        pf = [p for p in o['prints'] if p['photo_id'] == ids[0]]
+        if pf:
+            im = Image.open(os.path.join(home, 'sessions', str(s['id']), 'print', pf[0]['file'])).convert('RGB')
+            W, H = im.size
+            px = im.getpixel((int(W - min(W, H) * 0.08), int(H - min(W, H) * 0.06)))
+            check('8 the studio logo sits bottom right on the print', px[0] > 150 and px[1] < 90 and px[2] < 90, px)
         check('9 email sent with photos and bill', len(MAILS) == 1 and _attachments(MAILS[0]) == (3, 1), _attachments(MAILS[0]) if MAILS else 'no mail')
         media = [w for w in WA if w['path'].endswith('/media')]
         msgs = [w for w in WA if w['path'].endswith('/messages')]
@@ -340,10 +466,17 @@ def main():
             from PIL import Image
             im = Image.open(os.path.join(home, 'sessions', str(s2['id']), 'print', sheet[0]['file']))
             check('passport sheet is 6x4 at 300 dpi', im.size == (1800, 1200), im.size)
-        pe = app.order(o2)['edits'][0]['recipe']
-        check('passport photos get the eyes levelled by default', pe.get('straighten') == 1.0)
+        exp = os.path.join(home, 'sessions', str(s2['id']), 'export')
+        dfiles = [os.path.join(dp, f) for dp, _, fs in os.walk(exp) for f in fs if re.search(r'_(35x45|2x2in|30x40)\.jpg$', f)]
+        sizes = sorted(Image.open(f).size for f in dfiles)
+        white = all(min(Image.open(f).convert('RGB').getpixel((4, 4))) >= 248 for f in dfiles)
+        check("passport: the three digital files offices ask for, on white", sizes == sorted([(413, 531), (600, 600), (354, 472)]) and white, (sizes, white))
+        if sheet:
+            px = Image.open(os.path.join(home, 'sessions', str(s2['id']), 'print', sheet[0]['file'])).convert('RGB').getpixel((1760, 1170))
+            check('no logo on passport sheets', min(px) > 200, px)
 
-        # Claude out of plan: automatic edit carries on
+        # Claude out of plan: automatic edit carries on (the simple edit style, which stays in for studios that want it)
+        app.j('/api/settings', {'editing': {'look': 'simple'}})
         with open(os.path.join(home, 'fake-mode.txt'), 'w') as f:
             f.write('limit')
         s3, scr = new_customer(app, 'Meera', '', 'meera@test.local', ['IMG_0005.jpg', 'IMG_0006.jpg'], hot)
@@ -357,6 +490,7 @@ def main():
         check('Claude limit noted, no retries until reset', os.path.exists(os.path.join(home, 'claude-limit.json')))
         os.remove(os.path.join(home, 'fake-mode.txt'))
         os.remove(os.path.join(home, 'claude-limit.json'))
+        app.j('/api/settings', {'editing': {'look': 'studio'}})
         app.j(f'/api/orders/{o3}/approve', {})
         o = app.wait(o3, ('ready',), 120)
         check('digital only order skips the printer', o['status'] == 'ready' and not o['prints'] and len(MAILS) == 2)
@@ -403,6 +537,38 @@ def main():
         check('health page answers', len(hc['checks']) >= 7, [c['name'] for c in hc['checks'] if not c['ok']])
         pages = ['/', '/desk', '/cashier', '/agent', '/pickup', '/settings', '/report', '/screen?s=1', '/login']
         check('every page loads', all(app.get(p).status_code == 200 for p in pages))
+
+        # Gemini, connected once in Settings (a stand in for Google): wrong key and a key without billing are told why,
+        # a good key picks the Pro picture model, the key never goes back to a browser, Disconnect forgets it
+        bad1 = app.post('/api/settings/gemini', {'key': 'AIzaWrongWrongWrongWrong123'})
+        bad2 = app.post('/api/settings/gemini', {'key': GEM_NOBILL})
+        good = app.post('/api/settings/gemini', {'key': GEM_GOOD})
+        view = app.get('/api/settings').text
+        g = good.json()['look']['gemini'] if good.ok else {}
+        check('Gemini: a wrong key and a key without billing are refused with the reason', bad1.status_code == 400 and 'did not accept' in bad1.text
+              and bad2.status_code == 400 and 'billing' in bad2.text, (bad1.text[:80], bad2.text[:80]))
+        check('Gemini: a good key connects the Pro picture model, the key is never sent back', good.ok and g.get('connected')
+              and g.get('model') == 'gemini-3-pro-image-preview' and GEM_GOOD not in view and g.get('tail') == GEM_GOOD[-4:], (good.text[:120], g))
+        off = app.post('/api/settings/gemini/off', {})
+        check('Gemini: Disconnect forgets the key', off.ok and not off.json()['look']['gemini']['connected']
+              and 'geminiKey' not in json.load(open(os.path.join(home, 'secrets.json'), encoding='utf-8')))
+
+        # bill numbers: the bill book's own number (once only), and the month-year style (MG1126117)
+        app.j('/api/settings', {'billing': {'prefix': 'MG', 'format': 'month-year'}})
+        bills = []
+        for nm, ph in (('Bina', 'IMG_0004.jpg'), ('Chitra', 'IMG_0003.jpg'), ('Devi', 'IMG_0005.jpg')):
+            sx, scr = new_customer(app, nm, '', '', [ph], hot)
+            app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': scr['photos'][0]['id'], 'picked': True})
+            bills.append(app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic'})['order_id'])
+        r1 = app.post(f'/api/orders/{bills[0]}/bill', {'bill_no': 'mg 1126999'})
+        r2 = app.post(f'/api/orders/{bills[1]}/bill', {'bill_no': 'MG1126999'})
+        r3 = app.post(f'/api/orders/{bills[2]}/bill', {})
+        mm = time.strftime('%m%y')
+        check("a bill book number is used as typed, and only once", r1.ok and r1.json()['bill_no'] == 'MG1126999' and r2.status_code == 400 and 'already used' in r2.text,
+              (r1.text[:80], r2.text[:80]))
+        check('month-year bill numbers', r3.ok and re.fullmatch(rf'MG{mm}\d+', r3.json()['bill_no']), r3.text[:80])
+        for b_ in bills:
+            app.post(f'/api/orders/{b_}/void', {'reason': 'self test', 'manager_pin': '2468'})
         log_errors = [l for l in open(os.path.join(home, 'logs', 'redphoto-studio.log'), encoding='utf-8') if ' ERROR ' in l]
         check('no unexpected errors in the log', not log_errors, log_errors[:2])
     except Exception as e:
@@ -413,6 +579,8 @@ def main():
         app.stop()
         smtp.shutdown()
         wa.shutdown()
+        gem.shutdown()
+    engine_checks(os.path.join(FIX, 'IMG_0001.jpg'))
     bad = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(bad)} of {len(RESULTS)} checks passed{'' if not bad else ': FAIL'}")
     if not a.keep and not bad:

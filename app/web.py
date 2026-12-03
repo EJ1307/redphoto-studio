@@ -20,10 +20,10 @@ import secrets as _secrets
 import socket
 import uuid
 
-from . import agent, billing, delivery, imaging, jobs, printing, staff, watcher
+from . import agent, billing, delivery, imaging, jobs, printing, staff, studio, watcher
 from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB, event, get_secret, jl, log, next_counter,
                      now, now_s, package_by_id, q, q1, replace_settings_key, rev, save_settings, screen_key, screen_key_ok,
-                     set_secret, settings, station_by_id, today_s, tx, x)
+                     session_dir, set_secret, settings, station_by_id, today_s, tx, x)
 
 PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'agent.html',
          '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html'}
@@ -133,8 +133,11 @@ def order_json(o, full=False):
         ids = d['photo_ids']
         ph = {p['id']: p for p in q(f"SELECT * FROM photos WHERE id IN ({','.join('?' * len(ids))})", ids)} if ids else {}
         d['photos'] = [photo_json(ph[i]) for i in ids if i in ph]
+        busy = jobs._busy(o['id'])
         d['edits'] = [{'photo_id': e['photo_id'], 'source': e['source'], 'flags': jl(e['flags'], []), 'note': e['note'],
                        'recipe': jl(e['recipe'], {}), 'agent': (jl(e['auto'], {}) or {}).get('agent') or {},
+                       'look': bool((jl(e['auto'], {}) or {}).get('look')), 'mode': (jl(e['auto'], {}) or {}).get('mode'),
+                       'working': e['photo_id'] in busy,
                        'preview': f"/media/e/{o['id']}/{e['photo_id']}?v={e['version']}",
                        'full': f"/media/e/{o['id']}/{e['photo_id']}/full?v={e['version']}"}
                       for e in q('SELECT * FROM edits WHERE order_id=?', (o['id'],))]
@@ -624,7 +627,7 @@ def api_bill(h, m, b, qs):
     _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
     if b.get('package_id') or b.get('discount') is not None:
         billing.reprice(_oid(m), b.get('package_id'), b.get('discount'))
-    return {'ok': True, 'bill_no': billing.make_bill(_oid(m))}
+    return {'ok': True, 'bill_no': billing.make_bill(_oid(m), b.get('bill_no'))}
 
 
 @route('POST', r'/api/orders/(\d+)/pay', area='cashier')
@@ -680,13 +683,16 @@ def api_preview(h, m, b, qs):
     p = q1('SELECT * FROM photos WHERE id=?', (pid,))
     if not p or pid not in jl(q1('SELECT photo_ids FROM orders WHERE id=?', (_oid(m),))['photo_ids'], []):
         raise ValueError('not a photo of this order')
-    if pid not in _SMALL:
+    e = q1('SELECT recipe, auto FROM edits WHERE order_id=? AND photo_id=?', (_oid(m), pid))
+    a = jl(e['auto'], {}) if e else {}
+    src = a.get('base') if a.get('look') and a.get('base') and os.path.exists(a.get('base')) else p['orig']
+    key = (pid, src, os.path.getmtime(src))
+    if key not in _SMALL:
         if len(_SMALL) > 24:
             _SMALL.pop(next(iter(_SMALL)))
-        small = imaging.load(p['orig'], max_edge=1000)
-        _SMALL[pid] = (small, imaging.faces(small))
-    small, fl = _SMALL[pid]
-    e = q1('SELECT recipe FROM edits WHERE order_id=? AND photo_id=?', (_oid(m), pid))
+        small = imaging.load(src, max_edge=1000)
+        _SMALL[key] = (small, imaging.faces(small))
+    small, fl = _SMALL[key]
     base = jl(e['recipe'], {}) if e else {}
     r = imaging.clamp_recipe(dict(base, **(b.get('recipe') or {})), 0.4)
     out, _ = imaging.render(small, r, fl)
@@ -694,6 +700,47 @@ def api_preview(h, m, b, qs):
     bio = io.BytesIO()
     out.save(bio, 'JPEG', quality=86)
     return Raw(bio.getvalue(), 'image/jpeg', {'Cache-Control': 'no-store'})
+
+
+@route('POST', r'/api/orders/(\d+)/photoshop', area='agent', raw=True)
+def api_photoshop(h, m, b, qs):
+    """The studio's own Photoshop edit of one photo (a JPEG): used as it is for the prints and copies, and kept with
+    its camera photo for the learner."""
+    oid, pid = _oid(m), int((qs.get('photo_id') or ['0'])[0])
+    o = q1('SELECT * FROM orders WHERE id=?', (oid,))
+    e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (oid, pid))
+    p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+    if not o or not e or not p:
+        raise ValueError('no edit for this photo')
+    if o['status'] not in ('review', 'editing'):
+        raise ValueError('this order is past the editing step')
+    n = int(h.headers.get('Content-Length') or 0)
+    if n < 100 or n > UPLOAD_MAX:
+        raise ValueError('choose the JPEG saved from Photoshop')
+    data = h.rfile.read(n)
+    h._read = True
+    if data[:2] != b'\xff\xd8':
+        raise ValueError('save the Photoshop edit as a JPEG and try again')
+    from PIL import Image
+    import io as _io
+    path = session_dir(o['session_id'], 'edited', f"{oid}_{pid}_studio.jpg")
+    with open(path + '.part', 'wb') as f:
+        f.write(data)
+    os.replace(path + '.part', path)
+    im = Image.open(_io.BytesIO(data))
+    im = imaging.ImageOps.exif_transpose(im).convert('RGB')
+    fl = imaging.faces(im)
+    a = jl(e['auto'], {}) or {}
+    auto = {'look': True, 'mode': 'replaced', 'base': path, 'faces': fl, 'people': None, 'kind': a.get('kind'),
+            'info': {'kind': 'replaced'}, 'auto': jobs.LOOK_NEUTRAL}
+    flags = [f for f in jl(e['flags'], []) if f not in ('photoshop', 'check_backdrop')]
+    jobs._render_edit(o, p, dict(jobs.LOOK_NEUTRAL), fl, 'photoshop', flags, 'The studio\u2019s own edit, used as it is', auto=auto)
+    x("DELETE FROM prints WHERE order_id=? AND photo_id=? AND status IN ('ready','new')", (oid, pid))
+    x('UPDATE orders SET version=COALESCE(version,1)+1 WHERE id=?', (oid,))
+    event('edit', f'photo {pid}: the studio\u2019s own Photoshop edit', oid)
+    s_ = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    studio.add_pair(p['orig'], path, o['bill_no'], s_.get('phone') or s_.get('id'), a.get('kind'))
+    return {'ok': True}
 
 
 @route('POST', r'/api/orders/(\d+)/retry', area='agent')
@@ -800,7 +847,152 @@ def api_settings(h, m, b, qs):
     st['print_sizes'] = list(PRINT_SIZES)
     st['passport_specs'] = {k: v[2] for k, v in PASSPORT_SPECS.items()}
     st['home'] = HOME
+    st['look'] = _look_view()
     return st
+
+
+def _look_view():
+    key = get_secret('geminiKey')
+    return {'gemini': {'connected': bool(key), 'model': get_secret('geminiModel') or None, 'tail': key[-4:] if key else None,
+                       'at': get_secret('geminiAt') or None},
+            'learning': studio.state(), 'logo': os.path.exists(studio.LOGO), 'status': studio.status(),
+            'bill_formats': {k: v[1] for k, v in billing.BILL_FORMATS.items()}}
+
+
+GEMINI_API = os.environ.get('REDPHOTO_GEMINI_API') or 'https://generativelanguage.googleapis.com/v1beta'
+
+
+def _gemini(path_, key, body=None):
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(GEMINI_API + path_, data=json.dumps(body).encode() if body else None, method='POST' if body else 'GET',
+                                 headers={'x-goog-api-key': key, 'Content-Type': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=150) as r:
+            return json.loads(r.read() or b'{}')
+    except urllib.error.HTTPError as e:
+        try:
+            msg = str((json.loads(e.read() or b'{}').get('error') or {}).get('message') or e.reason)[:200]
+        except Exception:
+            msg = str(e.reason)[:200]
+        if e.code == 429:
+            raise ValueError(f'The key works, but Gemini will not make pictures on it yet: turn on billing for its project in Google AI Studio. ({msg})')
+        if e.code in (400, 401, 403):
+            raise ValueError(f'Google did not accept that key: {msg}')
+        raise ValueError(f'Gemini: {msg or e.code}')
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise ValueError('Gemini could not be reached. Check the internet on this computer.')
+
+
+def _gemini_model(models):
+    """The picture model: a Pro one first (it keeps the photo best), then the newest, then a finished one over a preview."""
+    ok = []
+    for m_ in models:
+        n_ = str(m_.get('name') or '').replace('models/', '', 1)
+        if 'generateContent' in (m_.get('supportedGenerationMethods') or []) and re.search('gemini', n_, re.I) and re.search('image', n_, re.I) \
+                and not re.search('imagen|embed|tts|live|audio', n_, re.I):
+            ok.append(n_)
+    def ver(n_):
+        mm = re.search(r'gemini-(\d+(?:\.\d+)?)', n_, re.I)
+        return float(mm.group(1)) if mm else 0.0
+    ok.sort(key=lambda n_: (not re.search('pro', n_, re.I), -ver(n_), bool(re.search('preview|exp', n_, re.I))))
+    return ok[0] if ok else None
+
+
+def _grey_png(n=64):
+    import base64
+    import io as _io
+    from PIL import Image
+    bio = _io.BytesIO()
+    Image.new('RGB', (n, n), (150, 150, 150)).save(bio, 'PNG')
+    return base64.b64encode(bio.getvalue()).decode()
+
+
+def _owner(h):
+    if 'owner' not in staff.roles_of(h.staff() or {}):
+        raise PermissionError('only the owner can do this')
+
+
+@route('POST', '/api/settings/gemini', area='settings')
+def api_gemini(h, m, b, qs):
+    """Connect Gemini once: the key is checked, the best picture model picked and asked for one small test picture."""
+    _owner(h)
+    key = str(b.get('key') or '').strip()
+    if not re.fullmatch(r'[\w.-]{20,200}', key):
+        raise ValueError('Paste the whole Gemini API key')
+    models, page = [], ''
+    while True:
+        j = _gemini('/models?pageSize=1000' + (f'&pageToken={urllib.parse.quote(page)}' if page else ''), key)
+        models += j.get('models') or []
+        page = j.get('nextPageToken') or ''
+        if not page or len(models) >= 5000:
+            break
+    model = _gemini_model(models)
+    if not model:
+        raise ValueError('That key works, but it has no Gemini picture model')
+    j = _gemini(f'/models/{model}:generateContent', key, {'contents': [{'role': 'user', 'parts': [
+        {'inlineData': {'mimeType': 'image/png', 'data': _grey_png()}}, {'text': 'Give back this plain grey square as it is.'}]}],
+        'generationConfig': {'responseModalities': ['IMAGE'], 'imageConfig': {'aspectRatio': '1:1'}}})
+    parts = (((j.get('candidates') or [{}])[0].get('content') or {}).get('parts') or [])
+    if not any((pp.get('inlineData') or pp.get('inline_data') or {}).get('data') for pp in parts):
+        raise ValueError('The key works, but Gemini sent no picture back. Try again in a minute.')
+    set_secret('geminiKey', key)
+    set_secret('geminiModel', model)
+    set_secret('geminiAt', now_s())
+    event('settings', 'Gemini connected')
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('POST', '/api/settings/gemini/off', area='settings')
+def api_gemini_off(h, m, b, qs):
+    _owner(h)
+    for k in ('geminiKey', 'geminiModel', 'geminiAt'):
+        set_secret(k, '')
+    event('settings', 'Gemini disconnected')
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('POST', '/api/learning/run', area='settings')
+def api_learn(h, m, b, qs):
+    studio.run_learn(force=True)
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('POST', '/api/learning/undo', area='settings')
+def api_learn_undo(h, m, b, qs):
+    studio.undo_learn()
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('POST', '/api/settings/logo', area='settings', raw=True)
+def api_logo(h, m, b, qs):
+    """The studio logo for the bottom right of prints and digital copies: a PNG with a see-through background."""
+    n = int(h.headers.get('Content-Length') or 0)
+    if n < 50 or n > 20 * 1024 * 1024:
+        raise ValueError('choose the logo PNG (under 20 MB)')
+    data = h.rfile.read(n)
+    h._read = True
+    if data[1:4] != b'PNG':
+        raise ValueError('the logo must be a PNG with a see-through background')
+    os.makedirs(os.path.dirname(studio.LOGO), exist_ok=True)
+    with open(studio.LOGO + '.part', 'wb') as f:
+        f.write(data)
+    os.replace(studio.LOGO + '.part', studio.LOGO)
+    event('settings', 'studio logo changed')
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('POST', '/api/settings/logo/off', area='settings')
+def api_logo_off(h, m, b, qs):
+    if os.path.exists(studio.LOGO):
+        os.replace(studio.LOGO, studio.LOGO + '.old')
+    event('settings', 'studio logo removed')
+    return {'ok': True, 'look': _look_view()}
+
+
+@route('GET', '/media/logo')
+def media_logo(h, m, b, qs):
+    return FileResp(studio.LOGO, 'image/png', cache=0)
 
 
 @route('POST', '/api/settings', area='settings')
@@ -916,6 +1108,12 @@ def api_health(h, m, b, qs):
     checks.append({'name': 'Printer', 'ok': pp is None, 'text': pp or f"{st['printing'].get('mode')}: {st['printing'].get('printer') or st['printing'].get('hot_folder') or 'saved files'}"})
     a = agent.status()
     checks.append({'name': 'Editing agent', 'ok': a['ok'], 'text': a['text']})
+    if studio.on():
+        ls = studio.status()
+        checks.append({'name': 'Studio look', 'ok': bool(ls['photocraft'] and ls['rembg']),
+                       'text': ', '.join([f"colour table {ls['table']}", 'backdrop fill ready' if ls['photocraft'] else 'PhotoCraft missing: backdrop gaps get a plainer fill',
+                                          'cut-out ready' if ls['rembg'] else 'cut-out model missing'])})
+        checks.append({'name': 'Gemini', 'ok': True, 'text': f"connected ({ls['gemini_model']})" if ls['gemini'] else 'not connected (optional)'})
     em = st['email']
     eok = (not em.get('enabled')) or bool(em.get('host') and (em.get('user') or em.get('from_email')))
     checks.append({'name': 'Email', 'ok': eok, 'text': ('on, ' + (em.get('from_email') or em.get('user') or '')) if em.get('enabled') else 'off'})

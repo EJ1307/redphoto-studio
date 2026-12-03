@@ -68,8 +68,9 @@ function render() {
     sec('Studio', 'Shown on the customer screen and on bills.',
       h('div', { class: 'fields' }, inp('studio.name', 'Studio name'), inp('studio.phone', 'Phone'), inp('studio.email', 'Email'), inp('studio.gstin', 'GSTIN')),
       inp('studio.address', 'Address')),
-    sec('Billing', 'Bill numbers look like RP2611-0007 and start again each month.',
-      h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
+    logoSec(),
+    sec('Billing', 'Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.',
+      h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
       inp('billing.tax_inclusive', 'Prices already include tax', 'check'),
       h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI id for the QR code (blank = no QR)'), inp('billing.upi_name', 'Name on UPI'))),
     sec('Packages', 'What customers choose on the screen. Photos beyond what a package includes cost the extra photo price.',
@@ -81,13 +82,18 @@ function render() {
         h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
         st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
-    sec('Editing agent', 'Every photo gets a gentle automatic edit. The agent then looks at it and fine tunes it. If the agent is busy or off, the automatic edit is used.',
-      inp('editing.ai', 'Let the agent fine tune edits', 'check'),
+    sec('Editing agent', st.editing.look === 'studio'
+      ? 'The studio look: the colour and retouch learned from your own editors, the backdrop cleaned (stands, flags, cables, the floor\u2019s end), the people centred. Your agent looks every photo over for what is left and checks each repair. Staff can choose Less, More or Original per photo, or send one to Photoshop.'
+      : 'Every photo gets a gentle automatic edit. The agent then looks at it and fine tunes it. If the agent is busy or off, the automatic edit is used.',
+      inp('editing.look', 'Edit style', 'select', { options: [['studio', 'The studio look (learned from your editors)'], ['simple', 'Simple automatic edit']] }),
+      inp('editing.ai', st.editing.look === 'studio' ? 'Let the agent check the backdrop, closed eyes and blur' : 'Let the agent fine tune edits', 'check'),
       inp('editing.approve_before_print', 'Staff check the edits before anything prints', 'check'),
       h('div', { class: 'fields' }, inp('editing.model', 'Agent model', 'select', { options: [['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)'], ['opus', 'Opus (most careful)']] }),
         inp('editing.timeout', 'Wait for the agent at most (seconds)', 'number'), inp('editing.skin_smooth_max', 'Most skin smoothing (0 to 0.4)', 'number', { step: 0.05 }),
         inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number')),
       inp('screen.consent_text', 'Line on the customer screen')),
+    geminiSec(),
+    learnSec(),
     sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on.',
       h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
         inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
@@ -114,8 +120,48 @@ function render() {
       h('div', { class: 'fields' }, inp('retention_days', 'Days', 'number'))),
     sec('System check', '', h('div', { class: 'list checks', id: 'checks' })),
     h('div', { class: 'savebar' }, h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save settings')));
-  form.querySelectorAll('select[data-k="kind"], select[data-p="whatsapp.mode"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
+  form.querySelectorAll('select[data-k="kind"], select[data-p="whatsapp.mode"], select[data-p="editing.look"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
   checks();
+}
+
+function logoSec() {
+  const file = h('input', { type: 'file', accept: 'image/png', style: { display: 'none' }, onchange: async (ev) => {
+    const f = ev.target.files[0];
+    if (!f) return;
+    await SF.act(async () => {
+      const r = await fetch('/api/settings/logo', { method: 'POST', body: f, headers: { 'Content-Type': 'image/png' } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'The logo did not go in');
+      st.look = j.look;
+      render();
+    }, 'Logo saved');
+  } });
+  return sec('Studio logo', 'Goes on the bottom right of every print and digital copy, the size your editors use. A PNG with a see-through background.',
+    h('div', { class: 'row' }, st.look.logo ? h('img', { src: '/media/logo?t=' + Date.now(), alt: 'Studio logo', style: { height: '56px', maxWidth: '200px', objectFit: 'contain', background: '#3a3a38', borderRadius: '8px', padding: '6px' } }) : h('span', { class: 'muted small' }, 'No logo yet'),
+      h('button', { class: 'btn sm', onclick: () => file.click() }, st.look.logo ? 'Change logo' : 'Add logo'), file,
+      st.look.logo ? h('button', { class: 'btn flat sm danger', onclick: () => SF.act(async () => { st.look = (await api('/api/settings/logo/off', {})).look; render(); }, 'Logo removed') }, 'Remove') : null),
+    st.look.logo ? inp('studio.logo_on', 'Put the logo on prints and digital copies', 'check') : null);
+}
+
+function geminiSec() {
+  if (st.editing.look !== 'studio') return null;
+  const g = st.look.gemini;
+  const key = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Paste the Gemini API key' });
+  return sec('Gemini', 'Gemini paints the backdrop spots the studio\u2019s own tools could not clean, like a stand foot or a cable. Your agent checks each one and undoes any that is not clean. Make a key once at aistudio.google.com/apikey with billing on, paste it here and press Connect. Google charges for each spot, about \u20b94 to \u20b912.',
+    h('div', { class: 'muted small' }, g.connected ? `Connected: ${g.model}, key ending ${g.tail}, since ${(g.at || '').slice(0, 16)}` : 'Not connected'),
+    h('div', { class: 'row' }, key,
+      h('button', { class: 'btn sm', onclick: (ev) => SF.act(async () => { ev.target.textContent = 'Checking the key\u2026'; try { st.look = (await api('/api/settings/gemini', { key: key.value })).look; } finally { ev.target.textContent = 'Connect'; } render(); }, 'Gemini connected') }, 'Connect'),
+      g.connected ? h('button', { class: 'btn flat sm danger', onclick: () => SF.act(async () => { st.look = (await api('/api/settings/gemini/off', {})).look; render(); }, 'Gemini disconnected') }, 'Disconnect') : null));
+}
+
+function learnSec() {
+  if (st.editing.look !== 'studio') return null;
+  const L = st.look.learning, r = L.report;
+  const last = r ? (r.adopted ? `Last learned ${(r.at || '').slice(0, 16)} from ${r.pairs} edits: closer to your editors (${r.dE_now} to ${r.dE_new}).` : `Last try ${(r.at || '').slice(0, 16)}: ${r.why || 'kept the look in use'}.`) : '';
+  return sec('Learning', 'Every photo your editors finish in Photoshop (Needs Photoshop, then Upload the edit) is kept with its camera photo. Once 5 new ones are in, the look learns from them, and it only switches when it gets closer to your editors on customers it has not seen.',
+    h('div', { class: 'muted small' }, `${L.pairs} edit${L.pairs === 1 ? '' : 's'} kept, ${L.fresh} new. The look in use: ${L.learned ? 'learned from your edits' : 'the one it came with'}. ${last}`),
+    h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: L.running || !L.pairs ? true : null, onclick: () => SF.act(async () => { st.look = (await api('/api/learning/run', {})).look; render(); }, 'Learning done') }, L.running ? 'Learning\u2026' : 'Learn now'),
+      L.learned ? h('button', { class: 'btn flat sm', onclick: () => SF.act(async () => { st.look = (await api('/api/learning/undo', {})).look; render(); }, 'Put back') }, 'Undo the last change') : null));
 }
 
 function collect() {

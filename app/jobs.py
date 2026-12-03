@@ -14,7 +14,7 @@ import traceback
 
 from PIL import Image
 
-from . import agent, delivery, imaging, printing
+from . import agent, delivery, imaging, printing, studio
 from .common import (event, jl, log, now, now_s, q, q1, session_dir, settings, tx, x)
 from .billing import bill_path
 
@@ -103,16 +103,26 @@ def _edit_row(oid, pid):
 
 def _render_edit(o, p, recipe, faces_list, source, flags, note, auto=None):
     st = settings()
-    im = imaging.load(p['orig'], max_edge=int(st['editing'].get('digital_long_edge') or 4000))
+    row = _edit_row(o['id'], p['id'])
+    a = auto if auto is not None else (jl(row['auto'], {}) if row else {})
+    base = a.get('base') if a.get('look') else None
+    if base and os.path.exists(base):                   # the studio look: staff tools work on top of its picture
+        im = Image.open(base).convert('RGB')
+    else:
+        im = imaging.load(p['orig'], max_edge=int(st['editing'].get('digital_long_edge') or 4000))
     out, faces_edit = imaging.render(im, recipe, faces_list)
     out = imaging.sharpen(out, recipe.get('sharpen', 0) * 0.6, 1.0)
     edited = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}.jpg")
     imaging.save_jpeg(out, edited, quality=92)
     pv = out.copy()
+    if a.get('look') and jl(o['package'], {}).get('kind') == 'passport' and faces_edit:
+        try:                                            # staff check the passport itself: the crop and its background
+            pv = studio.passport(out, jl(o['package'], {}))[0]
+        except Exception as e:
+            log.info('passport preview: %s', e)
     pv.thumbnail((1400, 1400), Image.LANCZOS)
     preview = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}_pv.jpg")
     imaging.save_jpeg(pv, preview, quality=84)
-    row = _edit_row(o['id'], p['id'])
     if auto is not None:
         auto = dict(auto, faces_edit=faces_edit)
     if row:
@@ -131,6 +141,7 @@ def do_edit(job):
     st = settings()
     ids = jl(o['photo_ids'], [])
     todo = []
+    use_look = studio.on()
     for pid in ids:
         e = _edit_row(o['id'], pid)
         if e and e['edited'] and os.path.exists(e['edited']):
@@ -138,6 +149,9 @@ def do_edit(job):
         p = q1('SELECT * FROM photos WHERE id=?', (pid,))
         if not p or not os.path.exists(p['orig'] or ''):
             raise RuntimeError(f'photo {pid} is missing on disk')
+        if use_look:
+            todo.append({'p': p})
+            continue
         small = imaging.load(p['orig'], max_edge=1024)
         fl = imaging.faces(small)
         auto = imaging.auto_recipe(small, fl)
@@ -146,7 +160,9 @@ def do_edit(job):
             auto['straighten'] = 1.0
             auto['white_bg'] = 1.0 if pk.get('white_background') else 0.0
         todo.append({'p': p, 'faces': fl, 'auto': auto, 'baseline': imaging.apply(small, auto, fl)})
-    if todo:
+    if todo and use_look:
+        _edit_look(o, todo, st)
+    elif todo:
         deltas, source, why = [{} for _ in todo], 'auto', ''
         if st['editing'].get('ai'):
             try:
@@ -178,10 +194,63 @@ def do_edit(job):
         approve(o['id'])
 
 
+LOOK_NEUTRAL = dict(NEUTRAL, sharpen=0.0)        # the studio look has its own sharpening
+
+
+def _look_photo(o, p, mode, recipe=None, source='studio', extra_flags=(), agent_note=''):
+    """The studio look on one photo of an order: the engine's picture becomes the base, the recipe goes on top."""
+    st = settings()
+    pk = jl(o['package'], {})
+    im = imaging.load(p['orig'])                     # the whole camera photo: prints up to 12x18 keep every pixel
+    out, info = studio.edit(im, pk.get('kind') or 'print', mode)
+    base = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}_base.jpg")
+    imaging.save_jpeg(out, base, quality=95)
+    auto = {'look': True, 'mode': mode, 'base': base, 'faces': info['faces'], 'people': info.get('people'),
+            'kind': info.get('kind'), 'info': info, 'auto': LOOK_NEUTRAL}
+    flags = list(dict.fromkeys(list(info['flags']) + [f for f in extra_flags if f]))[:6]
+    note = info['note'] + (f'. {agent_note}' if agent_note else '')
+    _render_edit(o, p, imaging.clamp_recipe(recipe or LOOK_NEUTRAL, 0.4), info['faces'], source, flags, note[:240], auto=auto)
+    return info
+
+
+def _edit_look(o, todo, st):
+    """Every photo of a paid order through the studio look, then your agent's quick look for closed eyes and blur."""
+    infos = []
+    for t in todo:
+        if _order(o['id'])['status'] in ('void', 'given'):
+            return
+        infos.append(_look_photo(o, t['p'], 'auto'))
+    if st['editing'].get('ai'):
+        try:                                          # flags only: the look itself is the studio's, not nudged
+            pics = [Image.open(_edit_row(o['id'], t['p']['id'])['preview']).convert('RGB') for t in todo]
+            for t, d in zip(todo, agent.review(pics)):
+                fl = [f for f in (d.get('flags') or []) if isinstance(f, str)][:3]
+                if fl:
+                    e = _edit_row(o['id'], t['p']['id'])
+                    x('UPDATE edits SET flags=?, version=version+1 WHERE id=?', (_dumps(list(dict.fromkeys(jl(e['flags'], []) + fl))), e['id']))
+        except agent.ClaudeUnavailable as e:
+            event('agent', f'no check for closed eyes or blur ({e})', o['id'])
+        except Exception as e:
+            event('agent', f'no check for closed eyes or blur (answer unusable: {e})', o['id'])
+    event('edit', f'{len(todo)} photo(s) edited (studio look)', o['id'])
+
+
+WORKING = set()                                  # (order, photo) the studio look is redoing in the background
+
+
+def _busy(order_id):
+    return [pid for (oid, pid) in list(WORKING) if oid == order_id]
+
+
 def approve(order_id):
     o = _order(order_id)
     if o['status'] not in ('review', 'editing'):
         raise ValueError(f'order is {o["status"]}')
+    waiting = [e for e in q('SELECT flags FROM edits WHERE order_id=?', (order_id,)) if 'photoshop' in jl(e['flags'], [])]
+    if waiting:
+        raise ValueError(f"{len(waiting)} photo{'s are' if len(waiting) > 1 else ' is'} waiting for the Photoshop edit")
+    if _busy(order_id):
+        raise ValueError('a photo is still being edited, a few seconds more')
     pkg = jl(o['package'], {})
     from . import staff
     by = staff.who()[2] or None
@@ -210,6 +279,39 @@ def edit_photo(order_id, photo_id, action, custom=None):
         raise ValueError('no edit for this photo')
     auto = jl(e['auto'], {})
     fl = auto.get('faces') or []
+    if auto.get('look') and action in ('less', 'auto', 'more', 'original', 'look'):
+        mode = 'auto' if action == 'look' else action
+        if (order_id, photo_id) in WORKING:
+            raise ValueError('this photo is being edited, a few seconds more')
+        studio.note_choice(auto.get('kind'), {'auto': 'look'}.get(mode, mode))
+        keep = None if mode == 'original' else jl(e['recipe'], {})
+        WORKING.add((order_id, photo_id))
+        x('UPDATE edits SET note=?, version=version+1 WHERE id=?', ('Working on it\u2026', e['id']))
+        x('UPDATE orders SET version=COALESCE(version,1)+1 WHERE id=?', (order_id,))
+
+        def run():
+            try:
+                _look_photo(o, p, mode, keep, 'studio' if mode != 'original' else 'original', [f for f in jl(e['flags'], []) if f in ('eyes_closed', 'blur', 'blurry')])
+                x("DELETE FROM prints WHERE order_id=? AND photo_id=? AND status IN ('ready','new')", (order_id, photo_id))
+                event('edit', f'photo {photo_id}: {mode}', order_id)
+            except Exception as ex:
+                log.exception('studio look on photo %s', photo_id)
+                x('UPDATE edits SET note=?, version=version+1 WHERE id=?', (f'Could not redo it: {ex}'[:200], e['id']))
+            finally:
+                WORKING.discard((order_id, photo_id))
+                x('UPDATE orders SET version=COALESCE(version,1)+1 WHERE id=?', (order_id,))
+                from .common import bump
+                bump()
+        threading.Thread(target=run, name=f'look-{photo_id}', daemon=True).start()
+        return
+    if action == 'photoshop':
+        fl_ = [f for f in jl(e['flags'], []) if f != 'photoshop'] + ['photoshop']
+        x('UPDATE edits SET flags=?, version=version+1 WHERE id=?', (_dumps(fl_), e['id']))
+        if o['status'] != 'review':
+            set_order(order_id, status='review')
+        studio.note_choice(auto.get('kind'), 'photoshop')
+        event('edit', f'photo {photo_id}: needs Photoshop', order_id)
+        return
     if action == 'redo':
         if o['status'] != 'review':
             raise ValueError('redo works while reviewing')
@@ -261,7 +363,18 @@ def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
         ea = jl(e['auto'], {}) or {}
         faces = ea.get('faces_edit') or ea.get('faces') or []
         im = Image.open(e['edited']).convert('RGB')
-        if pkg.get('kind') == 'passport':
+        if ea.get('look') and pkg.get('kind') == 'passport':     # the studio's passport: white, levelled, 8 on a sheet
+            _, _, one, sheet, _ = studio.passport(im, pkg)
+            size = sheet['size']
+            out, _ = studio.passport_sheet(one, sheet, dpi, f"{bill}   {s.get('name') or ''}   {idx:02d}")
+            name = f"{bill}{tag}_{idx:02d}_passport_{size}.jpg"
+            cp = copies or int(pkg.get('sheets') or 1)
+        elif ea.get('look'):                                   # heads and feet kept, the studio logo on it
+            size = pkg.get('print_size', '6x4')
+            out = studio.print_file(im, size, dpi, faces, ea.get('people'))
+            name = f"{bill}{tag}_{idx:02d}of{n:02d}_{size}.jpg"
+            cp = copies or int(pkg.get('copies') or 1)
+        elif pkg.get('kind') == 'passport':
             size = pkg.get('sheet_size', '6x4')
             one = imaging.passport_crop(im, pkg.get('spec', '35x45'), faces, bool(pkg.get('white_background')))
             out, _ = imaging.passport_sheet(one, pkg.get('spec', '35x45'), size, dpi, f"{bill}   {s.get('name') or ''}   {idx:02d}")
@@ -357,12 +470,33 @@ def export_files(o):
     """The digital copies, named by bill number, in one folder per bill (staff drag these into WhatsApp)."""
     ids = jl(o['photo_ids'], [])
     folder = session_dir(o['session_id'], 'export', o['bill_no'] or str(o['id']))
+    pkg = jl(o['package'], {})
+    long_edge = int(settings()['editing'].get('digital_long_edge') or 4000) if pkg.get('kind') == 'digital' else 2048
     out = []
     for i, pid in enumerate(ids):
         e = _edit_row(o['id'], pid)
         if not e or not os.path.exists(e['edited'] or ''):
             continue
         dest = os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}.jpg")
+        if (jl(e['auto'], {}) or {}).get('look'):
+            fresh = os.path.exists(dest) and os.path.getmtime(dest) >= os.path.getmtime(e['edited'])
+            im = None if fresh else Image.open(e['edited']).convert('RGB')
+            if pkg.get('kind') == 'passport':             # the files offices ask for on their forms
+                names = [os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}_{n}.jpg") for n in ('35x45', '2x2in', '30x40')]
+                if fresh and all(os.path.exists(n) for n in names):
+                    out += names
+                    continue
+                im = im or Image.open(e['edited']).convert('RGB')
+                master, digital, _, _, _ = studio.passport(im, pkg)
+                imaging.save_jpeg(master, dest, quality=95)
+                out.append(dest)
+                for name, pic in digital:
+                    out.append(imaging.save_jpeg(pic, os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}_{name}.jpg"), quality=95, dpi=300))
+                continue
+            if not fresh:
+                imaging.save_jpeg(studio.digital_copy(im, long_edge), dest, quality=92)
+            out.append(dest)
+            continue
         if not os.path.exists(dest) or os.path.getmtime(dest) < os.path.getmtime(e['edited']):
             import shutil
             shutil.copyfile(e['edited'], dest + '.part')
