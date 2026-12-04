@@ -71,9 +71,16 @@ def note(info):
     bits = {'portrait': 'Portrait retouch', 'group': 'Group: light retouch', 'passport': 'Passport'}.get(k, '')
     if k == 'group' and len(info.get('faces') or []) == 1:
         bits = 'Full length: light retouch'
+    fg = (look.LOOK.get('fair_glow') or {}).get(k) or {}
+    if k in ('portrait', 'group') and info.get('faces') and fg.get('glow', 0) > 0:
+        bits += ', face glow'
     if info.get('mode') in ('less', 'more'):
         bits += ', ' + ('lighter' if info['mode'] == 'less' else 'stronger') + ' look'
     bd = info.get('backdrop') or {}
+    if bd.get('gemini'):
+        bits += ', background changed by Gemini'
+    elif isinstance(info.get('gemini_bg'), dict) and info['gemini_bg'].get('skipped'):
+        bits += ', Gemini not used (' + str(info['gemini_bg']['skipped'])[:60] + ')'
     if bd.get('room'):
         bits += ', a real room: background kept as shot'
     if bd.get('share'):

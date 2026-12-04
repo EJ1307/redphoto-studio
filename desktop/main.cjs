@@ -108,7 +108,7 @@ function menu() {
       fs.writeFileSync(cmd, `@echo off\r\ntitle Sign in to Claude\r\necho Sign in to Claude in the browser that opens. Close this window when it says you are signed in.\r\n"${exe}" auth login\r\npause\r\n`);
       shell.openPath(cmd);
     } },
-    { label: 'Connect Gemini (paints what the clean-up cannot)', click: async () => {
+    { label: 'Connect Gemini (changes the background only)', click: async () => {
       // the owner pastes a Gemini key once in Settings, Gemini: opened here, scrolled to it
       win.show(); win.focus();
       await win.loadURL(`${URL}/settings`).catch(() => {});

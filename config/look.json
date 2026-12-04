@@ -1,70 +1,134 @@
 {
-  "_about": "The studio's own look, measured and learned on their before/after pairs (29 and 30 Nov 2026: 15 family and portrait pairs, 19 passport pairs, all finished in Photoshop). No photos are kept in this repo, only these numbers.",
-  "tone": {
-    "_about": "Paramount's colour and tone on the person (config/look-person.json), learned 30 Nov 2026 from 15 family and portrait pairs by editor/learn.py, the skin counting most. On customers it never saw the skin is much closer to the studio (dE 5.79 with no edit, 4.86 with it) and the face matches its own neck and ears. Strength 1 is about their portrait editor (sh) and editor VI; editor V lifts dark family photos about twice as much, editor c hardly at all. Passports: they lift faces about half as much. smooth: the change is evened out over this share of the picture, so detail keeps its contrast. The studio's own learned table and strengths (data/learning) take over when the learner finds them closer.",
-    "_strength": "Scored on the 15 pairs against the studio's own edits (30 Nov 2026): on single portraits their skin change is about 60 percent of the table's (skin dE 3.54 at 1.0, 2.66 at 0.5), on groups 0.75 to 1.0 is level (3.83, 3.82). Their editors differ: c hardly edits at all, V lifts dark family photos more than the table.",
-    "portrait": 0.6,
-    "group": 0.9,
-    "passport": 0.5,
-    "smooth": 0.006
+ "_about": "The studio's own look, measured and learned on their before/after pairs (29 and 30 Nov 2026: 15 family and portrait pairs, 19 passport pairs, all finished in Photoshop). No photos are kept in this repo, only these numbers.",
+ "tone": {
+  "_about": "Paramount's colour and tone on the person (config/look-person.json), learned 30 Nov 2026 from 15 family and portrait pairs by editor/learn.py, the skin counting most. On customers it never saw the skin is much closer to the studio (dE 5.79 with no edit, 4.86 with it) and the face matches its own neck and ears. Strength 1 is about their portrait editor (sh) and editor VI; editor V lifts dark family photos about twice as much, editor c hardly at all. Passports: they lift faces about half as much. smooth: the change is evened out over this share of the picture, so detail keeps its contrast. The studio's own learned table and strengths (data/learning) take over when the learner finds them closer.",
+  "_strength": "Scored on the 15 pairs against the studio's own edits (30 Nov 2026): on single portraits their skin change is about 60 percent of the table's (skin dE 3.54 at 1.0, 2.66 at 0.5), on groups 0.75 to 1.0 is level (3.83, 3.82). Their editors differ: c hardly edits at all, V lifts dark family photos more than the table.",
+  "portrait": 0.6,
+  "group": 0.9,
+  "passport": 0.5,
+  "smooth": 0.006
+ },
+ "clarity": {
+  "_measured": "fine detail on faces rose about 8 percent (sharpening), except where skin was retouched. 2 Dec 2026, measured per band in each photo's own frame: their sharpening is at the finest scale (under 1 px: people +6 percent, 1 to 3 px: none), so a small radius; the old 2.0 at 1600 (about 4 px) made people and cloth a tenth to a fifth crunchier than theirs",
+  "amount": 0.15,
+  "sigma_at_1600": 0.37
+ },
+ "fair_glow": {
+  "_about": "Glow on every face, on again 4 Dec 2026 (the owner: 'we need some glow on their face each'), at the toned-down level approved on 30 Nov (bloom 0.58, soften 0.22): the bright parts of each face's skin bloom softly. Fairness stays off (the learned tone already matches the studio). Passports stay plain.",
+  "fair_L": 4.3,
+  "fair_b": 1.5,
+  "fair_shadow": 0.3,
+  "bloom": 0.58,
+  "soften": 0.22,
+  "portrait": {
+   "fair": 0.0,
+   "glow": 1.0
   },
-  "clarity": {
-    "_measured": "fine detail on faces rose about 8 percent (sharpening), except where skin was retouched. 2 Dec 2026, measured per band in each photo's own frame: their sharpening is at the finest scale (under 1 px: people +6 percent, 1 to 3 px: none), so a small radius; the old 2.0 at 1600 (about 4 px) made people and cloth a tenth to a fifth crunchier than theirs",
-    "amount": 0.15,
-    "sigma_at_1600": 0.37
-  },
-  "fair_glow": {
-    "_about": "Off since 30 Nov 2026: the learned tone already matches the studio, and a face fairer than its own neck looked off. Kept so it can be turned up: fairer and less yellow skin with its shadows lifted, and a soft glow on the bright parts.",
-    "fair_L": 4.3,
-    "fair_b": 1.5,
-    "fair_shadow": 0.3,
-    "bloom": 0.58,
-    "soften": 0.22,
-    "portrait": { "fair": 0.0, "glow": 0.0 },
-    "group": { "fair": 0.0, "glow": 0.0 },
-    "passport": { "fair": 0.0, "glow": 0.0 }
-  },
-  "gemini": {
-    "_about": "Gemini paints what our own tools could not clean (editor/gemini.py, 3 Dec 2026): a thing or smear Claude's check still sees after both of our tries, in a square close-up with the spot cut out. Our code takes back only the hole, lined up, its light from the ring around it, grain topped up; people never change; Claude checks it and one that is not clean is undone. Needs a key connected in Settings > Gemini; without one it never runs. model: empty uses the one picked when the key was connected. on: false turns it off.",
-    "on": true,
-    "model": ""
-  },
-  "eyes": {
-    "_about": "Claude looks each photo over after the backdrop clean-up (editor/eyes.py, 2 Dec 2026): Sonnet finds what a retoucher would still paint out (stand feet, cables, specks, smudges, flat patches), Emerald's own tools repair each one, Sonnet checks every repair before and after (one more try, else undone), and Opus decides what Sonnet cannot settle. Needs the Claude Code command line on this PC, signed in or with ANTHROPIC_API_KEY; without it photos come out as before. Measured on the studio's 15 example photos: about 0.5 US cents for a clean photo, 3 to 8 cents for one with marks. on: false turns it off.",
-    "on": true,
-    "find": "claude-opus-5-5",
-    "check": "claude-sonnet-5-5",
-    "guide": "claude-opus-5-5",
-    "effort": "medium",
-    "timeout": 240,
-    "view": 1568,
-    "max_items": 12,
-    "retry": true,
-    "rounds": 2,
-    "specks": true
-  },
-  "portrait_min_face": 0.1,
-  "retouch": {
-    "_measured": "single portraits: smoother skin, lighter under eyes, softer lines, more even tone; family groups: hardly any; passports: very light",
-    "portrait": { "blemish": 0.6, "redness": 0.2, "under_eye": 0.45, "shine": 0.25, "eyes": 0.15, "smooth": 0.55 },
-    "group": { "blemish": 0.0, "redness": 0.1, "under_eye": 0.15, "shine": 0.15, "eyes": 0.0, "smooth": 0.18 },
-    "passport": { "blemish": 0.4, "redness": 0.1, "under_eye": 0.15, "shine": 0.2, "eyes": 0.0, "smooth": 0.12 }
-  },
-  "logo": {
-    "_measured": "about 8.5 percent of the picture's short side wide, 4 to 5 percent in from the right and bottom",
-    "width": 0.085,
-    "right": 0.045,
-    "bottom": 0.04
+  "group": {
+   "fair": 0.0,
+   "glow": 1.0
   },
   "passport": {
-    "_measured": "19 passports: pure white background (one visa on blue 25,138,206); master crop about square with the face box 0.34 of its height; digital files 413x531, 600x600 and 354x472",
-    "background": [255, 255, 255],
-    "master": { "aspect": 1.0, "face": 0.34, "eyes": 0.33 },
-    "digital": [
-      { "name": "35x45", "w": 413, "h": 531, "face": 0.5, "eyes": 0.43 },
-      { "name": "2x2in", "w": 600, "h": 600, "face": 0.56, "eyes": 0.42 },
-      { "name": "30x40", "w": 354, "h": 472, "face": 0.43, "eyes": 0.39 }
-    ],
-    "sheet": { "size": "6x4", "photo_mm": [35, 45], "count": 8 }
+   "fair": 0.0,
+   "glow": 0.0
   }
+ },
+ "gemini": {
+  "_about": "Gemini paints what our own tools could not clean (editor/gemini.py, 3 Dec 2026): a thing or smear Claude's check still sees after both of our tries, in a square close-up with the spot cut out. Our code takes back only the hole, lined up, its light from the ring around it, grain topped up; people never change; Claude checks it and one that is not clean is undone. Needs a key connected in Settings > Gemini; without one it never runs. model: empty uses the one picked when the key was connected. on: false turns it off. background (4 Dec 2026, the owner: 'use Gemini just to change the background, nothing else'): when connected, Gemini changes the whole background (engine/gemini.background) and our code keeps every person exactly as shot; without it, or when its picture does not line up, our own clean-up runs. false keeps our own clean-up.",
+  "on": true,
+  "model": "",
+  "background": true
+ },
+ "eyes": {
+  "_about": "Claude looks each photo over after the backdrop clean-up (editor/eyes.py, 2 Dec 2026): Sonnet finds what a retoucher would still paint out (stand feet, cables, specks, smudges, flat patches), Emerald's own tools repair each one, Sonnet checks every repair before and after (one more try, else undone), and Opus decides what Sonnet cannot settle. Needs the Claude Code command line on this PC, signed in or with ANTHROPIC_API_KEY; without it photos come out as before. Measured on the studio's 15 example photos: about 0.5 US cents for a clean photo, 3 to 8 cents for one with marks. on: false turns it off.",
+  "on": true,
+  "find": "claude-opus-5-5",
+  "check": "claude-sonnet-5-5",
+  "guide": "claude-opus-5-5",
+  "effort": "medium",
+  "timeout": 240,
+  "view": 1568,
+  "max_items": 12,
+  "retry": true,
+  "rounds": 2,
+  "specks": true
+ },
+ "portrait_min_face": 0.1,
+ "retouch": {
+  "_measured": "single portraits: smoother skin, lighter under eyes, softer lines, more even tone; family groups: hardly any; passports: very light",
+  "portrait": {
+   "blemish": 0.6,
+   "redness": 0.2,
+   "under_eye": 0.45,
+   "shine": 0.25,
+   "eyes": 0.15,
+   "smooth": 0.55
+  },
+  "group": {
+   "blemish": 0.0,
+   "redness": 0.1,
+   "under_eye": 0.15,
+   "shine": 0.15,
+   "eyes": 0.0,
+   "smooth": 0.18
+  },
+  "passport": {
+   "blemish": 0.4,
+   "redness": 0.1,
+   "under_eye": 0.15,
+   "shine": 0.2,
+   "eyes": 0.0,
+   "smooth": 0.12
+  }
+ },
+ "logo": {
+  "_measured": "about 8.5 percent of the picture's short side wide, 4 to 5 percent in from the right and bottom",
+  "width": 0.085,
+  "right": 0.045,
+  "bottom": 0.04
+ },
+ "passport": {
+  "_measured": "19 passports: pure white background (one visa on blue 25,138,206); master crop about square with the face box 0.34 of its height; digital files 413x531, 600x600 and 354x472",
+  "background": [
+   255,
+   255,
+   255
+  ],
+  "master": {
+   "aspect": 1.0,
+   "face": 0.34,
+   "eyes": 0.33
+  },
+  "digital": [
+   {
+    "name": "35x45",
+    "w": 413,
+    "h": 531,
+    "face": 0.5,
+    "eyes": 0.43
+   },
+   {
+    "name": "2x2in",
+    "w": 600,
+    "h": 600,
+    "face": 0.56,
+    "eyes": 0.42
+   },
+   {
+    "name": "30x40",
+    "w": 354,
+    "h": 472,
+    "face": 0.43,
+    "eyes": 0.39
+   }
+  ],
+  "sheet": {
+   "size": "6x4",
+   "photo_mm": [
+    35,
+    45
+   ],
+   "count": 8
+  }
+ }
 }

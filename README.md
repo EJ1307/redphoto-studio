@@ -77,9 +77,13 @@ Every photo gets the studio look, learned from the studio's own before and after
   leave alone stays as shot: clean cloth, the line where cloth meets carpet, chairs and props, a real room.
 - Your agent (Claude) looks each photo over for what is left, our own tools repair it, and the agent checks every
   repair; one that is not clean is undone.
-- Gemini (optional): what our own tools could not clean, like a stand foot by a shoe, is painted by Gemini and checked
-  the same way. The owner connects it once: Settings, Gemini, paste a key from aistudio.google.com/apikey (billing
-  on), Connect. Google charges for each spot, about 4 to 12 rupees.
+- Gemini (optional) changes the background only. It paints a clean studio backdrop behind the people: lights,
+  umbrellas, stands, curtains and the black studio go, in the studio's own darkness. The people are never Gemini's:
+  every face and every person is the camera's own picture, pixel for pixel, checked on each photo (only the hair's
+  soft outline is blended into the new backdrop). Your agent checks Gemini's background, and when it
+  is not clean after two tries the photo gets our own clean-up instead. The owner connects it once: Settings, Gemini,
+  paste a key from aistudio.google.com/apikey (billing on), Connect. Google charges about 4 to 12 rupees a photo.
+- Every face on portraits and groups gets a soft glow (none on passports).
 - Skin and colour move the way the studio's editors move them, faces are retouched (real on portraits, light on
   groups, very light on passports) and the people are centred left to right the way their editors do it: the frame
   keeps its shape and moves over a little, with the backdrop painted on past the camera's edge (never beside someone

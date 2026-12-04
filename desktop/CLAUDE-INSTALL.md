@@ -4,7 +4,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## What is in the zip
 
-- `RedPhoto Studio Setup 2.1.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
+- `RedPhoto Studio Setup 2.2.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
   packages, no model downloads.
 - `RedPhoto Studio guide.pdf`: the same steps for the staff, with pictures.
 - `CLAUDE-INSTALL.md`: this file.
@@ -13,7 +13,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 | Part | Version | Where |
 | --- | --- | --- |
-| The studio app (server, staff screens, customer screen, the studio look) | 2.1.0 | `bundle\app` |
+| The studio app (server, staff screens, customer screen, the studio look) | 2.2.0 | `bundle\app` |
 | Python | 3.12.10 | `bundle\python` (only its own packages; user site-packages are switched off) |
 | Python packages | pillow 12.3.0, numpy 2.5.3, opencv-python-headless 5.0.0.93, scipy 1.18.1, rembg 2.0.85, onnxruntime 1.31.0, reportlab 5.0.1, requests 2.34.2, qrcode 8.2, rawpy 0.28.0 and what they need (`bundle\python\packages.json`) | `bundle\python\Lib\site-packages` |
 | Cut-out model isnet-general-use | 178,648,008 bytes | `bundle\rembg\models\isnet-general-use` (REMBG_HOME) |
@@ -23,7 +23,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## Install
 
-1. Run `RedPhoto Studio Setup 2.1.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
+1. Run `RedPhoto Studio Setup 2.2.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
    you pick the folder, and makes the "RedPhoto Studio" shortcut on the desktop and in the Start menu. Windows may
    say the publisher is unknown (the installer is not signed): More info, Run anyway.
 2. Open RedPhoto Studio. The first open shows the owner's PIN (6 digits). Write it down. Help, "Owner PIN (first
@@ -40,10 +40,13 @@ Rule: install everything in this file first, then run the checks at the end, bef
    eyes and blur (small specks are still healed).
 6. USER: the studio's own Google account, once. Make a Gemini API key at https://aistudio.google.com/apikey and turn
    on billing for its project (with billing on, Google does not use the photos to improve its products). Help,
-   "Connect Gemini (paints what the clean-up cannot)" opens Settings, Gemini: paste the key, press Connect. It checks
+   "Connect Gemini (changes the background only)" opens Settings, Gemini: paste the key, press Connect. It checks
    the key, picks the best Gemini picture model (a Pro one first) and has it paint one small test picture, so a key
-   without billing is told at once. Gemini then paints only the spots the agent's check says our own tools could not
-   clean, and the agent checks each one. Google charges for each spot (about 4 to 12 rupees by model). It needs step 5.
+   without billing is told at once. Gemini then changes the background of each portrait and group photo, nothing
+   else: the people and faces stay the camera's own pixels (checked on every photo; only the hair's soft outline is
+   blended in). The agent checks each
+   background; one that is not clean after two tries gets our own clean-up. Google charges about 4 to 12 rupees a
+   photo by model. The agent check needs step 5.
 
 ## Where things live
 
@@ -68,8 +71,8 @@ Run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays
    look with a note under it (for example "Group: light retouch, backdrop cleaned, centred"). Point at the photo,
    press Level, turn it two degrees and press Level it: it comes back turned, the corners painted.
 6. Approve and print to "Microsoft Print to PDF" once to see the print path works; the logo sits bottom right.
-7. Settings, Gemini says "Connected" with the model's name. On a photo with a stand or cable left by the clean-up,
-   the note under it says "Gemini painted 1 of them".
+7. Settings, Gemini says "Connected" with the model's name. A group photo's note then says "face glow, background
+   changed by Gemini" (or "Gemini not used" with the reason, and our own clean-up).
 
 If the app says the server did not start: another RedPhoto Studio may already use port 8460 (close it), or read the
 server log.

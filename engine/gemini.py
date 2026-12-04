@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from . import backdrop
+from . import backdrop, photo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 API = 'https://generativelanguage.googleapis.com/v1beta'
@@ -76,8 +76,8 @@ def model():
     return CFG.get('model') or _secrets().get('geminiModel') or 'gemini-2.5-flash-image'
 
 
-def call(im, words, size=None):
-    """One picture from Gemini: im (PIL, square) and the words in, a PIL picture out. Raises GeminiError."""
+def call(im, words, size=None, aspect='1:1'):
+    """One picture from Gemini: im (PIL) and the words in, a PIL picture out. Raises GeminiError."""
     if PAINT is not None:
         return PAINT(im, words)
     key = _secrets().get('geminiKey')
@@ -85,7 +85,7 @@ def call(im, words, size=None):
         raise GeminiError('Gemini is not connected')
     b = io.BytesIO()
     im.save(b, 'PNG')
-    gen = {'responseModalities': ['IMAGE'], 'imageConfig': {'aspectRatio': '1:1'}}
+    gen = {'responseModalities': ['IMAGE'], 'imageConfig': {'aspectRatio': aspect}}
     if size:
         gen['imageConfig']['imageSize'] = size
     body = {'contents': [{'role': 'user', 'parts': [
@@ -220,3 +220,239 @@ def save(p, path):
 def load(path, win):
     a = np.asarray(Image.open(path).convert('RGBA'))
     return {'win': list(win), 'rgb': a[..., :3].astype(np.float32), 'a': a[..., 3].astype(np.float32) / 255.0}
+
+
+# ---------------------------------------------------------------- the background, by Gemini (4 Dec 2026)
+# The owner: "use Gemini just to change the background, just to change the background, nothing else." Gemini gets the
+# whole photo and is asked to carry the studio's own backdrop over everything behind the people (lamps, umbrellas,
+# stands, black studio, curtains, walls). Our code lines its picture up with the photo on the people and takes back
+# only the background: every person's pixels come from the camera photo (then our own colour, retouch and glow).
+BG_PROMPT = """Edit this exact photo. It is from a portrait studio. Change only the background behind the people and nothing else.
+Keep the studio's own backdrop that is already visible behind them: the same painted cloth with soft clouds, in the same colours, the same soft light and the same darkness, falling off to near black towards the edges as it does in the photo. Carry that same backdrop over everything that is not the backdrop: lamps, umbrellas, softboxes, light stands, black studio areas, curtains, cables, walls and the bare floor, so the whole background is that one backdrop from edge to edge, with the same floor carpet where the floor is.
+Keep the people exactly as they are, pixel for pixel: the same faces, skin, hair, clothes, hands, poses, sizes and positions. Keep the chair or stool they sit on.
+Keep the framing exactly the same: do not zoom in or out, do not crop, do not move anyone, no border, no text, no logo. The picture must line up with the original."""
+ASPECTS = {'1:1': 1.0, '2:3': 2 / 3, '3:2': 1.5, '3:4': 0.75, '4:3': 4 / 3, '4:5': 0.8, '5:4': 1.25, '9:16': 9 / 16, '16:9': 16 / 9}
+BG = {'send': 1024, 'send_pro': 2048, 'size_pro': '2K', 'scale': (0.7, 1.6), 'angle': 3.0, 'inliers': 40,
+      'feather': 0.0015, 'grain': 0.85, 'tries': 2, 'view': 1200,
+      'ghost_near': 0.03, 'ghost_thick': 0.04, 'close': 900, 'ring': (0.01, 0.08), 'tone_k': (0.35, 1.6)}
+BG_CHECK = """Image 1 is a photo from a portrait studio as it was shot. Image 2 is the same photo after its background was changed;
+the people in it are the same pixels as in image 1. Judge only the background of image 2, not the people.
+It is clean only if everything behind and around the people is one studio backdrop (painted cloth, and the floor or carpet
+under them) from edge to edge, natural and even. It is not clean if you can see any of these in image 2: a lamp, umbrella,
+softbox, light stand, curtain, wall, door, window, frame, cable, a black studio area, anything new that is not in image 1
+(an object, a plant, a person, a pattern), a seam, smear, blur patch or repeated texture, or a hard or glowing edge around
+the people that makes them look cut out.
+When there are images 3 and 4, they are a close-up of one head before and after, at full size. It is not clean if the hair,
+an ear or the face's outline in image 4 has a dark or light outline, a halo, steps, a straight cut, or a second faint copy
+of the hair, an ear or the head beside it."""
+BG_CHECK_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['clean', 'why'],
+                   'properties': {'clean': {'type': 'boolean'}, 'why': {'type': 'string', 'maxLength': 200}}}
+
+
+def bg_on():
+    return ready() and CFG.get('background', True)
+
+
+def background(rgb, person, face_list=None):
+    """Gemini changes the background of rgb (uint8, whole photo); person: 0 to 1 (the people, kept as shot).
+    Returns (picture, info) or (None, why). Raises GeminiError when Gemini cannot be reached."""
+    import math
+    t0 = time.time()
+    H, W = rgb.shape[:2]
+    pro = 'pro' in model().lower()
+    long_ = BG['send_pro'] if pro else BG['send']
+    s = long_ / max(H, W)
+    small = Image.fromarray(rgb).resize((max(8, round(W * s)), max(8, round(H * s))), Image.LANCZOS)
+    aspect = min(ASPECTS, key=lambda k: abs(math.log(ASPECTS[k] / (W / H))))
+    why, cost = 'no try', 0.0
+    for t in range(BG['tries']):
+        g = call(small, BG_PROMPT, BG['size_pro'] if pro else None, aspect)
+        cost += CFG['cost_pro'] if pro else CFG['cost']
+        out, info = composite(rgb, person, small, g, face_list)
+        if out is None:
+            why = info
+            continue
+        ok, note, c2 = bg_check(rgb, out, face_list)
+        cost += c2
+        if not ok:
+            why = 'your agent: ' + note
+            continue
+        info.update({'seconds': round(time.time() - t0, 1), 'cost': round(cost, 3), 'model': model(), 'tries': t + 1,
+                     'checked': note})
+        return out, info
+    return None, why
+
+
+def bg_check(before, after, face_list=None):
+    """Your agent looks at Gemini's background (Sonnet): one clean backdrop, nothing added, and a close-up of the
+    biggest head for its edge. Returns (clean, why, cost). Without the agent (signed out, off, the self test) it is
+    not checked."""
+    from . import eyes
+    if not eyes.ready():
+        return True, 'not checked', 0.0
+    v = BG['view']
+    ims = []
+    for a in (before, after):
+        im = Image.fromarray(a)
+        im.thumbnail((v, v), Image.LANCZOS)
+        ims.append(im)
+    if face_list:
+        H, W = before.shape[:2]
+        f = max(face_list, key=lambda f: f['w'] * f['h'])
+        x, y, fw, fh = f['x'] * W, f['y'] * H, f['w'] * W, f['h'] * H
+        box = (int(max(0, x - 0.6 * fw)), int(max(0, y - 0.7 * fh)), int(min(W, x + 1.6 * fw)), int(min(H, y + 1.2 * fh)))
+        if box[2] - box[0] > 32 and box[3] - box[1] > 32:
+            for a in (before, after):
+                im = Image.fromarray(a).crop(box)
+                im.thumbnail((BG['close'], BG['close']), Image.LANCZOS)
+                ims.append(im)
+    try:
+        ans, cost = eyes._ask('background', ims, BG_CHECK, BG_CHECK_SCHEMA, eyes.CFG['check'])
+    except Exception as e:
+        return True, f'not checked ({e})'[:120], 0.0
+    return bool(ans.get('clean')), str(ans.get('why') or '')[:200], cost
+
+
+def faces_box(face_list, W, H):
+    """Every face's own skin (inside the face box: eyes, nose, mouth, cheeks, chin), as a mask: always the camera's own
+    pixels, whatever the cut-out says. Its outline and the hair are left to the cut-out's soft edge (a hard box there
+    showed as a straight seam in the hair)."""
+    m = np.zeros((H, W), bool)
+    for f in face_list or []:
+        x0, x1 = int((f['x'] + 0.1 * f['w']) * W), int((f['x'] + 0.9 * f['w']) * W)
+        y0, y1 = int((f['y'] + 0.05 * f['h']) * H), int((f['y'] + 1.0 * f['h']) * H)
+        m[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+    return m
+
+
+def smooth_bg(img, m, S):
+    """The backdrop of img smoothed and carried in over the people (where m is False), at 1/8 size: what is behind a
+    see-through edge. img float32 HxWx3, m bool (the backdrop)."""
+    H, W = img.shape[:2]
+    sz = (max(8, W // 8), max(8, H // 8))
+    ms = (cv2.resize(m.astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0.999).astype(np.float32)
+    x = cv2.resize(img, sz, interpolation=cv2.INTER_AREA)
+    sig = max(2.0, S / 8 * 0.012)
+    num = cv2.GaussianBlur(x * ms[..., None], (0, 0), sig)
+    den = cv2.GaussianBlur(ms, (0, 0), sig)[..., None]
+    return cv2.resize(num / np.maximum(den, 1e-4), (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+def composite(rgb, person, small, g, face_list=None):
+    """Gemini's picture g lined up with the photo on the people (SIFT, a similarity), then only the background taken
+    from it: the people (person, soft edge) stay exactly as shot. Where its picture does not reach (it zoomed in a
+    little), the background is carried on by our own fill. Returns (picture, info) or (None, why)."""
+    H, W = rgb.shape[:2]
+    sa = np.asarray(small.convert('RGB'))
+    sh, sw = sa.shape[:2]
+    ga = np.asarray(g.convert('RGB').resize((sw, sh), Image.LANCZOS))   # its own size back to what was sent
+    pm_s = cv2.resize(np.clip(person, 0, 1).astype(np.float32), (sw, sh), interpolation=cv2.INTER_AREA)
+    sift = cv2.SIFT_create(6000)
+    look_at = cv2.dilate((pm_s > 0.5).astype(np.uint8), np.ones((15, 15), np.uint8))   # the people: Gemini keeps them
+    k1, d1 = sift.detectAndCompute(cv2.cvtColor(sa, cv2.COLOR_RGB2GRAY), look_at)
+    k2, d2 = sift.detectAndCompute(cv2.cvtColor(ga, cv2.COLOR_RGB2GRAY), None)
+    if os.environ.get('REDPHOTO_GEMINI_DEBUG'):
+        print('gemini bg points:', len(k1), len(k2), sa.shape, ga.shape, int(look_at.sum()), flush=True)
+    if d1 is None or d2 is None or len(k1) < 20 or len(k2) < 20:
+        return None, 'Gemini\'s picture could not be lined up'
+    good = [m for m, n in cv2.BFMatcher().knnMatch(d2, d1, k=2) if m.distance < 0.75 * n.distance]
+    if os.environ.get('REDPHOTO_GEMINI_DEBUG'):
+        print('gemini bg lining up:', len(k1), len(k2), len(good), flush=True)
+    if len(good) < BG['inliers']:
+        return None, 'Gemini\'s picture could not be lined up'
+    src = np.float32([k2[m.queryIdx].pt for m in good])
+    dst = np.float32([k1[m.trainIdx].pt for m in good])
+    M, inl = cv2.estimateAffinePartial2D(src, dst, method=cv2.RANSAC, ransacReprojThreshold=3.0, maxIters=5000)
+    if M is None or int(inl.sum()) < BG['inliers']:
+        return None, 'Gemini\'s picture could not be lined up'
+    scale = float(np.hypot(M[0, 0], M[1, 0]))
+    angle = float(np.degrees(np.arctan2(M[1, 0], M[0, 0])))
+    if not BG['scale'][0] <= scale <= BG['scale'][1] or abs(angle) > BG['angle']:
+        return None, f'Gemini moved the picture too much (scale {scale:.2f}, turn {angle:.1f})'
+    # straight to full size: Gemini's picture into the photo's frame
+    F = M.copy()
+    F[:, :2] *= W / sw
+    F[:, 2] *= W / sw
+    G = cv2.warpAffine(ga, F, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT)
+    reach = cv2.warpAffine(np.full(ga.shape[:2], 255, np.uint8), F, (W, H), flags=cv2.INTER_NEAREST) > 128
+    pp = np.clip(person, 0, 1).astype(np.float32)
+    S = max(H, W)
+    a = 1.0 - cv2.GaussianBlur(pp, (0, 0), max(1.0, S * BG['feather']))
+    a = np.minimum(a, 1.0 - pp)                             # the people's own edge stays theirs
+    fb = faces_box(face_list, W, H)                          # faces 100 percent the camera's, whatever the cut-out says
+    core = (pp > 0.99) | fb                                  # and everyone solidly inside the cut-out
+    a[core] = 0.0
+    out = rgb.astype(np.float32)
+    Gf = G.astype(np.float32)
+    # the studio's darkness: Gemini's backdrop is brought to the camera's own tone around the people (a ring of clean
+    # cloth beside them), so it stays the studio's look and the hair's edge, shot against that dark cloth, sits in it
+    # without an outline. Gemini's texture and its clean-up stay; only its brightness and colour move.
+    dist = cv2.distanceTransform((cv2.resize(pp, (max(8, W // 8), max(8, H // 8)), interpolation=cv2.INTER_AREA) < 0.05)
+                                 .astype(np.uint8), cv2.DIST_L2, 3) * 8
+    ring = cv2.resize(((dist > BG['ring'][0] * S) & (dist < BG['ring'][1] * S)).astype(np.uint8), (W, H),
+                      interpolation=cv2.INTER_NEAREST).astype(bool) & reach & (pp < 0.02)
+    del dist
+    tone_info = None
+    if ring.sum() > 5000:
+        for c in range(3):
+            cv_, gv = out[..., c][ring], Gf[..., c][ring]
+            c50, g50 = float(np.median(cv_)), float(np.median(gv))
+            cr = float(np.percentile(cv_, 90) - np.percentile(cv_, 10))
+            gr = float(np.percentile(gv, 90) - np.percentile(gv, 10))
+            k = float(np.clip(cr / max(gr, 1.0), BG['tone_k'][0], BG['tone_k'][1]))
+            Gf[..., c] = (Gf[..., c] - g50) * k + c50
+        tone_info = round(float(np.median(Gf.mean(2)[ring]) - np.median(out.mean(2)[ring])), 1)
+    del ring
+    # the camera's grain on Gemini's background (its picture is smaller than the photo, so finer grain is gone)
+    bgm = (pp < 0.05) & reach
+    if bgm.sum() > 5000:
+        hp = lambda x: x - cv2.GaussianBlur(x, (0, 0), 1.5)
+        so = float(hp(out.mean(2))[bgm].std())
+        sg = float(hp(Gf.mean(2))[bgm].std())
+        if sg < BG['grain'] * so:
+            rng = np.random.default_rng(7)
+            Gf = Gf + rng.normal(0, np.sqrt(max(0.0, so * so - sg * sg)), (H, W, 1)).astype(np.float32)
+    # Gemini's own people: where its picture has a person and ours has backdrop close by (an ear or a curl it drew a
+    # little bigger or moved), its person would show as a ghost beside ours. Thin pieces near our people are found
+    # with its own cut-out and given our backdrop instead; a thick piece (a chair it kept) is left.
+    gp, _ = photo.person_mask(Image.fromarray(ga))
+    q = 4
+    Fq = F.copy()
+    Fq /= q
+    wq, hq = max(8, W // q), max(8, H // q)
+    gpq = cv2.warpAffine(gp.astype(np.float32), Fq, (wq, hq), flags=cv2.INTER_LINEAR)
+    ppq = cv2.resize(pp, (wq, hq), interpolation=cv2.INTER_AREA)
+    near = cv2.distanceTransform((ppq < 0.5).astype(np.uint8), cv2.DIST_L2, 3) <= BG['ghost_near'] * S / q
+    ghost = ((gpq > 0.15) & (ppq < 0.3) & near).astype(np.uint8)
+    r = max(3, int(BG['ghost_thick'] * S / q)) | 1
+    thick = cv2.dilate(cv2.morphologyEx(ghost, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))),
+                       np.ones((5, 5), np.uint8))
+    ghost = (cv2.dilate(ghost & (1 - thick), np.ones((11, 11), np.uint8)) & (ppq < 0.5) & near).astype(np.float32)
+    gpf = cv2.resize(gpq, (W, H), interpolation=cv2.INTER_LINEAR)
+    known = (pp < 0.02) & (gpf < 0.02)
+    del gpf
+    # the people's soft edge (hair, fringes) still holds a little of the old backdrop between strands: it is moved by
+    # the backdrop's own change (smooth old backdrop to smooth new one), weighted by how see-through it is, so a darker
+    # or lighter new backdrop leaves no outline. The solid people and the faces are not touched.
+    D = smooth_bg(Gf, known & reach, S) - smooth_bg(out, known, S)
+    del known
+    if ghost.any():
+        gw = cv2.GaussianBlur(cv2.resize(ghost, (W, H), interpolation=cv2.INTER_LINEAR), (0, 0), 6.0)[..., None]
+        Gf += ((out + D) - Gf) * gw
+        del gw
+    w = (1.0 - pp)
+    w[core] = 0.0
+    out += D * w[..., None]
+    del D, w
+    out = out * (1 - a[..., None]) + Gf * a[..., None]
+    out = np.clip(out + 0.5, 0, 255).astype(np.uint8)
+    out[~reach] = rgb[~reach]
+    edge = ~reach & (pp < 0.5)
+    if edge.any():                                          # where Gemini's frame does not reach: carried on
+        out = backdrop.fill(out, edge, pp)
+        out[core] = rgb[core]
+    if not (out[core] == rgb[core]).all():                   # never: the people as shot, before our own look
+        return None, 'the people did not stay as shot'
+    return out, {'scale': round(scale, 3), 'turn': round(angle, 2), 'matched': int(inl.sum()),
+                 'edge': round(float(edge.mean()), 4), 'ghost': round(float(ghost.mean()), 5), 'tone': tone_info,
+                 'people_exact': True}

@@ -162,8 +162,9 @@ def people_only(mask, face_list):
         keep[i] = True
     small_keep = keep[ids].astype(np.uint8)
     small_keep = cv2.dilate(small_keep, np.ones((5, 5), np.uint8))     # the soft edge of each person stays
-    k = cv2.resize(small_keep, (W, H), interpolation=cv2.INTER_NEAREST)
-    return mask * k
+    # scaled up smoothly: a stepped keep mask cut the soft edge's tail into blocks, which showed against a new backdrop
+    k = cv2.resize(cv2.GaussianBlur(small_keep.astype(np.float32), (0, 0), 1.0), (W, H), interpolation=cv2.INTER_LINEAR)
+    return mask * np.clip(k * 1.5, 0, 1)
 
 
 def print_px(size, dpi):

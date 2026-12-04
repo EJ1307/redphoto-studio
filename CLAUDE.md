@@ -36,8 +36,18 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   engine (engine/look.py) crops like the studio's editors when worth it, cleans the backdrop (engine/backdrop.py: black
   studio, flags, stands, rails, cables, the floor's end, folds, creases; PhotoCraft fills from engine/vendor/photocraft),
   lets your agent look it over and check every repair (engine/eyes.py, Claude through the Claude Code command line),
-  lets Gemini paint what our tools could not clean once the owner connects it (engine/gemini.py, Settings, Gemini; key
-  in secrets.json as geminiKey, never sent to a browser), puts the person's colour and tone through the table learned
+  and once the owner connects Gemini (engine/gemini.py, Settings, Gemini; key in secrets.json as geminiKey, never sent
+  to a browser) lets Gemini change the background only (4 Dec 2026, the user: "use Gemini just to change the
+  background, nothing else", "Face should be 100% exact"): gemini.background sends the whole photo (2K on a Pro model)
+  with BG_PROMPT, lines Gemini's picture up with the camera's on the people (SIFT, similarity, scale 0.7 to 1.6, turn
+  up to 3 degrees, 40 matches), takes only the backdrop from it (alpha 1 minus the blurred cut-out; the core of the
+  people and every face's skin are forced to the camera's own pixels and checked equal, else it is not used), brings
+  Gemini's backdrop to the camera's tone in a ring of cloth beside the people (the studio's darkness; a light new
+  backdrop showed every hair gap as a halo), moves the soft edge's old backdrop to the new one (smooth_bg), gives
+  thin pieces of Gemini's own people beside ours (an ear or curl it drew a little off) our backdrop instead, tops up
+  the grain, and your agent checks the background with a close-up of the biggest head (bg_check, up to 2 tries); when
+  it fails the photo gets our own clean-up below. photo.people_only scales its keep mask up smoothly (a stepped one
+  cut the soft edge into blocks). Config look.json gemini.background. Then it puts the person's colour and tone through the table learned
   from the studio's pairs, retouches faces and centres the people the studio's way (backdrop.centre_shift + shift:
   the 3:2 frame moves up to 6 percent and the strip past the camera's edge is painted; not beside a cut-off body;
   measured 4 Dec on their 97 new pairs, where few photos are cropped and none are trimmed narrower). Level (staff, the
@@ -84,7 +94,9 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
 - The studio look's backdrop steps never change a person's pixels (one exception: a painted dark prop's chipped edge
   the cut-out took in, `eyes._repaint`), never copy props into a repair, and leave what the studio's editors leave as
   shot (clean cloth, cloth in deep shadow, the line where cloth meets carpet, chairs and props, a real room). Claude
-  only looks and judges; every pixel is painted by our own code, except Gemini's fills (only the spot, lined up, its
-  light matched, checked by Claude like any repair, undone when not clean). Judge backdrop changes against the studio's
+  only looks and judges; every pixel is painted by our own code, except Gemini's (the whole background behind the
+  people, with the people and faces proved to be the camera's pixels; or, on our own clean-up, only the spot, lined
+  up, its light matched, checked by Claude like any repair, undone when not clean). Faces get a soft glow on
+  portraits and groups (look.json fair_glow, glow 1.0, the level approved 30 Nov; passports none). Judge backdrop changes against the studio's
   own edits (C:\BrainNotBraining\emerald-scoring\score.py), not by eye alone.
 - Screen text: plain words, no em dashes, light DM Sans (300 to 500).

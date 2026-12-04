@@ -311,6 +311,50 @@ def sane_check():
             'sleeveKept': bool(kept[500, 530] > 0.5), 'standDropped': bool(kept[600, 815] < 0.5)}
 
 
+def gemini_bg_check():
+    """Gemini changes the background only (gemini.composite), with a stand-in for its picture: a made-up studio photo
+    (cloudy cloth, a white lamp in the top corner, black studio down the left, a person with a printed dress) and the
+    picture Gemini gives back: the lamp and black studio painted over with cloth, the whole picture zoomed 3 percent
+    and moved, and the person changed a little (Gemini redraws people). The lamp and black studio must be gone, the
+    picture lined up, and every pixel of the person exactly as shot."""
+    rng = np.random.default_rng(21)
+    Hh, Ww = 1800, 1200
+    yy, xx = np.mgrid[0:Hh, 0:Ww].astype(np.float32)
+    cloth = 45 + 18 * cv2.GaussianBlur(rng.normal(0, 1, (Hh, Ww)).astype(np.float32), (0, 0), 50) + rng.normal(0, 1.2, (Hh, Ww))
+    clean = np.clip(cloth[..., None] * np.float32([0.75, 0.85, 1.2]), 0, 255)
+    person = ((((xx - 600) / 230) ** 2 + ((yy - 1050) / 620) ** 2) < 1).astype(np.float32)
+    dress = np.full((Hh, Ww), 120, np.uint8)                  # a print: dots and flowers of every size
+    for _ in range(900):
+        cx, cy, r = int(rng.integers(300, 900)), int(rng.integers(400, 1700)), int(rng.integers(6, 40))
+        cv2.ellipse(dress, (cx, cy), (r, int(r * rng.uniform(0.4, 1))), float(rng.uniform(0, 180)), 0, 360, int(rng.integers(20, 250)), -1)
+    dress = dress.astype(np.float32)
+    clean[person > 0] = np.dstack([dress, dress * 0.5, 255 - dress])[person > 0]       # a print, for the lining up
+    shot = clean.copy()
+    shot[:300, 950:] = 245                                    # the lamp in the corner
+    shot[:, :110] = 4                                         # black studio
+    shot = shot.astype(np.uint8)
+    send = 900
+    s_ = send / max(Hh, Ww)
+    small = Image.fromarray(shot).resize((round(Ww * s_), round(Hh * s_)), Image.LANCZOS)
+    def stand_in(im, words):
+        a = cv2.resize(clean.astype(np.uint8), im.size, interpolation=cv2.INTER_AREA).astype(np.float32)
+        pm = cv2.resize(person, im.size, interpolation=cv2.INTER_AREA)
+        a = a + 14 * pm[..., None]                            # Gemini redrew the person a little lighter
+        M = cv2.getRotationMatrix2D((im.size[0] / 2, im.size[1] / 2), 0, 1.03)
+        M[:, 2] += (6, -4)
+        return Image.fromarray(np.clip(cv2.warpAffine(a, M, im.size, borderMode=cv2.BORDER_REFLECT), 0, 255).astype(np.uint8))
+    out, info = gemini.composite(shot, person, small, stand_in(small, gemini.BG_PROMPT))
+    if out is None:
+        return {'ok': False, 'why': info}
+    o = out.astype(np.float32)
+    lamp = float(np.abs(o[:300, 950:] - clean[:300, 950:]).mean())
+    black = float(np.abs(o[:, :110] - clean[:, :110]).mean())
+    core = person > 0.99
+    return {'ok': True, 'lamp': round(lamp, 2), 'lampBefore': round(float(np.abs(shot[:300, 950:] - clean[:300, 950:]).mean()), 2),
+            'black': round(black, 2), 'blackBefore': round(float(np.abs(shot[:, :110].astype(np.float32) - clean[:, :110]).mean()), 2),
+            'personSame': bool((out[core] == shot[core]).all()), 'scale': info['scale'], 'matched': info['matched']}
+
+
 def gemini_check():
     """Gemini's fill with stand-ins for Claude and Gemini (no cost, no internet). A made up floor (cloth, the line
     where it meets the carpet, the carpet) with a grey stand foot on the line that Claude's check calls not clean after
@@ -466,6 +510,9 @@ if sys.argv[1] == '--gemini':
     print(json.dumps(gemini_check()))
     sys.exit(0)
 
+if sys.argv[1] == '--gemini-bg':
+    print(json.dumps(gemini_bg_check()))
+    sys.exit(0)
 if sys.argv[1] == '--sane':
     print(json.dumps(sane_check()))
     sys.exit(0)

@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from . import backdrop, eyes, photo, retouch
+from . import backdrop, eyes, gemini, photo, retouch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOK = json.load(open(os.path.join(HERE, '..', 'config', 'look.json'), encoding='utf-8'))
@@ -127,7 +127,25 @@ def edit(im, face_list, package_kind, mode='auto', holes=None):
         info['backdrop'] = {'room': True, 'edges': edges}
         if holes is not None and (holes & (person < 0.5)).any():
             a = backdrop.fill(a, holes & (person < 0.5), person)
-    elif kind != 'passport':                                       # passports get a new plain background anyway
+    elif kind != 'passport' and gemini.bg_on():                    # Gemini changes the background, nothing else
+        try:
+            a2, gi = gemini.background(a, person, face_list)
+        except gemini.GeminiError as e:
+            a2, gi = None, str(e)
+        if a2 is not None:
+            a = a2
+            info['backdrop'] = {'gemini': True}
+            info['gemini_bg'] = gi
+            dx = backdrop.centre_shift(person, face_list) if LOOK.get('centre', True) else 0
+            moved = backdrop.shift(a, person, dx) if dx else None
+            if moved is not None:                                  # centred like their editors, on Gemini's backdrop
+                H, W = a.shape[:2]
+                a, person, _ = moved
+                face_list = crop_faces(face_list, (-dx, 0, W - dx, H), W, H)
+                info['centred'] = int(dx)
+        else:
+            info['gemini_bg'] = {'skipped': gi}
+    if kind != 'passport' and not in_room and not (info.get('backdrop') or {}).get('gemini'):
         box = backdrop.reframe(a, person, face_list) if LOOK.get('reframe', True) else None
         if box:                                                    # the studio's crop first, like their editors
             x0, y0, x1, y1 = box
