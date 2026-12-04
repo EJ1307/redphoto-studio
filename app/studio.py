@@ -91,6 +91,8 @@ def note(info):
         bits += f", Gemini painted {ey['painted']} of them"
     if info.get('reframe'):
         bits += ', cropped like the studio'
+    if info.get('level'):
+        bits += f", levelled {abs(info['level']):g}°"
     if info.get('centred'):
         bits += ', centred'
     if info.get('spots'):
@@ -116,14 +118,30 @@ def _plain(v):
     return v
 
 
-def edit(im, package_kind, mode='auto'):
-    """The studio look on one photo (a PIL picture, already turned and in sRGB). Returns (picture, info) where
-    info has faces and people in the edited picture's own frame, kind, note and flags."""
+def turn(im, degrees):
+    """The picture turned by degrees (clockwise) about its middle in the same frame, and the corners it left empty
+    (painted by the look like any gap). The studio's editors level a tilted camera this way (up to 8 degrees in
+    their pairs); a finder for it was tried on their 112 pairs and could not tell, so staff set it (Agent, Level)."""
+    import numpy as np
+    from PIL import Image
+    if not degrees:
+        return im, None
+    out = im.rotate(-degrees, resample=Image.BICUBIC, expand=False, fillcolor=(0, 0, 0))
+    m = Image.new('L', im.size, 255).rotate(-degrees, resample=Image.NEAREST, expand=False, fillcolor=0)
+    return out, np.asarray(m) < 128
+
+
+def edit(im, package_kind, mode='auto', degrees=0.0):
+    """The studio look on one photo (a PIL picture, already turned and in sRGB). degrees: Level, the turn staff set.
+    Returns (picture, info) where info has faces and people in the edited picture's own frame, kind, note and flags."""
     _claude()
     with LOCK:
+        im, holes = turn(im, float(degrees or 0))
         fl = ephoto.faces(im)
         kind = 'passport' if package_kind == 'passport' else ('digital' if package_kind == 'digital' else 'print')
-        out, info = look.edit(im, fl, kind, mode)
+        out, info = look.edit(im, fl, kind, mode, holes=holes)
+        if degrees:
+            info['level'] = float(degrees)
     faces_out = info.get('faces') if info.get('faces') is not None else fl
     flags = []
     if not faces_out:

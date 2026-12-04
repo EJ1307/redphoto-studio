@@ -155,6 +155,11 @@ def people_only(mask, face_list):
     keep[0] = False
     if keep[1:].sum() == 0:
         return mask
+    # a piece touching someone (a sleeve or a hem the cut-out split off by a thin line) is theirs too (4 Dec 2026: a
+    # white sleeve at the frame's edge was dropped and then painted over as gear); a stand standing apart is not
+    near = cv2.distanceTransform((keep[ids] == 0).astype(np.uint8), cv2.DIST_L2, 3) <= max(2.0, 0.006 * max(sw, sh))
+    for i in np.unique(ids[near & (ids > 0)]):
+        keep[i] = True
     small_keep = keep[ids].astype(np.uint8)
     small_keep = cv2.dilate(small_keep, np.ones((5, 5), np.uint8))     # the soft edge of each person stays
     k = cv2.resize(small_keep, (W, H), interpolation=cv2.INTER_NEAREST)

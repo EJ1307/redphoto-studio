@@ -81,10 +81,15 @@ Every photo gets the studio look, learned from the studio's own before and after
   the same way. The owner connects it once: Settings, Gemini, paste a key from aistudio.google.com/apikey (billing
   on), Connect. Google charges for each spot, about 4 to 12 rupees.
 - Skin and colour move the way the studio's editors move them, faces are retouched (real on portraits, light on
-  groups, very light on passports) and the people are centred left to right.
+  groups, very light on passports) and the people are centred left to right the way their editors do it: the frame
+  keeps its shape and moves over a little, with the backdrop painted on past the camera's edge (never beside someone
+  the frame cuts off). On 97 of the studio's own pairs it never saw, the skin comes out about a quarter closer to
+  their editors than the camera photo.
 - The studio logo goes bottom right on prints and digital copies (Settings, Studio logo), never on passports.
 
-On the Agent screen each photo has Less, Studio look, More and Original. Needs Photoshop holds the order: press Camera
+On the Agent screen each photo has Less, Studio, More and Original, and Level: turn a tilted photo straight on a
+  grid and the corners are painted with the backdrop (the studio's editors level tilted cameras by up to 8 degrees; it
+  is set by staff, because nothing in the photos tells it reliably). Needs Photoshop holds the order: press Camera
 photo to get the file, finish it in Photoshop, save a JPEG and press Upload the edit. It is used as it is, and the
 look learns from every 5 such edits (Settings, Learning), switching only when it gets closer to the studio's editors.
 
@@ -110,6 +115,9 @@ a photo and press Retouch to change anything yourself, with a live picture:
 1. Studio: name, phone, address, GSTIN. These go on the bill and the customer screen.
 2. Billing: bill prefix and style (RP2611-0007, or MG1126117: month, year, running number), GST rate, and the studio's
    UPI id for the QR code. The cashier can also type the number from the bill book; each number is used once.
+   Editing, Digital file names: "Bill, phone, editor code" names the copies the studio's way (MG1126117 9876543210 sh,
+   with the date of birth on passports from the customer's details on the Desk). Each person's editor code is in
+   Settings, Staff (their initials when empty).
 3. Packages: name, type (prints, digital only, passport sheet), price, photos included, print size, copies, price
    of each extra photo.
 4. Cameras: one station per camera and screen. Point the camera software at the station's folder:

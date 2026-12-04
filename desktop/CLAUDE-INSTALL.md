@@ -4,7 +4,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## What is in the zip
 
-- `RedPhoto Studio Setup 2.0.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
+- `RedPhoto Studio Setup 2.1.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
   packages, no model downloads.
 - `RedPhoto Studio guide.pdf`: the same steps for the staff, with pictures.
 - `CLAUDE-INSTALL.md`: this file.
@@ -13,7 +13,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 | Part | Version | Where |
 | --- | --- | --- |
-| The studio app (server, staff screens, customer screen, the studio look) | 2.0.0 | `bundle\app` |
+| The studio app (server, staff screens, customer screen, the studio look) | 2.1.0 | `bundle\app` |
 | Python | 3.12.10 | `bundle\python` (only its own packages; user site-packages are switched off) |
 | Python packages | pillow 12.3.0, numpy 2.5.3, opencv-python-headless 5.0.0.93, scipy 1.18.1, rembg 2.0.85, onnxruntime 1.31.0, reportlab 5.0.1, requests 2.34.2, qrcode 8.2, rawpy 0.28.0 and what they need (`bundle\python\packages.json`) | `bundle\python\Lib\site-packages` |
 | Cut-out model isnet-general-use | 178,648,008 bytes | `bundle\rembg\models\isnet-general-use` (REMBG_HOME) |
@@ -23,7 +23,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## Install
 
-1. Run `RedPhoto Studio Setup 2.0.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
+1. Run `RedPhoto Studio Setup 2.1.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
    you pick the folder, and makes the "RedPhoto Studio" shortcut on the desktop and in the Start menu. Windows may
    say the publisher is unknown (the installer is not signed): More info, Run anyway.
 2. Open RedPhoto Studio. The first open shows the owner's PIN (6 digits). Write it down. Help, "Owner PIN (first
@@ -31,9 +31,10 @@ Rule: install everything in this file first, then run the checks at the end, bef
 3. Windows Firewall asks whether Python may use the network: allow it on Private networks, so the other computers,
    the tablets and the TV can reach it.
 4. Sign in with the owner PIN. Settings: the studio's name, phone and address; Studio logo (a PNG with a see-through
-   background); Billing (prefix MG and the style "Month, year, number" gives MG1126117 like the bill book); the
-   packages and prices; Staff (each person with their own PIN and roles); Cameras (each station's folder); Printing;
-   Email; WhatsApp.
+   background); Billing (prefix MG and the style "Month, year, number" gives MG1126117 like the bill book); Editing,
+   Digital file names "Bill, phone, editor code" (the studio's own names); the packages and prices; Staff (each person
+   with their own PIN, roles and editor code, for example sh); Cameras (each station's folder); Printing; Email;
+   WhatsApp.
 5. USER: the studio's own Claude account. Help, "Sign in to Claude (your agent)" opens a window that signs Claude
    Code in through the browser. Without it every edit still works, minus the agent's check of the backdrop, closed
    eyes and blur (small specks are still healed).
@@ -64,7 +65,8 @@ Run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays
 3. Help, "Address for other computers": another computer on the network opens that address and sees the sign in page.
 4. Desk: start a customer, copy a camera photo into the station's camera folder: it shows on the customer screen.
 5. Pick it, choose a package, make the bill and mark it paid: on the Agent screen the photo comes back in the studio
-   look with a note under it (for example "Group: light retouch, backdrop cleaned, centred").
+   look with a note under it (for example "Group: light retouch, backdrop cleaned, centred"). Point at the photo,
+   press Level, turn it two degrees and press Level it: it comes back turned, the corners painted.
 6. Approve and print to "Microsoft Print to PDF" once to see the print path works; the logo sits bottom right.
 7. Settings, Gemini says "Connected" with the model's name. On a photo with a stand or cable left by the clean-up,
    the note under it says "Gemini painted 1 of them".

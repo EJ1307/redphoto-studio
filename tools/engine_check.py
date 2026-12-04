@@ -249,25 +249,66 @@ def speck_check():
 
 
 def centre_check():
-    """Centring: someone standing left of centre comes out centred (the right side trimmed, the height kept), someone
-    already centred or a group filling the frame edge to edge is left alone, and a 6x4 print from the narrower picture
-    keeps room over the head and the feet."""
+    """Centring the studio's way: someone standing left of centre comes out centred in a frame of the same size, the
+    strip painted past the camera's edge is cloth (not black, not the person's colour); someone already centred, a
+    group filling the frame edge to edge, or someone running off the side the strip would go are left alone; and a 6x4
+    print keeps room over the head and the feet."""
+    rng = np.random.default_rng(12)
     Hh, Ww = 1500, 1000
     yy, xx = np.mgrid[0:Hh, 0:Ww].astype(np.float32)
     blob = lambda cx, rx: ((((xx - cx * Ww) / (rx * Ww)) ** 2 + ((yy - 0.53 * Hh) / (0.43 * Hh)) ** 2) < 1).astype(np.float32)
     face = lambda cx: [{'x': cx - 0.05, 'y': 0.12, 'w': 0.1, 'h': 0.07}]
+    cloth = 70 + 40 * cv2.GaussianBlur(rng.normal(0, 1, (Hh, Ww)).astype(np.float32), (0, 0), 60) + rng.normal(0, 2, (Hh, Ww))
+    rgb = np.clip(cloth[..., None] * np.float32([0.8, 0.9, 1.2]), 0, 255).astype(np.uint8)
     left = blob(0.45, 0.14)
-    box = backdrop.centre(left, face(0.45))
-    at = backdrop.where_people(left[:, box[0]:box[2]], look.crop_faces(face(0.45), box, Ww, Hh)) if box else None
-    off = abs(at[2] / (box[2] - box[0]) - 0.5) if at else 1.0
-    rows = np.nonzero(left.sum(1) > 0)[0]
+    rgb[left > 0.5] = (200, 60, 40)
+    dx = backdrop.centre_shift(left, face(0.45))
+    moved = backdrop.shift(rgb, left, dx) if dx else None
+    out, pm, strip = moved if moved is not None else (rgb, left, np.zeros((Hh, Ww), bool))
+    at = backdrop.where_people(pm, look.crop_faces(face(0.45), (-dx, 0, Ww - dx, Hh), Ww, Hh)) if dx else None
+    off = abs(at[2] / Ww - 0.5) if at else 1.0
+    sv = out[strip].astype(np.float32) if strip.any() else np.zeros((1, 3), np.float32)
+    clothy = bool(strip.any() and 30 < sv.mean() < 160 and sv[:, 2].mean() > sv[:, 0].mean())
+    edge = np.maximum(blob(0.5, 0.14), ((xx < 60) & (np.abs(yy - 0.53 * Hh) < 0.4 * Hh)).astype(np.float32))
+    rows = np.nonzero(pm.sum(1) > 0)[0]
     people = [rows[0] / Hh, (rows[-1] + 1) / Hh]
-    w2 = box[2] - box[0] if box else Ww
-    p = photo.crop_for_aspect(w2, Hh, 4 / 6, look.crop_faces(face(0.45), box, Ww, Hh) if box else face(0.45), people)
-    return {'off': round(off, 3), 'heightKept': bool(box and box[1] == 0 and box[3] == Hh),
-            'centredAlone': backdrop.centre(blob(0.5, 0.14), face(0.5)) is None,
-            'edgeAlone': backdrop.centre(blob(0.5, 0.56), face(0.42)) is None,
+    p = photo.crop_for_aspect(Ww, Hh, 4 / 6, look.crop_faces(face(0.45), (-dx, 0, Ww - dx, Hh), Ww, Hh) if dx else face(0.45), people)
+    return {'off': round(off, 3), 'heightKept': bool(out.shape[:2] == (Hh, Ww)), 'stripCloth': clothy,
+            'centredAlone': backdrop.centre_shift(blob(0.5, 0.14), face(0.5)) == 0,
+            'edgeAlone': backdrop.centre_shift(blob(0.5, 0.56), face(0.42)) == 0,
+            'cutOffAlone': backdrop.centre_shift(np.maximum(blob(0.42, 0.14), (xx < 40).astype(np.float32)), face(0.42)) == 0,
             'printHead': bool(p[1] <= people[0] * Hh - 0.02 * (p[3] - p[1])), 'printFeet': bool(p[3] >= people[1] * Hh)}
+
+
+def sane_check():
+    """A repair may only hold the backdrop's colours: on a dark cloth, a hole painted with a white smear (a top the
+    cut-out missed) or a blue dress pattern is put back as shot; a hole painted with the cloth's own colours stays; and
+    a sleeve split from its owner by a thin line stays with them (people_only)."""
+    rng = np.random.default_rng(9)
+    Hh, Ww = 1200, 900
+    cloth = 40 + 12 * cv2.GaussianBlur(rng.normal(0, 1, (Hh, Ww)).astype(np.float32), (0, 0), 40) + rng.normal(0, 1.5, (Hh, Ww))
+    before = np.clip(cloth[..., None] * np.float32([0.8, 0.9, 1.2]), 0, 255).astype(np.uint8)
+    person = np.zeros((Hh, Ww), np.float32)
+    person[300:1100, 300:600] = 1
+    hole = np.zeros((Hh, Ww), bool)
+    hole[500:800, 700:860] = True
+    good = before.copy()
+    good[hole] = np.clip(before[hole].astype(np.int16) + 3, 0, 255).astype(np.uint8)
+    white = good.copy()
+    white[560:700, 720:820] = (235, 235, 230)
+    blue = good.copy()
+    blue[600:760, 700:780] = (60, 80, 220)
+    g, ng = backdrop._sane(before, good, hole, person)
+    w, nw = backdrop._sane(before, white, hole, person)
+    b, nb = backdrop._sane(before, blue, hole, person)
+    m = np.zeros((Hh, Ww), np.float32)
+    m[200:1000, 200:500] = 1                                    # a person with a face
+    m[300:700, 503:560] = 1                                     # their sleeve, split off by a 3 px line
+    m[100:1100, 800:830] = 1                                    # a light stand well apart
+    kept = photo.people_only(m, [{'x': 0.3, 'y': 0.22, 'w': 0.12, 'h': 0.08}])
+    return {'cleanKept': ng == 0 and bool((g == good).all()), 'whiteBack': nw == 1 and bool((w[hole] == before[hole]).all()),
+            'blueBack': nb == 1 and bool((b[hole] == before[hole]).all()),
+            'sleeveKept': bool(kept[500, 530] > 0.5), 'standDropped': bool(kept[600, 815] < 0.5)}
 
 
 def gemini_check():
@@ -425,6 +466,9 @@ if sys.argv[1] == '--gemini':
     print(json.dumps(gemini_check()))
     sys.exit(0)
 
+if sys.argv[1] == '--sane':
+    print(json.dumps(sane_check()))
+    sys.exit(0)
 if sys.argv[1] == '--centre':
     print(json.dumps(centre_check()))
     sys.exit(0)

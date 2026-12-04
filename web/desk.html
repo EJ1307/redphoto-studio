@@ -160,9 +160,10 @@ function editCustomer(a) {
   const f = h('div', { class: 'stack' },
     h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'en', value: a.name })),
     h('label', { class: 'f' }, h('span', {}, 'WhatsApp number'), h('input', { type: 'tel', id: 'ep', value: a.phone || '' })),
-    h('label', { class: 'f' }, h('span', {}, 'Email'), h('input', { type: 'email', id: 'ee', value: a.email || '' })));
+    h('label', { class: 'f' }, h('span', {}, 'Email'), h('input', { type: 'email', id: 'ee', value: a.email || '' })),
+    h('label', { class: 'f' }, h('span', {}, 'Date of birth (passport file names)'), h('input', { type: 'date', id: 'ed', value: a.dob || '' })));
   SF.dialog('Customer details', f, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
-    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/sessions/${a.id}`, { name: en.value, phone: ep.value, email: ee.value }), 'Saved'); close(); } }, 'Save')]);
+    h('button', { class: 'btn primary', onclick: async () => { await SF.act(() => api(`/api/sessions/${a.id}`, { name: en.value, phone: ep.value, email: ee.value, dob: ed.value }), 'Saved'); close(); } }, 'Save')]);
 }
 
 function openRecent(s) {

@@ -85,7 +85,8 @@ function render() {
     sec('Editing agent', st.editing.look === 'studio'
       ? 'The studio look: the colour and retouch learned from your own editors, the backdrop cleaned (stands, flags, cables, the floor\u2019s end), the people centred. Your agent looks every photo over for what is left and checks each repair. Staff can choose Less, More or Original per photo, or send one to Photoshop.'
       : 'Every photo gets a gentle automatic edit. The agent then looks at it and fine tunes it. If the agent is busy or off, the automatic edit is used.',
-      inp('editing.look', 'Edit style', 'select', { options: [['studio', 'The studio look (learned from your editors)'], ['simple', 'Simple automatic edit']] }),
+      h('div', { class: 'fields' }, inp('editing.look', 'Edit style', 'select', { options: [['studio', 'The studio look (learned from your editors)'], ['simple', 'Simple automatic edit']] }),
+        inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] })),
       inp('editing.ai', st.editing.look === 'studio' ? 'Let the agent check the backdrop, closed eyes and blur' : 'Let the agent fine tune edits', 'check'),
       inp('editing.approve_before_print', 'Staff check the edits before anything prints', 'check'),
       h('div', { class: 'fields' }, inp('editing.model', 'Agent model', 'select', { options: [['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)'], ['opus', 'Opus (most careful)']] }),
@@ -205,13 +206,14 @@ function personDialog(p, roles) {
   const boxes = Object.entries(roles).map(([k, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: chosen.has(k) ? true : null, onchange: e => e.target.checked ? chosen.add(k) : chosen.delete(k) }),
     h('span', {}, label, h('span', { class: 'faint small' }, ` \u00b7 ${ROLE_HINT[k]}`))));
   const body = h('div', { class: 'stack' },
-    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'pn', value: p ? p.name : '' })),
+    h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'pn', value: p ? p.name : '' })),
+      h('label', { class: 'f' }, h('span', {}, 'Editor code (file names)'), h('input', { type: 'text', id: 'pc', maxlength: 6, value: p ? p.code : '', placeholder: 'sh' }))),
     h('div', { class: 'stack', style: { gap: '6px' } }, h('span', { class: 'small muted', style: { fontWeight: 500 } }, 'Roles'), ...boxes),
     h('label', { class: 'f' }, h('span', {}, p ? 'New PIN (leave empty to keep)' : 'PIN (4 to 8 digits, owners and managers 6)'), h('input', { type: 'password', id: 'pp', inputmode: 'numeric', autocomplete: 'new-password' })),
     p ? h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'pa', checked: p.active ? true : null }), h('span', {}, 'Can sign in')) : null);
   SF.dialog(p ? p.name : 'Add a person', body, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
     h('button', { class: 'btn primary', onclick: async () => {
-      await SF.act(() => api('/api/staff', { id: p ? p.id : null, name: pn.value, roles: [...chosen], pin: pp.value || null, active: p ? pa.checked : true }), 'Saved');
+      await SF.act(() => api('/api/staff', { id: p ? p.id : null, name: pn.value, code: pc.value, roles: [...chosen], pin: pp.value || null, active: p ? pa.checked : true }), 'Saved');
       close(); team();
     } }, 'Save')]);
 }

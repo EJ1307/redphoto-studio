@@ -8,6 +8,7 @@ Order life: picked (customer chose) > billed > paid > editing > review (staff ap
 sending > ready > given. void at any point.
 """
 import os
+import re
 import threading
 import time
 import traceback
@@ -197,16 +198,16 @@ def do_edit(job):
 LOOK_NEUTRAL = dict(NEUTRAL, sharpen=0.0)        # the studio look has its own sharpening
 
 
-def _look_photo(o, p, mode, recipe=None, source='studio', extra_flags=(), agent_note=''):
+def _look_photo(o, p, mode, recipe=None, source='studio', extra_flags=(), agent_note='', degrees=0.0):
     """The studio look on one photo of an order: the engine's picture becomes the base, the recipe goes on top."""
     st = settings()
     pk = jl(o['package'], {})
     im = imaging.load(p['orig'])                     # the whole camera photo: prints up to 12x18 keep every pixel
-    out, info = studio.edit(im, pk.get('kind') or 'print', mode)
+    out, info = studio.edit(im, pk.get('kind') or 'print', mode, degrees)
     base = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}_base.jpg")
     imaging.save_jpeg(out, base, quality=95)
     auto = {'look': True, 'mode': mode, 'base': base, 'faces': info['faces'], 'people': info.get('people'),
-            'kind': info.get('kind'), 'info': info, 'auto': LOOK_NEUTRAL}
+            'kind': info.get('kind'), 'info': info, 'auto': LOOK_NEUTRAL, 'level': float(degrees or 0)}
     flags = list(dict.fromkeys(list(info['flags']) + [f for f in extra_flags if f]))[:6]
     note = info['note'] + (f'. {agent_note}' if agent_note else '')
     _render_edit(o, p, imaging.clamp_recipe(recipe or LOOK_NEUTRAL, 0.4), info['faces'], source, flags, note[:240], auto=auto)
@@ -254,11 +255,13 @@ def approve(order_id):
     pkg = jl(o['package'], {})
     from . import staff
     by = staff.who()[2] or None
+    sid = staff.who()[0]
+    code = staff.code_of(q1('SELECT * FROM staff WHERE id=?', (sid,)) if sid else None) or None
     if pkg.get('kind') == 'digital':
-        set_order(order_id, status='sending', error=None, approved_by=by)
+        set_order(order_id, status='sending', error=None, approved_by=by, approved_code=code)
         enqueue(order_id, 'deliver')
     else:
-        set_order(order_id, status='printing', error=None, approved_by=by)
+        set_order(order_id, status='printing', error=None, approved_by=by, approved_code=code)
         enqueue(order_id, 'print')
     event('approve', 'edits approved', order_id)
 
@@ -279,11 +282,17 @@ def edit_photo(order_id, photo_id, action, custom=None):
         raise ValueError('no edit for this photo')
     auto = jl(e['auto'], {})
     fl = auto.get('faces') or []
-    if auto.get('look') and action in ('less', 'auto', 'more', 'original', 'look'):
-        mode = 'auto' if action == 'look' else action
+    if auto.get('look') and action in ('less', 'auto', 'more', 'original', 'look', 'level'):
+        degrees = float(auto.get('level') or 0)
+        if action == 'level':                         # Level: the photo turned straight, the corners painted
+            degrees = max(-15.0, min(15.0, round(float((custom or {}).get('degrees') or 0), 1)))
+            mode = auto.get('mode') if auto.get('mode') in ('less', 'auto', 'more') else 'auto'
+        else:
+            mode = 'auto' if action == 'look' else action
         if (order_id, photo_id) in WORKING:
             raise ValueError('this photo is being edited, a few seconds more')
-        studio.note_choice(auto.get('kind'), {'auto': 'look'}.get(mode, mode))
+        if action != 'level':
+            studio.note_choice(auto.get('kind'), {'auto': 'look'}.get(mode, mode))
         keep = None if mode == 'original' else jl(e['recipe'], {})
         WORKING.add((order_id, photo_id))
         x('UPDATE edits SET note=?, version=version+1 WHERE id=?', ('Working on it\u2026', e['id']))
@@ -291,9 +300,10 @@ def edit_photo(order_id, photo_id, action, custom=None):
 
         def run():
             try:
-                _look_photo(o, p, mode, keep, 'studio' if mode != 'original' else 'original', [f for f in jl(e['flags'], []) if f in ('eyes_closed', 'blur', 'blurry')])
+                _look_photo(o, p, mode, keep, 'studio' if mode != 'original' else 'original', [f for f in jl(e['flags'], []) if f in ('eyes_closed', 'blur', 'blurry')],
+                            degrees=degrees if mode != 'original' else 0.0)
                 x("DELETE FROM prints WHERE order_id=? AND photo_id=? AND status IN ('ready','new')", (order_id, photo_id))
-                event('edit', f'photo {photo_id}: {mode}', order_id)
+                event('edit', f'photo {photo_id}: ' + (f'levelled {degrees:g} degrees' if action == 'level' else mode), order_id)
             except Exception as ex:
                 log.exception('studio look on photo %s', photo_id)
                 x('UPDATE edits SET note=?, version=version+1 WHERE id=?', (f'Could not redo it: {ex}'[:200], e['id']))
@@ -466,9 +476,25 @@ def create_reprint(order_id, photo_ids, copies, reason, amount=0.0, method=''):
 
 # ---------------------------------------------------------------- deliver
 
+def file_name(o, s, i, n):
+    """A digital copy's name. Settings, Editing, Digital file names: 'bill' gives RP2611-0007_01; 'studio' gives the
+    studio's own way, the bill, the date of birth on passports, the phone and the editor's code (MG1126117 9876543210
+    sh), with the photo's number when the order has more than one."""
+    if settings()['editing'].get('file_names') != 'studio':
+        return f"{o['bill_no']}_{i + 1:02d}"
+    phone = re.sub(r'\D', '', (s or {}).get('phone') or '')[-10:]
+    dob = ''
+    if jl(o['package'], {}).get('kind') == 'passport' and (s or {}).get('dob'):
+        y, m_, d = s['dob'].split('-')
+        dob = f'{d}-{m_}-{y}'
+    bits = [o['bill_no'] + (f'-{i + 1:02d}' if n > 1 else ''), dob, phone, o.get('approved_code') or '']
+    return re.sub(r'[\\/:*?"<>|]', '', ' '.join(b for b in bits if b))
+
+
 def export_files(o):
     """The digital copies, named by bill number, in one folder per bill (staff drag these into WhatsApp)."""
     ids = jl(o['photo_ids'], [])
+    sess = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
     folder = session_dir(o['session_id'], 'export', o['bill_no'] or str(o['id']))
     pkg = jl(o['package'], {})
     long_edge = int(settings()['editing'].get('digital_long_edge') or 4000) if pkg.get('kind') == 'digital' else 2048
@@ -477,12 +503,14 @@ def export_files(o):
         e = _edit_row(o['id'], pid)
         if not e or not os.path.exists(e['edited'] or ''):
             continue
-        dest = os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}.jpg")
+        stem = file_name(o, sess, i, len(ids))
+        sep = ' ' if settings()['editing'].get('file_names') == 'studio' else '_'
+        dest = os.path.join(folder, f"{stem}.jpg")
         if (jl(e['auto'], {}) or {}).get('look'):
             fresh = os.path.exists(dest) and os.path.getmtime(dest) >= os.path.getmtime(e['edited'])
             im = None if fresh else Image.open(e['edited']).convert('RGB')
             if pkg.get('kind') == 'passport':             # the files offices ask for on their forms
-                names = [os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}_{n}.jpg") for n in ('35x45', '2x2in', '30x40')]
+                names = [os.path.join(folder, f"{stem}{sep}{n}.jpg") for n in ('35x45', '2x2in', '30x40')]
                 if fresh and all(os.path.exists(n) for n in names):
                     out += names
                     continue
@@ -491,7 +519,7 @@ def export_files(o):
                 imaging.save_jpeg(master, dest, quality=95)
                 out.append(dest)
                 for name, pic in digital:
-                    out.append(imaging.save_jpeg(pic, os.path.join(folder, f"{o['bill_no']}_{i + 1:02d}_{name}.jpg"), quality=95, dpi=300))
+                    out.append(imaging.save_jpeg(pic, os.path.join(folder, f"{stem}{sep}{name}.jpg"), quality=95, dpi=300))
                 continue
             if not fresh:
                 imaging.save_jpeg(studio.digital_copy(im, long_edge), dest, quality=92)

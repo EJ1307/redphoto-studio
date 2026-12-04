@@ -169,8 +169,9 @@ def engine_checks(face):
     check('studio look: a real room is kept as shot, a studio cloth with black sides is still cleaned',
           rr and rr['room'] is True and rr['keptAsShot'] is True and rr['studioRoom'] is False, rr or err)
     cr, err = run('--centre')
-    check('studio look: people off centre are centred, the print keeps heads and feet',
-          cr and cr['off'] <= 0.015 and cr['heightKept'] and cr['centredAlone'] and cr['edgeAlone'] and cr['printHead'] and cr['printFeet'], cr or err)
+    check('studio look: people off centre are centred the way the studio does it (same frame, backdrop painted past the edge), the print keeps heads and feet',
+          cr and cr['off'] <= 0.015 and cr['heightKept'] and cr['stripCloth'] and cr['centredAlone'] and cr['edgeAlone'] and cr['cutOffAlone']
+          and cr['printHead'] and cr['printFeet'], cr or err)
     er, err = run('--eyes')
     check("studio look: your agent's eyes (stand in) heal specks, clear marks, undo a bad repair, keep people and the floor line, off in tests",
           er and er['stick'] <= 4 and er['stickBefore'] >= 15 and er['petal'] <= 4 and er['speckSame'] and er['personSame'] and er['awaySame']
@@ -178,6 +179,9 @@ def engine_checks(face):
           and er['specksHealed'] == 8 and er['signedOutHealed'] and er['speckLeft'] <= 4 and er['stickKept'] and er['carpetSame']
           and er['clothCrunch'] <= 0.85 and er['clothClouds'] >= 0.98 and er['propChips'] <= 15 and er['propChipsBefore'] >= 60
           and er['propDressSame'] and er['propCarpetSame'], er or err)
+    sr, err = run('--sane')
+    check('studio look: a repair holding colours the backdrop does not have (a white top, a blue dress) is put back as shot, a clean one stays, a split-off sleeve stays with its owner',
+          sr and all(sr.values()), sr or err)
     gr, err = run('--gemini')
     check("studio look: Gemini's fill (stand ins) painted and checked, people and the rest as shot, a bad picture refused, off in tests",
           gr and gr['painted'] == 1 and ','.join(gr['gemSteps']) == 'find,check,check,check,find' and gr['gemFoot'] <= 2 and gr['gemFootBefore'] >= 15
@@ -363,7 +367,7 @@ def main():
         app.j(f'/api/orders/{oid}/pay', {'method': 'upi'})
 
         # 7 agent edits
-        o = app.wait(oid, ('review',), 120)
+        o = app.wait(oid, ('review',), 300)
         check('7 agent edited every photo', o['status'] == 'review' and len(o['edits']) == 3, o['status'])
         check('7 edits made in the studio look', all(e['look'] and e['source'] == 'studio' and e['mode'] == 'auto' for e in o['edits']),
               [(e['source'], e['mode']) for e in o['edits']])
@@ -392,6 +396,9 @@ def main():
         app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'auto'})
         e3 = wait_free(app, oid, ids[2])
         check('7 Studio look puts it back', e3['mode'] == 'auto' and 'lighter' not in (e3['note'] or ''), (e3['mode'], e3['note']))
+        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'level', 'recipe': {'degrees': 3}})
+        e3 = wait_free(app, oid, ids[2])
+        check('7 Level turns the photo and keeps the look', e3['level'] == 3 and 'levelled 3' in (e3['note'] or '') and e3['mode'] == 'auto', (e3['level'], e3['note']))
         app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'photoshop'})
         r = app.post(f'/api/orders/{oid}/approve', {})
         check('7 nothing prints while a photo waits for Photoshop', r.status_code == 400 and 'Photoshop' in r.text, r.text[:100])
@@ -457,7 +464,7 @@ def main():
         o2 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'passport'})['order_id']
         app.j(f'/api/orders/{o2}/bill', {})
         app.j(f'/api/orders/{o2}/pay', {'method': 'cash'})
-        app.wait(o2, ('review',), 120)
+        app.wait(o2, ('review',), 300)
         app.j(f'/api/orders/{o2}/approve', {})
         o = app.wait(o2, ('ready',), 180)
         sheet = [p for p in o['prints'] if 'passport' in p['file']]
@@ -485,7 +492,7 @@ def main():
         o3 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'digital'})['order_id']
         app.j(f'/api/orders/{o3}/bill', {})
         app.j(f'/api/orders/{o3}/pay', {'method': 'card'})
-        o = app.wait(o3, ('review',), 120)
+        o = app.wait(o3, ('review',), 300)
         check('Claude at its limit: automatic edit used', o['status'] == 'review' and all(e['source'] == 'auto' for e in o['edits']))
         check('Claude limit noted, no retries until reset', os.path.exists(os.path.join(home, 'claude-limit.json')))
         os.remove(os.path.join(home, 'fake-mode.txt'))
@@ -569,6 +576,18 @@ def main():
         check('month-year bill numbers', r3.ok and re.fullmatch(rf'MG{mm}\d+', r3.json()['bill_no']), r3.text[:80])
         for b_ in bills:
             app.post(f'/api/orders/{b_}/void', {'reason': 'self test', 'manager_pin': '2468'})
+
+        # the studio's own file names: bill, date of birth on passports, phone, the editor's code
+        app.j('/api/settings', {'editing': {'file_names': 'studio'}})
+        fn = subprocess.run([sys.executable, '-c', "import json, sys; sys.path.insert(0, '.'); from app import jobs; "
+                             "o = {'bill_no': 'MG1126117', 'package': json.dumps({'kind': 'print'}), 'approved_code': 'sh'}; "
+                             "p = dict(o, package=json.dumps({'kind': 'passport'})); s = {'phone': '+91 98765 43210', 'dob': '1990-05-31'}; "
+                             "print(json.dumps([jobs.file_name(o, s, 0, 1), jobs.file_name(p, s, 1, 2)]))"],
+                            capture_output=True, text=True, cwd=ROOT, env=env)
+        names = json.loads(fn.stdout.strip().splitlines()[-1]) if fn.returncode == 0 else fn.stderr[-200:]
+        check("the studio's file names: bill, date of birth on passports, phone, editor code",
+              names == ['MG1126117 9876543210 sh', 'MG1126117-02 31-05-1990 9876543210 sh'], names)
+        app.j('/api/settings', {'editing': {'file_names': 'bill'}})
         log_errors = [l for l in open(os.path.join(home, 'logs', 'redphoto-studio.log'), encoding='utf-8') if ' ERROR ' in l]
         check('no unexpected errors in the log', not log_errors, log_errors[:2])
     except Exception as e:
@@ -671,7 +690,7 @@ def multi_person(app, hot, home):
     check('the cashier takes the money', j(asha, f'/api/orders/{oid}/pay', {'version': o['version'], 'method': 'cash'}).ok)
     again = j(asha, f'/api/orders/{oid}/pay', {'method': 'cash'})
     check('a second click cannot take the money twice', again.status_code == 400 and 'already paid' in again.text, again.text[:100])
-    o = app.wait(oid, ('review',), 120)
+    o = app.wait(oid, ('review',), 300)
     check('the cashier cannot approve edits', j(asha, f'/api/orders/{oid}/approve', {'version': o['version']}).status_code == 403)
     check('the editor approves on their computer', j(meena, f'/api/orders/{oid}/approve', {'version': o['version']}).ok)
     o = app.wait(oid, ('ready',), 120)

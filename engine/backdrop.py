@@ -80,7 +80,10 @@ REFRAME = {'min_scale': 0.86, 'step': 0.01, 'margin': 0.02, 'gain': 0.35, 'cost'
 # (columns they fill at least 'col' of the height, so a chair leg or a cable does not count), half their faces' span.
 # Only when they are off by more than 'off' of the width, at most 'max' of the width trimmed, the trimmed side kept
 # 'margin' clear of them. The crop above also weighs how far off centre it leaves them ('weight', in junk shares).
-CENTRE = {'off': 0.015, 'max': 0.12, 'margin': 0.02, 'col': 0.02, 'face': 0.5, 'weight': 0.5}
+CENTRE = {'off': 0.015, 'max': 0.12, 'margin': 0.02, 'col': 0.02, 'face': 0.5, 'weight': 0.5,
+          # shift (4 Dec 2026): on the 97 new pairs their editors keep the 3:2 frame and move it up to about 5 percent
+          # towards the people, painting the backdrop past the camera's edge (869, 0426404, 0426431, 04261226)
+          'shift': 0.06, 'amount': 1.0, 'least': 0.01, 'edge': 0.03}
 # creases: lines standing out by this much (L*, and times the cloth's own unevenness), at least this long (share of
 # the long side) and at most this thick on average (pixels at 1500); cloth = within this dE of its own soft colour
 CREASE = {'step': 0.4, 'noise': 2.4, 'length': 0.03, 'thick': 9.0, 'cloth': 7.0, 'grow': 8, 'away': 30}
@@ -809,9 +812,67 @@ def _blend_edge(rgb, dark, person):
     return np.where((person > 0.05)[..., None], rgb, out)
 
 
+# a repair may only hold the backdrop's own colours (4 Dec 2026: on the studio's new pairs the cut-out sometimes
+# missed an edge of clothing and a fill copied it: a white top smeared into black studio, a blue dress repeated, a
+# beige patch). Each repaired part is set against the clean backdrop in a ring around it (people left out, grown):
+# if more than 'share' of it is brighter or more colourful than nearly all of that ring, it is undone (kept as shot).
+SANE = {'grow': 0.012, 'L': 10.0, 'C': 10.0, 'tile': 0.05, 'share': 0.05, 'least': 400, 'pct': 98, 'ring': 0.03,
+        'changed': 8}
+
+
+def _sane(before, after, hole, person):
+    """after with every repaired part that brought in colours the backdrop does not have put back as shot. The
+    backdrop's colours: the whole photo's clean backdrop (people grown, and the holes, left out), so a sliver of
+    clothing the cut-out missed cannot make a smear look normal. A part is judged in tiles; one wrong tile puts the
+    whole part back (a hole half painted, half as shot, would look worse than either). Returns (picture, parts back)."""
+    H, W = hole.shape
+    S = max(H, W)
+    clean = ~(_grow(np.asarray(person) > 0.3, S * SANE['grow']) | hole)
+    if clean.sum() < 2000:
+        return after, 0
+    step = max(1, int(np.sqrt(clean.sum() / 200000.0)))
+    lab_b = cv2.cvtColor(np.clip(before, 0, 255).astype(np.uint8)[::step, ::step], cv2.COLOR_RGB2LAB).astype(np.float32)
+    cl = clean[::step, ::step]
+    Lb, Cb = lab_b[..., 0][cl] / 2.55, np.hypot(lab_b[..., 1][cl] - 128, lab_b[..., 2][cl] - 128)
+    Lmax, Cmax = np.percentile(Lb, SANE['pct']) + SANE['L'], np.percentile(Cb, SANE['pct']) + SANE['C']
+    n, ids, st, _ = cv2.connectedComponentsWithStats(hole.astype(np.uint8), 8)
+    out, back = after.copy(), 0
+    t = max(16, int(S * SANE['tile']))
+    for i in range(1, n):
+        x, y, w, h, a = st[i]
+        if a < SANE['least']:
+            continue
+        comp = ids[y:y + h, x:x + w] == i
+        lmax, cmax = Lmax, Cmax
+        r = int(S * SANE['ring'])                       # the ring right around a small repair, when it says less (a big
+        X0, Y0, X1, Y1 = max(0, x - r), max(0, y - r), min(W, x + w + r), min(H, y + h + r)   # one carries the cloth
+        ring = _grow(ids[Y0:Y1, X0:X1] == i, r) & clean[Y0:Y1, X0:X1]                        # into black studio)
+        if ring.sum() >= 200:
+            lr = cv2.cvtColor(np.clip(before[Y0:Y1, X0:X1], 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
+            lmax = min(lmax, np.percentile(lr[..., 0][ring] / 2.55, 99) + SANE['L'])
+            cmax = min(cmax, np.percentile(np.hypot(lr[..., 1][ring] - 128, lr[..., 2][ring] - 128), 99) + SANE['C'])
+        lab_a = cv2.cvtColor(np.clip(after[y:y + h, x:x + w], 0, 255).astype(np.uint8), cv2.COLOR_RGB2LAB).astype(np.float32)
+        odd = ((lab_a[..., 0] / 2.55 > lmax) | (np.hypot(lab_a[..., 1] - 128, lab_a[..., 2] - 128) > cmax)) & comp
+        bad = False
+        for ty in range(0, h, t):
+            for tx in range(0, w, t):
+                c = comp[ty:ty + t, tx:tx + t]
+                if c.sum() >= SANE['least'] and odd[ty:ty + t, tx:tx + t].sum() > SANE['share'] * c.sum():
+                    bad = True
+                    break
+            if bad:
+                break
+        if bad:
+            blk = out[y:y + h, x:x + w]
+            blk[comp] = before[y:y + h, x:x + w][comp]
+            back += 1
+    return out, back
+
+
 def fill(rgb, hole, person):
     """The repair: big black studio gaps the studio's way (_fill_sink), the rest (carpet, gaps inside the cloth, thin
-    gear) with the patch fill (_fill_patch), which carries real texture. rgb uint8, hole bool, person 0 to 1."""
+    gear) with the patch fill (_fill_patch), which carries real texture. rgb uint8, hole bool, person 0 to 1. A part
+    that brought in colours the backdrop around it does not have is put back as shot (_sane, fill.back)."""
     pp = np.clip(person, 0, 1).astype(np.float32)
     sink, darkf = _fill_sink(rgb, hole, pp)
     dark = hole & _grow(darkf > 0.5, SINK['grid'] * 3)     # right up to the people (the grid stops a cell short)
@@ -825,6 +886,7 @@ def fill(rgb, hole, person):
         out = _fill_patch(out, other, person)
         fill.how = ('sink+' if dark.any() else '') + _fill_patch.how
         fill.redone = getattr(_fill_patch, 'redone', 0)
+    out, fill.back = _sane(rgb, out, hole, person)
     return out
 
 
@@ -1347,6 +1409,50 @@ def centre(person, face_list=None):
     return (x0, 0, x1, H)
 
 
+def centre_shift(person, face_list=None):
+    """Paramount's centring (4 Dec 2026, measured on the studio's 112 pairs): the frame keeps its size and shape and
+    moves towards the people, up to CENTRE['shift'] of the width; the side that moves past the camera's edge is painted
+    with the backdrop and as much is left out on the other side. Never when it would cut into anyone. Returns the
+    move in pixels (positive: the picture moves right and a strip is painted on the left), or 0."""
+    H, W = person.shape[:2]
+    at = where_people(person, face_list)
+    if at is None:
+        return 0
+    l, r, c = at
+    o = c / W - 0.5
+    if abs(o) < CENTRE['off']:
+        return 0
+    dx = float(np.clip(-o * W * CENTRE['amount'], -CENTRE['shift'] * W, CENTRE['shift'] * W))
+    m = CENTRE['margin'] * W
+    dx = min(dx, W - m - r) if dx > 0 else max(dx, -(l - m))     # the side left out must hold nobody
+    if abs(dx) < CENTRE['least'] * W or (dx > 0) != (o < 0):
+        return 0
+    if (dx > 0 and l < CENTRE['edge'] * W) or (dx < 0 and r > W - CENTRE['edge'] * W):
+        return 0                                    # someone runs off that side: no backdrop beside a cut-off body
+    return int(round(dx))
+
+
+def shift(rgb, person, dx):
+    """The picture moved dx to the side in the same frame; the strip it leaves is painted like any other gap (black
+    studio sinks dark, cloth and carpet carried on). Returns (picture, person, strip)."""
+    H, W = person.shape[:2]
+    out, pm, hole = np.zeros_like(rgb), np.zeros_like(person), np.zeros((H, W), bool)
+    if dx > 0:
+        out[:, dx:], pm[:, dx:], hole[:, :dx] = rgb[:, :W - dx], person[:, :W - dx], True
+    else:
+        d = -dx
+        out[:, :W - d], pm[:, :W - d], hole[:, W - d:] = rgb[:, d:], person[:, d:], True
+    # the strip starts as the edge it carries on (so nothing black leaks into a fill that reads it)
+    if dx > 0:
+        out[:, :dx] = out[:, dx:dx + 1]
+    else:
+        out[:, W + dx:] = out[:, W + dx - 1:W + dx]
+    painted = fill(out, hole, pm)
+    if getattr(fill, 'back', 0):                    # the strip could not be painted cleanly: not moved at all
+        return None
+    return painted, pm, hole
+
+
 def reframe(rgb, person, face_list=None):
     """The crop Paramount's editors make before anything is painted: the same frame shape, at most 14 percent
     smaller, moved towards the people, so junk at the edges (black studio, stands, the floor's end) falls outside.
@@ -1452,4 +1558,8 @@ def clean(rgb, person):
         info['folds'] = sum(1 for f in folds.found if f['taken'])
         out = iron(out, person, skip=dark)
         info['ironed'] = True
+    changed = np.abs(out.astype(np.int16) - rgb.astype(np.int16)).max(2) > SANE['changed']
+    if changed.any():                               # every repair, whichever step made it: only the backdrop's colours
+        changed = _grow(changed, max(2, max(changed.shape) * 0.002))
+        out, info['put_back'] = _sane(rgb, out, changed, person)
     return out, info

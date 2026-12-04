@@ -109,8 +109,9 @@ def clarity(rgb, strength=1.0):
     return np.clip(f + (f - cv2.GaussianBlur(f, (0, 0), sigma)) * amount, 0, 255).astype(np.uint8)
 
 
-def edit(im, face_list, package_kind, mode='auto'):
-    """The whole look on one photo. Returns (picture, info)."""
+def edit(im, face_list, package_kind, mode='auto', holes=None):
+    """The whole look on one photo. holes: where the picture has nothing (the corners a turn left), painted like any
+    gap in the backdrop. Returns (picture, info)."""
     s = STRENGTH.get(mode, 1.0)
     kind = kind_of(im, face_list, package_kind)
     info = {'kind': kind, 'mode': mode}
@@ -124,6 +125,8 @@ def edit(im, face_list, package_kind, mode='auto'):
         in_room, edges = backdrop.room(a, person)
     if in_room:                                                    # a real room: kept exactly as shot behind them
         info['backdrop'] = {'room': True, 'edges': edges}
+        if holes is not None and (holes & (person < 0.5)).any():
+            a = backdrop.fill(a, holes & (person < 0.5), person)
     elif kind != 'passport':                                       # passports get a new plain background anyway
         box = backdrop.reframe(a, person, face_list) if LOOK.get('reframe', True) else None
         if box:                                                    # the studio's crop first, like their editors
@@ -132,8 +135,20 @@ def edit(im, face_list, package_kind, mode='auto'):
             a, person = a[y0:y1, x0:x1].copy(), person[y0:y1, x0:x1]
             face_list = crop_faces(face_list, box, W, H)
             info['reframe'] = [int(v) for v in box]
+            if holes is not None:
+                holes = holes[y0:y1, x0:x1]
         a, info['backdrop'] = backdrop.clean(a, person)
         a, info['backdrop']['softened'] = eyes.soften_cloth(a, person)   # the cloth's crunch down to theirs
+        if holes is not None and (holes & (person < 0.5)).any():   # the corners a turn left, painted like any gap
+            a = backdrop.fill(a, holes & (person < 0.5), person)
+            info['turned'] = True
+        dx = backdrop.centre_shift(person, face_list) if LOOK.get('centre', True) else 0
+        moved = backdrop.shift(a, person, dx) if dx else None
+        if moved is not None:                                      # centred the studio's way: the frame moves over,
+            H, W = a.shape[:2]                                     # the strip past the camera's edge is painted
+            a, person, _ = moved
+            face_list = crop_faces(face_list, (-dx, 0, W - dx, H), W, H)
+            info['centred'] = int(dx)
         if eyes.ready():                                           # Claude looks it over for what is left
             a, info['eyes'] = eyes.look(a, person)
             ov = getattr(eyes.look, 'override', None)
@@ -149,14 +164,6 @@ def edit(im, face_list, package_kind, mode='auto'):
     a = clarity(a, s if kind != 'passport' else s * 0.6)
     fg = LOOK['fair_glow'][kind]
     a = fair_glow(a, face_list, fg['fair'] * s, fg['glow'] * s)
-    box = backdrop.centre(person, face_list) if kind != 'passport' and LOOK.get('centre', True) else None
-    if box:                                                        # the people centred left to right, last of all
-        x0, y0, x1, y1 = box
-        H, W = a.shape[:2]
-        a = a[y0:y1, x0:x1].copy()
-        face_list = crop_faces(face_list, box, W, H)
-        person = person[y0:y1, x0:x1]
-        info['centred'] = [int(v) for v in box]
     if kind != 'passport':                                         # top and bottom of the people, for the print's cut
         rows = np.nonzero((person > 0.5).sum(1) >= 0.01 * person.shape[1])[0]
         if len(rows):

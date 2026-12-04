@@ -84,7 +84,7 @@ DEFAULTS = {
         {'id': 'digital', 'name': 'Digital only', 'kind': 'digital', 'price': 299, 'photos': 5, 'digital': True, 'extra_price': 50},
         {'id': 'passport', 'name': 'Passport photos', 'kind': 'passport', 'price': 150, 'photos': 1, 'spec': '35x45', 'sheet_size': '6x4', 'sheets': 1, 'white_background': False, 'digital': True, 'extra_price': 100},
     ],
-    'editing': {'look': 'studio', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': True, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
+    'editing': {'look': 'studio', 'file_names': 'bill', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': True, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
     'printing': {'mode': 'spooler', 'printer': '', 'hot_folder': '', 'dpi': 300, 'borderless': True, 'paper_names': {}, 'print_to_file_dir': ''},
     'email': {'enabled': False, 'host': 'smtp.gmail.com', 'port': 587, 'security': 'starttls', 'user': '', 'from_email': '', 'from_name': '', 'max_mb': 20},
     'whatsapp': {'mode': 'assisted', 'country_code': '91', 'phone_number_id': '', 'template': 'photos_ready', 'language': 'en', 'api_base': 'https://graph.facebook.com/v23.0', 'dry_run': True},
@@ -256,9 +256,10 @@ def conn():
 ADDED_COLUMNS = {
     'events': [('staff_id', 'INTEGER'), ('device_id', 'INTEGER'), ('who', 'TEXT')],
     'orders': [('version', 'INTEGER DEFAULT 1'), ('billed_by', 'TEXT'), ('paid_by', 'TEXT'), ('paid_by_id', 'INTEGER'),
-               ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT')],
+               ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
-    'sessions': [('made_by', 'TEXT')],
+    'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT')],
+    'staff': [('code', 'TEXT')],
     'photos': [('sha', 'TEXT'), ('shot_at', 'TEXT'), ('via', 'TEXT')],
 }
 

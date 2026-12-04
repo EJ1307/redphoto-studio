@@ -101,6 +101,7 @@ def session_json(s, counts=True):
     if not s:
         return None
     d = {k: s[k] for k in ('id', 'station', 'name', 'phone', 'email', 'token', 'status', 'created_at')}
+    d['dob'] = s.get('dob')
     if counts:
         c = q1('SELECT COUNT(*) n, SUM(picked) k FROM photos WHERE session_id=? AND hidden=0', (s['id'],))
         d['photos'] = c['n'] or 0
@@ -137,6 +138,7 @@ def order_json(o, full=False):
         d['edits'] = [{'photo_id': e['photo_id'], 'source': e['source'], 'flags': jl(e['flags'], []), 'note': e['note'],
                        'recipe': jl(e['recipe'], {}), 'agent': (jl(e['auto'], {}) or {}).get('agent') or {},
                        'look': bool((jl(e['auto'], {}) or {}).get('look')), 'mode': (jl(e['auto'], {}) or {}).get('mode'),
+                       'level': (jl(e['auto'], {}) or {}).get('level') or 0,
                        'working': e['photo_id'] in busy,
                        'preview': f"/media/e/{o['id']}/{e['photo_id']}?v={e['version']}",
                        'full': f"/media/e/{o['id']}/{e['photo_id']}/full?v={e['version']}"}
@@ -479,8 +481,11 @@ def api_update_session(h, m, b, qs):
     s = q1('SELECT * FROM sessions WHERE id=?', (sid,))
     if not s:
         raise ValueError('no such customer')
-    x('UPDATE sessions SET name=?, phone=?, email=? WHERE id=?', ((b.get('name', s['name']) or '').strip()[:80], (b.get('phone', s['phone']) or '').strip()[:30],
-                                                                  (b.get('email', s['email']) or '').strip()[:120], sid))
+    dob = (b.get('dob', s.get('dob')) or '').strip()[:10]
+    if dob and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', dob):
+        raise ValueError('date of birth as a date, please')
+    x('UPDATE sessions SET name=?, phone=?, email=?, dob=? WHERE id=?', ((b.get('name', s['name']) or '').strip()[:80], (b.get('phone', s['phone']) or '').strip()[:30],
+                                                                         (b.get('email', s['email']) or '').strip()[:120], dob or None, sid))
     return {'ok': True}
 
 

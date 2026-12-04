@@ -6,6 +6,7 @@ opens some areas of the system; the server checks the area on every request.
 Each browser gets a long lived computer cookie (sfd). A sign in (sf cookie) names the person and the computer, and a
 computer that is signed out in Settings drops every sign in made on it before that moment.
 """
+import re
 import datetime as dt
 import hashlib
 import hmac
@@ -102,8 +103,15 @@ def _pin_free(pin, except_id=None):
     return True
 
 
+def code_of(s):
+    """The person's editor code for file names (Settings, Staff), else their initials in small letters."""
+    c = re.sub(r'[^A-Za-z0-9]', '', (s or {}).get('code') or '')
+    return c or ''.join(w[0] for w in ((s or {}).get('name') or '').split() if w).lower()
+
+
 def staff_json(s):
     return {'id': s['id'], 'name': s['name'], 'roles': roles_of(s), 'active': bool(s['active']), 'last_seen': s.get('last_seen'),
+            'code': s.get('code') or '',
             'areas': sorted(areas(s))}
 
 
@@ -133,12 +141,13 @@ def save_staff(b):
     elif not old:
         raise ValueError('give the new person a PIN')
     active = 1 if b.get('active', True) else 0
+    code = re.sub(r'[^A-Za-z0-9]', '', str(b.get('code') or ''))[:6]
     with tx() as c:
         if old:
             owners_left = c.execute("SELECT COUNT(*) FROM staff WHERE active=1 AND roles LIKE '%owner%' AND id != ?", (sid,)).fetchone()[0]
             if 'owner' in roles_of(old) and ('owner' not in roles or not active) and owners_left == 0:
                 raise ValueError('keep at least one active owner')
-            c.execute('UPDATE staff SET name=?, roles=?, active=? WHERE id=?', (name, ','.join(roles), active, sid))
+            c.execute('UPDATE staff SET name=?, roles=?, active=?, code=? WHERE id=?', (name, ','.join(roles), active, code, sid))
             if pin:
                 salt = _secrets.token_hex(8)
                 c.execute('UPDATE staff SET pin_salt=?, pin_hash=?, pin_changed_at=? WHERE id=?', (salt, _hash(pin, salt), now_s(), sid))
@@ -146,8 +155,8 @@ def save_staff(b):
                 c.execute('UPDATE staff SET pin_changed_at=? WHERE id=?', (now_s(), sid))     # signs them out everywhere
         else:
             salt = _secrets.token_hex(8)
-            cur = c.execute('INSERT INTO staff(name, roles, pin_salt, pin_hash, active, created_at) VALUES(?,?,?,?,1,?)',
-                            (name, ','.join(roles), salt, _hash(pin, salt), now_s()))
+            cur = c.execute('INSERT INTO staff(name, roles, pin_salt, pin_hash, active, created_at, code) VALUES(?,?,?,?,1,?,?)',
+                            (name, ','.join(roles), salt, _hash(pin, salt), now_s(), code))
             sid = cur.lastrowid
     return sid
 

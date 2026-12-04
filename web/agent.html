@@ -99,7 +99,7 @@ async function detail() {
       const retouchBtn = h('button', { class: 'btn sm', style: { fontWeight: 600 }, onclick: () => openRetouch(o, p, e) }, 'Retouch');
       const ps = e.flags.includes('photoshop');
       const tools = e.look
-        ? [retouchBtn, tool('brighter', 'Brighter'), tool('darker', 'Darker'), ps ? null : tool('photoshop', 'Needs Photoshop')]
+        ? [retouchBtn, h('button', { class: 'btn sm', onclick: () => openLevel(o, p, e) }, 'Level'), tool('brighter', 'Brighter'), tool('darker', 'Darker'), ps ? null : tool('photoshop', 'Needs Photoshop')]
         : [retouchBtn, tool('brighter', 'Brighter'), tool('darker', 'Darker'), tool('warmer', 'Warmer'), tool('cooler', 'Cooler'), tool('original', 'Original'), tool('redo', 'Redo')];
       const modes = e.look && canTouch && !ps ? h('div', { class: 'seg modes' }, MODES.map(([a, label]) => h('button', {
         class: e.mode === a ? 'on' : '', disabled: e.working, onclick: () => e.mode === a ? null : SF.act(() => api(`/api/orders/${o.id}/photo`, { photo_id: p.id, action: a }), 'Editing again') }, label))) : null;
@@ -133,6 +133,28 @@ async function detail() {
   box.replaceChildren(h('div', { class: 'card pad stack' }, kids));
 }
 
+
+// ---------------------------------------------------------------- Level: turn a tilted photo straight
+function openLevel(o, p, e) {
+  let deg = Number(e.level || 0);
+  const pic = h('img', { src: e.preview, alt: '', style: { display: 'block', maxWidth: '100%', maxHeight: '56vh', transition: 'transform .08s' } });
+  const grid = h('div', { style: { position: 'absolute', inset: 0, pointerEvents: 'none',
+    backgroundImage: 'linear-gradient(to right, rgba(255,255,255,.45) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.45) 1px, transparent 1px)',
+    backgroundSize: '12.5% 12.5%' } });
+  const stage = h('div', { style: { position: 'relative', overflow: 'hidden', display: 'grid', placeItems: 'center', background: '#111', borderRadius: '8px' } }, pic, grid);
+  const out = h('output', { class: 'small muted num' });
+  const show = () => { pic.style.transform = `rotate(${deg - Number(e.level || 0)}deg)`; out.textContent = `${deg > 0 ? '+' : ''}${deg.toFixed(1)}°`; };
+  const range = h('input', { type: 'range', min: -10, max: 10, step: 0.5, value: deg, style: { width: '100%', accentColor: 'var(--brand)' }, oninput: (ev) => { deg = Number(ev.target.value); show(); } });
+  const body = h('div', { class: 'stack' }, stage,
+    h('div', { class: 'row' }, h('span', { class: 'small' }, 'Turn until the people and the stands stand straight on the lines'), h('span', { class: 'grow' }), out), range);
+  show();
+  SF.dialog('Level photo ' + String(o.photos.findIndex(x => x.id === p.id) + 1).padStart(2, '0'), body, close => [
+    h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      close();
+      await SF.act(() => api(`/api/orders/${o.id}/photo`, { photo_id: p.id, action: 'level', recipe: { degrees: deg } }), 'Levelling, the corners are painted');
+    } }, 'Level it')]);
+}
 
 // ---------------------------------------------------------------- the retouch panel
 const GROUPS = [

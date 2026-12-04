@@ -38,7 +38,12 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   lets your agent look it over and check every repair (engine/eyes.py, Claude through the Claude Code command line),
   lets Gemini paint what our tools could not clean once the owner connects it (engine/gemini.py, Settings, Gemini; key
   in secrets.json as geminiKey, never sent to a browser), puts the person's colour and tone through the table learned
-  from the studio's pairs, retouches faces and centres the people. Its picture is the edit's `base`
+  from the studio's pairs, retouches faces and centres the people the studio's way (backdrop.centre_shift + shift:
+  the 3:2 frame moves up to 6 percent and the strip past the camera's edge is painted; not beside a cut-off body;
+  measured 4 Dec on their 97 new pairs, where few photos are cropped and none are trimmed narrower). Level (staff, the
+  Agent screen; studio.turn) turns a tilted photo and look.edit paints the corners (`holes`). No tilt finder: lines and
+  face rolls were tried on the 112 pairs and could not tell. Colour: the table from 15 pairs was checked on the 97 new
+  ones (skin dE camera 6.26, ours 4.79; a refit on all 111 was no closer), so it stays. Its picture is the edit's `base`
   (edits.auto.look/base/mode/people); staff nudges and the Retouch panel go on top of it. Less, Studio look, More and
   Original run it again in the background (jobs.WORKING); Needs Photoshop holds the order until the studio's own JPEG
   is uploaded (/api/orders/N/photoshop), which is used as it is and kept for the learner (engine/learn.py, HOME/learning,
@@ -46,6 +51,9 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   digital 413x531, 600x600, 354x472 in the export). The studio logo (HOME/brand/logo.png, Settings) goes bottom right
   on prints and digital copies, never on passports. The engine's data folder is HOME (REDPHOTO_ENGINE_DATA): eyes cache
   HOME/eyes. Off switches: REDPHOTO_EYES=0, REDPHOTO_GEMINI=0, and the stand in for Claude turns both off.
+- File names (Settings, Editing, Digital file names; jobs.file_name): 'bill' gives RP2611-0007_01, 'studio' gives the
+  studio's own (bill[-nn] [DOB on passports] phone editor-code). staff.code (Settings, Staff) or the initials;
+  orders.approved_code is set when edits are approved; sessions.dob from the Desk's customer details.
 - `app/agent.py`: one headless Claude call per order (`claude -p`, stream-json input with the photos inline, no
   tools, trimmed system prompt). Claude returns only slider nudges, flags and a note; it never chooses crops. Any
   failure (limit, timeout, signed out, bad JSON) falls back to the automatic edit.
