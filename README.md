@@ -204,7 +204,7 @@ outbox), then switch Dry run off. Each photo goes as its own message.
 
 - `python tools/selftest.py --pdf` runs the whole workflow end to end with a stand in for Claude, the real Windows
   print spooler (Microsoft Print to PDF), a local email catcher, a local WhatsApp stand in, four people on four
-  computers, the real camera link script and the retouch tools. 74 checks.
+  computers, the real camera link script, the retouch tools, the studio look and the desktop report. 104 checks.
 - `python tools/claude_check.py` sends four test photos to the real Claude on this PC once and shows the result.
 - `python tools/demo_server.py --home <folder> --seed` starts a demo with customers at every step (owner 2468,
   manager 654321, cashier 1111, photographer 2222, editor 3333).

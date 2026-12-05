@@ -20,7 +20,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 | Cut-out model birefnet-general-lite (the people, for Gemini's new background) | 224,005,088 bytes | `bundle\rembg\models\birefnet-general-lite` |
 | Face model YuNet 2023mar | 232,589 bytes | `bundle\app\models` and `bundle\app\engine\models` |
 | PhotoCraft command line (the backdrop's content-aware fill) | 0.23.1 | `bundle\app\engine\vendor\photocraft` |
-| Claude Code (your agent; used only when the PC has no Claude app) | 2.1.330 | `bundle\claude` |
+| Claude Code (your agent; used only when the PC has no Claude app) | 2.1.335 | `bundle\claude` |
 
 ## Install
 
