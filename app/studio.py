@@ -282,9 +282,11 @@ def status():
     out = {'look': 'studio' if on() else 'simple', 'table': look.LEARNED.get('table'),
            'photocraft': bool(backdrop.photocraft()),
            'gemini': gemini.ready(), 'gemini_model': gemini.model() if gemini.ready() else None}
+    # only whether the cut-out is there: importing rembg (onnxruntime, scipy, numba) took up to 48 s, and the System
+    # check and the desktop app's report wait on this (6 Dec 2026)
+    import importlib.util
     try:
-        import rembg  # noqa: F401
-        out['rembg'] = True
+        out['rembg'] = importlib.util.find_spec('rembg') is not None and importlib.util.find_spec('onnxruntime') is not None
     except Exception:
         out['rembg'] = False
     return out

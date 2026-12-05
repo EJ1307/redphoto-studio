@@ -96,6 +96,13 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   with customer names, phones, emails and keys blanked (`report.scrub`); busy (printing, last action) and the backup
   before an update. The screens show the update state (sidebar card, Settings, Updates and support).
   Off switch: REDPHOTO_NO_TRACK=1; tests point REDPHOTO_TRACKER_URL at a local `wrangler dev`, never the live tracker.
+  Learned in the real install test (6 Dec): a PowerShell spawned `detached` from Node gets no console and ends at once
+  without running its script, and a plain child dies with the app (Node's job object), so tracker.cjs `launch()` has a
+  short PowerShell start the update script with Start-Process and the app closes only after the script's first log
+  line. The installed Python never writes .pyc (PYTHONDONTWRITEBYTECODE), so build-bundle.mjs compiles the bundle
+  ahead (unchecked-hash); and a status check must never import rembg (48 s): studio.status uses find_spec.
+  Installer tests run the Setup through explorer.exe (outside the Claude app's container, which also hides the
+  installer's HKCU uninstall key from the session).
 
 ## Rules
 

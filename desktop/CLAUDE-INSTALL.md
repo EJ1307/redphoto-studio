@@ -24,9 +24,10 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## Install
 
-1. Run `RedPhoto Studio Setup 2.3.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
-   you pick the folder, and makes the "RedPhoto Studio" shortcut on the desktop and in the Start menu. Windows may
-   say the publisher is unknown (the installer is not signed): More info, Run anyway.
+1. Run `RedPhoto Studio Setup 2.3.0.exe`. Choose "Only for me" (the default): it installs for the signed in Windows
+   user with no administrator needed, so later updates go in by themselves (an "Anyone who uses this computer"
+   install asks for an administrator's yes at every update). It makes the "RedPhoto Studio" shortcut on the desktop
+   and in the Start menu. Windows may say the publisher is unknown (the installer is not signed): More info, Run anyway.
 2. Open RedPhoto Studio. The first open shows the owner's PIN (6 digits). Write it down. Help, "Owner PIN (first
    start)" shows it again until the file is deleted.
 3. Windows Firewall asks whether Python may use the network: allow it on Private networks, so the other computers,

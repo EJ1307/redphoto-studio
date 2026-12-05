@@ -13,7 +13,7 @@ M = 170
 INK, GREY, RED, LINE = (28, 28, 30), (110, 110, 116), (227, 30, 42), (226, 226, 230)
 
 ITEMS = [
-    ('Install', 'RedPhoto Studio Setup ' + VER + '.exe  >  Next  >  Install  >  RedPhoto Studio on the desktop', None),
+    ('Install', 'RedPhoto Studio Setup ' + VER + '.exe  >  Only for me  >  Next  >  Install', None),
     ('Sign in with the owner PIN', 'The first open shows the PIN  >  type it  >  Sign in', '1 sign in.png'),
     ('The studio folder (back it up)', 'Help  >  Open the studio folder', None),
     ('Switch on your agent', 'Help  >  Sign in to Claude (your agent)', None),
@@ -23,6 +23,7 @@ ITEMS = [
     ('A camera folder for each station', 'Settings  >  Cameras  >  Camera folder', '5 cameras.png'),
     ('Connect Gemini once', 'Help  >  Connect Gemini  >  paste the key  >  Connect', '6 gemini.png'),
     ('Other computers and the customer screen', 'Settings  >  Connect a computer', '7 connect a computer.png'),
+    ('Updates come by themselves', 'Settings  >  Updates and support  >  Restart to update (when one is ready)', '8 updates.png'),
 ]
 
 

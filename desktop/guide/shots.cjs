@@ -20,7 +20,17 @@ fs.mkdirSync(DATA, { recursive: true });
 const server = spawn(path.join(B, 'python', 'python.exe'), [path.join(B, 'app', 'server.py'), '--port', String(PORT)], {
   cwd: path.join(B, 'app'), stdio: 'ignore', windowsHide: true,
   env: { ...process.env, REDPHOTO_HOME: DATA, REDPHOTO_EYES: '0', REDPHOTO_PARENT_PID: String(process.pid), PYTHONNOUSERSITE: '1',
-    PYTHONIOENCODING: 'utf-8', REMBG_HOME: path.join(B, 'rembg') },
+    PYTHONIOENCODING: 'utf-8', REMBG_HOME: path.join(B, 'rembg'), REDPHOTO_DESKTOP_KEY: 'guide-desktop-key' },
+});
+// what the desktop app tells the screens about updates (as tracker.cjs sends it), for the Updates and support picture
+const deskState = () => new Promise((resolve, reject) => {
+  const now = new Date(Date.now() - 4 * 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ');
+  const body = JSON.stringify({ version: require('../package.json').version, auto: true,
+    update: { state: 'idle', version: '', progress: 0, error: '', forced: false, checked: now }, tracker: { at: now, ok: true } });
+  const req = http.request(`${URL}/api/desktop/state`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desktop-Key': 'guide-desktop-key',
+    'Content-Length': Buffer.byteLength(body) } }, (res) => { res.resume(); res.statusCode === 200 ? resolve() : reject(new Error(`desktop state ${res.statusCode}`)); });
+  req.on('error', reject);
+  req.end(body);
 });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const up = async () => { for (let i = 0; i < 150; i++) { const ok = await new Promise((r) => http.get(`${URL}/login`, (res) => { res.resume(); r(true); }).on('error', () => r(false))); if (ok) return; await wait(400); } throw new Error('no server'); };
@@ -89,6 +99,10 @@ app.whenReady().then(async () => {
     await shot(win, '5 cameras', section('Cameras'));
     await shot(win, '6 gemini', section('Gemini'));
     await shot(win, '7 connect a computer', section('Connect a computer'));
+    await deskState();
+    await win.loadURL(`${URL}/settings`).catch(() => {});
+    await wait(3000);
+    await shot(win, '8 updates', section('Updates and support'));
     console.log('ok');
   } catch (e) {
     console.error(e.message);

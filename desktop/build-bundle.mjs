@@ -138,6 +138,26 @@ im.save(r'${path.join(HERE, 'icon.png').replace(/\\/g, '/')}')
   say('icon: made');
 }
 
+// compiled ahead (6 Dec 2026): the app runs Python with PYTHONDONTWRITEBYTECODE, so without these every start compiled
+// numpy, scipy, rembg and the rest again (the first System check took 48 s in the installed 2.3.0). unchecked-hash:
+// the installer's file times do not matter; an update replaces the sources and their compiled files together.
+{
+  const py = path.join(OUT, 'python', 'python.exe');
+  const dirs = [want('python') && path.join(OUT, 'python', 'Lib'), want('app') && path.join(OUT, 'app')].filter(Boolean);
+  if (dirs.length && fs.existsSync(py)) {
+    try {
+      execFileSync(py, ['-I', '-m', 'compileall', '-q', '-j', '0', '--invalidation-mode', 'unchecked-hash', ...dirs], { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 });
+    } catch (e) {
+      // a few files in some packages are not Python 3 (templates, old examples): those stay as source; the rest compiled
+      say('compile: some files were left as source:', String(e.stdout || '').split('\n').filter(l => /\*\*\*|Error/.test(l)).length);
+    }
+    let n = 0;
+    const count = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) count(p); else if (f.name.endsWith('.pyc')) n++; } };
+    for (const d of dirs) count(d);
+    say('compile:', n, 'compiled files in', dirs.map(d => path.relative(OUT, d)).join(', '));
+  }
+}
+
 // last look: nothing secret came along
 const leaks = [];
 const walk = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (secret(p)) leaks.push(p); } };

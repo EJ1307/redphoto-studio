@@ -199,10 +199,15 @@ app.whenReady().then(async () => {
   win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
   if (!SMOKE) win.once('ready-to-show', () => win.show());
   // a downloaded update goes in now, before the studio server starts; the app opens again by itself
-  const upd = SMOKE ? null : track.atOpen();
+  // nothing in the update steps may stop the studio from opening: on any error it starts as it is
+  let upd = null;
+  try { upd = SMOKE ? null : track.atOpen(); } catch (e) { track.say(`update at opening: ${e.message}`); }
   if (upd) {
     win.loadURL(page(`Updating to version ${upd}`, `${NAME} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`));
-    if (await track.install(true)) return;
+    let gone = false;
+    try { gone = await track.install(true); } catch (e) { track.say(`update at opening: ${e.message}`); }
+    if (gone) return;
+    win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
   }
   startServer();
   if (!(await up(90e3))) {

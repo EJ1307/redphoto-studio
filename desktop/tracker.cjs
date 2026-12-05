@@ -205,7 +205,7 @@ module.exports = function tracker(o) {
     if (c.kind === 'update') return forced(c.id);
     if (c.kind === 'check') {
       const r = await check(true);
-      ack(c.id, 'done', r);
+      ack(c.id, /^(could not look|download failed)/.test(r) ? 'failed' : 'done', r);
       return flush();
     }
     if (c.kind === 'logs') {
@@ -261,7 +261,12 @@ module.exports = function tracker(o) {
       return `could not look: ${e.message}`;
     }
     const checked = stamp();
-    if (!r.ok || !r.latest) { setUpdate({ state: readyFile() ? 'ready' : 'idle', checked }); return r.error || 'no release yet'; }
+    if (!r.ok || !r.latest) {
+      const err = r.error || 'no release yet';
+      const real = err !== 'no release yet';         // the tracker could not read GitHub (no key, GitHub down)
+      setUpdate({ state: readyFile() ? 'ready' : real ? 'error' : 'idle', error: real ? err : '', checked });
+      return real ? `could not look: ${err}` : err;
+    }
     if (!newer(r.latest.version, o.version)) { setUpdate({ state: 'idle', version: '', checked }); return `already the newest (${o.version})`; }
     const have = readyFile();
     if (have && have.version === r.latest.version) { setUpdate({ state: 'ready', version: have.version, checked }); return `${have.version} is downloaded`; }
@@ -358,7 +363,7 @@ module.exports = function tracker(o) {
       const r = readyFile();
       if (!r) {
         setUpdate({ forced: false });
-        ack(cmd, newer((state.latest || {}).version || '0.0.0', o.version) ? 'failed' : 'done', said);
+        ack(cmd, /^(could not look|download failed)/.test(said) || newer((state.latest || {}).version || '0.0.0', o.version) ? 'failed' : 'done', said);
         return flush();
       }
       ack(cmd, 'started', `${r.version} downloaded, waiting for a quiet moment in the printing`);
@@ -443,12 +448,49 @@ module.exports = function tracker(o) {
       return true;
     }
     say(`starting the update script: ${r.file} -> ${exe}`);
-    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', ps1,
-      '-Setup', r.file, '-Exe', exe, '-Version', r.version, '-Pids', pids, '-Log', path.join(UPD, 'update.log'), '-Reopen', reopen ? '1' : '0'],
-    { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    const log = path.join(UPD, 'update.log');
+    const was = fs.existsSync(log) ? fs.statSync(log).size : 0;
+    let why = await launch(ps1, ['-Setup', r.file, '-Exe', exe, '-Version', r.version, '-Pids', pids, '-Log', log, '-Reopen', reopen ? '1' : '0']);
+    // the app closes only once the script has really started (it writes its first line), else it stays open and says so
+    if (!why) {
+      const until = Date.now() + 30000;
+      while (Date.now() < until && !(fs.existsSync(log) && fs.statSync(log).size > was)) await sleep(250);
+      if (!(fs.existsSync(log) && fs.statSync(log).size > was)) why = 'the update script did not start within 30 s';
+    }
+    if (why) {
+      installing = false;
+      fs.rmSync(path.join(UPD, 'pending.json'), { force: true });
+      setUpdate({ state: 'error', error: why });
+      for (const c of cmds) ack(c, 'failed', `${r.version} not installed: ${why}`);
+      ownErrors.push({ t: stamp(), text: `the update to ${r.version} could not start: ${why}` });
+      note('update', `the update to ${r.version} could not start: ${why}`);
+      flush().catch(() => {});
+      return false;
+    }
     stopped = true;
     o.quit('update', r.version);
     return true;
+  }
+
+  // Starts a PowerShell script that lives on after this app closes. A detached PowerShell (no console) ends at once
+  // without running anything, and a plain child is ended with this app (Node's job object), so a short PowerShell starts
+  // the script with Start-Process (outside the job) and ends; we wait for that one. Each argument is quoted for
+  // Start-Process (it joins them with spaces) and for PowerShell (single quotes doubled).
+  function launch(ps1, args) {
+    const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
+    const list = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', `"${ps1}"`,
+      ...args.map((a) => (/^-[A-Za-z]+$/.test(a) ? a : `"${a}"`))];
+    const cmd = `Start-Process -FilePath powershell.exe -WindowStyle Hidden -ArgumentList @(${list.map(q).join(',')})`;
+    return new Promise((resolve) => {
+      let c;
+      try { c = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', cmd], { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }); }
+      catch (e) { resolve(`could not start PowerShell: ${e.message}`); return; }
+      let err = '';
+      c.stderr.on('data', (d) => { err += d; });
+      const t = setTimeout(() => { try { c.kill(); } catch { /* gone */ } resolve('PowerShell did not answer within 60 s'); }, 60000);
+      c.on('error', (e) => { clearTimeout(t); resolve(`could not start PowerShell: ${e.message}`); });
+      c.on('exit', (code) => { clearTimeout(t); resolve(code === 0 ? '' : `PowerShell ended with ${code}: ${scrub(err).slice(0, 300)}`); });
+    });
   }
 
   // the studio server is not running (an update at opening): the database files are copied as they are
@@ -464,21 +506,26 @@ module.exports = function tracker(o) {
 
   // ------------------------------------------------------------ after a start: did the update or restart go in?
   let started = false;
+  // Never throws: it runs before the studio server starts, and an error here once left the app on "Starting" after a
+  // good update (the used installer was still locked by Windows when the app tried to delete it, 6 Dec 2026)
   function afterStart() {
     if (started) return;
     started = true;
+    try { answerStart(); } catch (e) { say(`after the start: ${e.message}`); }
+  }
+  function answerStart() {
     const f = path.join(UPD, 'pending.json');
     const p = readJson(f, null);
     if (!p) return;
-    fs.rmSync(f, { force: true });
+    try { fs.rmSync(f, { force: true }); } catch (e) { say(`pending.json: ${e.message}`); }
     if (p.restart) ack(p.restart, 'done', `opened again (${o.version})`);
     if (p.to) {
       const took = p.at ? Math.round((Date.now() - p.at) / 1000) : 0;
       if (o.version === p.to) {
         for (const c of p.cmds || []) ack(c, 'done', `now on ${o.version} (took ${took} s)`);
         note('update', `updated from ${p.from} to ${o.version} in ${took} s`);
-        for (const x of fs.readdirSync(UPD)) if (/^RedPhoto Studio Setup .*\.exe(\.part)?$/i.test(x)) fs.rmSync(path.join(UPD, x), { force: true });
-        fs.rmSync(path.join(UPD, 'ready.json'), { force: true });
+        try { fs.rmSync(path.join(UPD, 'ready.json'), { force: true }); } catch (e) { say(`ready.json: ${e.message}`); }
+        tidy();
       } else {
         const lg = tail(path.join(UPD, 'update.log'), 12);
         for (const c of p.cmds || []) ack(c, 'failed', `still on ${o.version} after the installer: ${lg.split('\n').slice(-3).join(' | ')}`);
@@ -486,6 +533,19 @@ module.exports = function tracker(o) {
         note('update', `the update to ${p.to} did not go in; still on ${o.version}`);
       }
     }
+  }
+
+  // installers of this version or older are no longer needed; one Windows still holds is tried again later
+  function tidy() {
+    let left = 0;
+    try {
+      for (const x of fs.readdirSync(UPD)) {
+        const m = x.match(/^RedPhoto Studio Setup (\d+\.\d+\.\d+)\.exe(\.part)?$/i);
+        if (!m || newer(m[1], o.version)) continue;
+        try { fs.rmSync(path.join(UPD, x), { force: true }); } catch { left++; }
+      }
+    } catch { /* no updates folder yet */ }
+    return left;
   }
 
   // ------------------------------------------------------------ start
@@ -499,6 +559,7 @@ module.exports = function tracker(o) {
     timers.push(setTimeout(() => check(false).catch(() => {}), Number(process.env.REDPHOTO_FIRST_CHECK_MS || 90000)));
     timers.push(setInterval(() => check(false).catch(() => {}), CHECK_MS));
     timers.push(setInterval(() => quiet().catch(() => {}), 5 * 60000));
+    timers.push(setTimeout(tidy, 60000), setTimeout(tidy, 3600e3));
     // buttons pressed on the screens (Restart to update, Look for updates)
     timers.push(setInterval(async () => {
       let r = null;
