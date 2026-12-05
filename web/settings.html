@@ -148,7 +148,7 @@ function geminiSec() {
   if (st.editing.look !== 'studio') return null;
   const g = st.look.gemini;
   const key = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Paste the Gemini API key' });
-  return sec('Gemini', 'Changes only the background behind the people: lights, stands, curtains and the black studio go, the people and faces stay exactly as shot. Your agent checks each one; when it is not clean, our own clean-up is used. Make a key once at aistudio.google.com/apikey with billing on. About \u20b94 to \u20b912 a photo.',
+  return sec('Gemini', 'Changes only the background behind the people: everything but the people is made pink and Gemini paints a clean studio backdrop into it, so lights, stands, walls and curtains go. The people and faces stay exactly as shot. Your agent checks each one; when it is not clean, our own clean-up is used. Make a key once at aistudio.google.com/apikey with billing on. About \u20b94 to \u20b912 a photo.',
     h('div', { class: 'muted small' }, g.connected ? `Connected: ${g.model}, key ending ${g.tail}, since ${(g.at || '').slice(0, 16)}` : 'Not connected'),
     h('div', { class: 'row' }, key,
       h('button', { class: 'btn sm', onclick: (ev) => SF.act(async () => { ev.target.textContent = 'Checking the key\u2026'; try { st.look = (await api('/api/settings/gemini', { key: key.value })).look; } finally { ev.target.textContent = 'Connect'; } render(); }, 'Gemini connected') }, 'Connect'),

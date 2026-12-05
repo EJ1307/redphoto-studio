@@ -128,12 +128,18 @@ def edit(im, face_list, package_kind, mode='auto', holes=None):
         if holes is not None and (holes & (person < 0.5)).any():
             a = backdrop.fill(a, holes & (person < 0.5), person)
     elif kind != 'passport' and gemini.bg_on():                    # Gemini changes the background, nothing else
+        gperson = person
+        if gemini.pink():                                          # everything else goes pink, so the cut-out must
+            bp, how2 = photo.people_mask(im)                       # hold every dress and sari: BiRefNet
+            if how2 == 'birefnet':
+                gperson = photo.people_only(bp, face_list)
+                info['cutout'] = how2
         try:
-            a2, gi = gemini.background(a, person, face_list)
+            a2, gi = gemini.background(a, gperson, face_list)
         except gemini.GeminiError as e:
             a2, gi = None, str(e)
         if a2 is not None:
-            a = a2
+            a, person = a2, gperson
             info['backdrop'] = {'gemini': True}
             info['gemini_bg'] = gi
             dx = backdrop.centre_shift(person, face_list) if LOOK.get('centre', True) else 0

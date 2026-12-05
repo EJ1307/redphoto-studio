@@ -137,6 +137,48 @@ def person_mask(im, long_edge=1400):
     return np.clip(m, 0, 1), how
 
 
+BIREFNET = 'birefnet-general-lite'
+
+
+def birefnet_ready():
+    home = os.environ.get('REMBG_HOME') or os.path.join(os.path.expanduser('~'), '.rembg')
+    return os.path.exists(os.path.join(home, 'models', BIREFNET, BIREFNET + '.onnx'))
+
+
+def people_mask(im, long_edge=1600, timeout=600):
+    """0 to 1 mask of the people with BiRefNet (engine/cutout_people.py, in its own process), at the picture's size:
+    for Gemini's new background, where a part of someone the cut-out misses is painted over. Returns (mask, how);
+    without the model, or when it fails, the isnet cut-out (person_mask)."""
+    if birefnet_ready():
+        import subprocess
+        import sys
+        import tempfile
+        d = tempfile.mkdtemp(prefix='redphoto-cut-')
+        src, dst = os.path.join(d, 'in.png'), os.path.join(d, 'out.png')
+        try:
+            small = im.convert('RGB').copy()
+            small.thumbnail((long_edge, long_edge), Image.LANCZOS)
+            small.save(src)
+            flags = 0x08000000 if os.name == 'nt' else 0        # no console window
+            subprocess.run([sys.executable, '-I', os.path.join(HERE, 'cutout_people.py'), src, dst], timeout=timeout,
+                           check=True, capture_output=True, creationflags=flags)
+            m = np.asarray(Image.open(dst).convert('L').resize(im.size, Image.BILINEAR)).astype(np.float32) / 255.0
+            return np.clip(m, 0, 1), 'birefnet'
+        except Exception:
+            pass
+        finally:
+            for f in (src, dst):
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
+            try:
+                os.rmdir(d)
+            except OSError:
+                pass
+    return person_mask(im)
+
+
 def people_only(mask, face_list):
     """Keeps the parts of a cut-out mask that belong to someone with a face; a light stand, a stool or a bag the
     cut-out took for a person goes back to the background. With no faces found the mask stays as it is."""

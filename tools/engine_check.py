@@ -350,9 +350,42 @@ def gemini_bg_check():
     lamp = float(np.abs(o[:300, 950:] - clean[:300, 950:]).mean())
     black = float(np.abs(o[:, :110] - clean[:, :110]).mean())
     core = person > 0.99
-    return {'ok': True, 'lamp': round(lamp, 2), 'lampBefore': round(float(np.abs(shot[:300, 950:] - clean[:300, 950:]).mean()), 2),
-            'black': round(black, 2), 'blackBefore': round(float(np.abs(shot[:, :110].astype(np.float32) - clean[:, :110]).mean()), 2),
-            'personSame': bool((out[core] == shot[core]).all()), 'scale': info['scale'], 'matched': info['matched']}
+    res = {'ok': True, 'lamp': round(lamp, 2), 'lampBefore': round(float(np.abs(shot[:300, 950:] - clean[:300, 950:]).mean()), 2),
+           'black': round(black, 2), 'blackBefore': round(float(np.abs(shot[:, :110].astype(np.float32) - clean[:, :110]).mean()), 2),
+           'personSame': bool((out[core] == shot[core]).all()), 'scale': info['scale'], 'matched': info['matched']}
+    # the pink way (the people as shot on flat pink, Gemini paints the backdrop into the pink): its picture leaves a
+    # thin pink line round the person and a light rim beside them; both must go, the lamp and black studio too
+    sp = np.asarray(small).copy()
+    sp[cv2.resize(person, small.size, interpolation=cv2.INTER_AREA) < gemini.BG['pink_cut']] = gemini.PINK
+    small_pink = Image.fromarray(sp)
+    def stand_in_pink(im, words, leave=False):
+        a = cv2.resize(clean.astype(np.uint8), im.size, interpolation=cv2.INTER_AREA).astype(np.float32)
+        pm = cv2.resize(person, im.size, interpolation=cv2.INTER_AREA)
+        a = a + 14 * pm[..., None]
+        d = cv2.distanceTransform((pm < 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+        a = a + 30 * ((d > 2) & (d < 9)).astype(np.float32)[..., None]        # a light rim round the person
+        a[(d > 0) & (d <= 2)] = gemini.PINK                                     # pink left along the outline
+        if leave:
+            a[:120, :120] = gemini.PINK                                          # a corner it did not paint
+        M = cv2.getRotationMatrix2D((im.size[0] / 2, im.size[1] / 2), 0, 1.03)
+        M[:, 2] += (6, -4)
+        return Image.fromarray(np.clip(cv2.warpAffine(a, M, im.size, borderMode=cv2.BORDER_REFLECT), 0, 255).astype(np.uint8))
+    out2, info2 = gemini.composite(shot, person, small_pink, stand_in_pink(small_pink, gemini.PINK_PROMPT), None, True)
+    if out2 is None:
+        res.update({'pinkOk': False, 'pinkWhy': info2})
+        return res
+    o2 = out2.astype(np.int16)
+    mn = np.minimum(o2[..., 0], o2[..., 2])
+    d = cv2.distanceTransform((person < 0.5).astype(np.uint8), cv2.DIST_L2, 3)
+    rimz = (d > 4) & (d < 14)
+    bad, why = gemini.composite(shot, person, small_pink, stand_in_pink(small_pink, '', True), None, True)
+    res.update({'pinkOk': True, 'pinkLeft': int((((mn - o2[..., 1]) > 60) & (mn > 100) & (person < 0.5)).sum()),
+                'pinkLamp': round(float(np.abs(o2[:300, 950:] - clean[:300, 950:]).mean()), 2),
+                'pinkBlack': round(float(np.abs(o2[:, :110] - clean[:, :110]).mean()), 2),
+                'pinkRim': round(float((o2[rimz] - clean[rimz]).mean()), 2),
+                'pinkPersonSame': bool((out2[core] == shot[core]).all()),
+                'pinkRefused': bad is None and str(why).startswith('Gemini left pink')})
+    return res
 
 
 def gemini_check():

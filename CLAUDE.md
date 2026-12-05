@@ -38,10 +38,20 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   lets your agent look it over and check every repair (engine/eyes.py, Claude through the Claude Code command line),
   and once the owner connects Gemini (engine/gemini.py, Settings, Gemini; key in secrets.json as geminiKey, never sent
   to a browser) lets Gemini change the background only (4 Dec 2026, the user: "use Gemini just to change the
-  background, nothing else", "Face should be 100% exact"): gemini.background sends the whole photo (2K on a Pro model)
-  with BG_PROMPT, lines Gemini's picture up with the camera's on the people (SIFT, similarity, scale 0.7 to 1.6, turn
+  background, nothing else", "Face should be 100% exact"). The pink way (5 Dec, the user: "aside from the people, make
+  the entire background pink and then add the new background"; BG['method'] 'pink', look.json gemini.bg_method
+  'whole' for the old way): look.edit cuts the people out with BiRefNet general lite (photo.people_mask, its own
+  process, engine/cutout_people.py; isnet dropped half a blue dress and kept a curtain strip), gemini.background sends
+  the people as shot on flat pink with PINK_PROMPT (no glow round the people, only a little darker at the edges,
+  never extend anyone, a plain dark stool under a pink seat), blend paints out thin pink lines along the outline and
+  refuses a picture with pink left away from the people, clamps a light rim beside the people (halo), and lifts
+  edges darker than 0.85 of the backdrop beside the people (the studio's own edits keep the far backdrop about as
+  bright; capped at 1.6x). A strip Gemini's frame misses that is under 2 percent wide is carried on from its own
+  edge (painting it with backdrop.fill took 9 minutes). The whole way: gemini.background sends the whole photo (2K
+  on a Pro model) with BG_PROMPT. Both then line Gemini's picture up with the camera's on the people (SIFT, similarity, scale 0.7 to 1.6, turn
   up to 3 degrees, 40 matches), takes only the backdrop from it (alpha 1 minus the blurred cut-out; the core of the
-  people and every face's skin are forced to the camera's own pixels and checked equal, else it is not used), brings
+  people and every face's skin inside the cut-out are forced to the camera's own pixels and checked equal, else it
+  is not used), brings
   Gemini's backdrop to the camera's tone in a ring of cloth beside the people (the studio's darkness; a light new
   backdrop showed every hair gap as a halo), moves the soft edge's old backdrop to the new one (smooth_bg), gives
   thin pieces of Gemini's own people beside ours (an ear or curl it drew a little off) our backdrop instead, tops up

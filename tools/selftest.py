@@ -185,6 +185,9 @@ def engine_checks(face):
     gb, err = run('--gemini-bg')
     check("studio look: Gemini changes the background only (stand in): lamp and black studio gone, its picture lined up, every person pixel as shot",
           gb and gb.get('ok') and gb['lamp'] < 6 and gb['black'] < 6 and gb['personSame'] is True, gb or err)
+    check("studio look: the pink way (stand in): people on flat pink, Gemini's backdrop in, no pink or light rim left, people as shot, a picture that left pink refused",
+          gb and gb.get('pinkOk') and gb['pinkLeft'] == 0 and gb['pinkLamp'] < 6 and gb['pinkBlack'] < 6 and gb['pinkRim'] < 8
+          and gb['pinkPersonSame'] is True and gb['pinkRefused'] is True, gb or err)
     gr, err = run('--gemini')
     check("studio look: Gemini's fill (stand ins) painted and checked, people and the rest as shot, a bad picture refused, off in tests",
           gr and gr['painted'] == 1 and ','.join(gr['gemSteps']) == 'find,check,check,check,find' and gr['gemFoot'] <= 2 and gr['gemFootBefore'] >= 15

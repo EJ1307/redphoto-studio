@@ -1,7 +1,7 @@
 // Gathers everything RedPhoto Studio carries into desktop/bundle, before electron-builder packs it:
 //   app/      the studio app (server.py, app, web, engine with its face model and PhotoCraft, config, models, tools)
 //   python/   Python 3.12 with only the packages the app uses (the versions tested on this PC)
-//   rembg/    the cut-out model (isnet-general-use), so the first photo needs no download
+//   rembg/    the cut-out models (isnet-general-use; birefnet-general-lite for Gemini's backdrop), so no download
 //   claude/   Claude Code (your agent; used only when the computer has no Claude app; it signs in once)
 // and desktop/icon.png. Never in it: the data folder (records, photos, PINs, keys), the studio's logo, customer
 // photos, .env files, the test photos.
@@ -95,6 +95,11 @@ if (want('rembg')) {
   const src = [path.join(home, 'models', 'isnet-general-use', 'isnet-general-use.onnx'), path.join(os.homedir(), '.u2net', 'isnet-general-use.onnx')].find(f => fs.existsSync(f));
   if (!src) throw new Error('the cut-out model isnet-general-use.onnx is not on this computer');
   fs.copyFileSync(src, path.join(R, 'isnet-general-use.onnx'));
+  // the people's cut-out for Gemini's new background (engine/cutout_people.py): it keeps whole dresses and saris
+  const RB = fresh(path.join(OUT, 'rembg', 'models', 'birefnet-general-lite'));
+  const srcB = path.join(home, 'models', 'birefnet-general-lite', 'birefnet-general-lite.onnx');
+  if (!fs.existsSync(srcB)) throw new Error('the cut-out model birefnet-general-lite.onnx is not on this computer');
+  fs.copyFileSync(srcB, path.join(RB, 'birefnet-general-lite.onnx'));
   say('rembg:', sizeOf(path.join(OUT, 'rembg')));
 }
 

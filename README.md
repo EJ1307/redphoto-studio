@@ -77,8 +77,10 @@ Every photo gets the studio look, learned from the studio's own before and after
   leave alone stays as shot: clean cloth, the line where cloth meets carpet, chairs and props, a real room.
 - Your agent (Claude) looks each photo over for what is left, our own tools repair it, and the agent checks every
   repair; one that is not clean is undone.
-- Gemini (optional) changes the background only. It paints a clean studio backdrop behind the people: lights,
-  umbrellas, stands, curtains and the black studio go, in the studio's own darkness. The people are never Gemini's:
+- Gemini (optional) changes the background only. The people are cut out (BiRefNet, which keeps whole dresses and
+  saris), everything else is made flat pink, and Gemini paints one studio backdrop with its carpet into the pink:
+  lights, umbrellas, stands, walls, curtains and the black studio are simply gone, in the studio's own darkness. The
+  people are never Gemini's:
   every face and every person is the camera's own picture, pixel for pixel, checked on each photo (only the hair's
   soft outline is blended into the new backdrop). Your agent checks Gemini's background, and when it
   is not clean after two tries the photo gets our own clean-up instead. The owner connects it once: Settings, Gemini,

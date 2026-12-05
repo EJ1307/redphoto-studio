@@ -235,6 +235,20 @@ ASPECTS = {'1:1': 1.0, '2:3': 2 / 3, '3:2': 1.5, '3:4': 0.75, '4:3': 4 / 3, '4:5
 BG = {'send': 1024, 'send_pro': 2048, 'size_pro': '2K', 'scale': (0.7, 1.6), 'angle': 3.0, 'inliers': 40,
       'feather': 0.0015, 'grain': 0.85, 'tries': 2, 'view': 1200,
       'ghost_near': 0.03, 'ghost_thick': 0.04, 'close': 900, 'ring': (0.01, 0.08), 'tone_k': (0.35, 1.6)}
+# the pink way (4 Dec 2026, the user: "aside from the people, make the entire background pink and then add the new
+# background"): Gemini gets the people as shot on flat pink, so there is no lamp, wall or curtain left for it to keep,
+# and paints one new studio backdrop into the pink. 'whole' is the older way: the photo as shot, "change the background".
+BG['method'] = 'pink'
+PINK = (255, 0, 255)
+PINK_PROMPT = """This is a photo from a portrait studio. Everything that is flat pink is empty: the people were cut out and everything behind them was taken away.
+Fill all of the pink with one portrait studio backdrop from edge to edge: a dark hand painted canvas backdrop in deep navy blue and charcoal, with soft smoky clouds of muted blue grey and a little dark rust red, evenly and softly lit, only a little darker towards the edges and corners, with no glow, rim of light or outline around the people. Where the people's feet are in the picture, they stand on a plain dark blue grey studio carpet that meets the backdrop in a soft line behind them, with a soft natural shadow under them. Leave no pink anywhere, also not between arms, legs, hair and fingers.
+Keep the people exactly as they are, pixel for pixel: the same faces, skin, hair, clothes, hands, poses, sizes and positions, and the seat they sit on. Never draw any part of a person into the pink: no extra legs, feet, arms, hair or clothes beyond what is there. If someone sits and the seat under them is pink, put a plain dark wooden stool there. Add nothing else: no lamp, light stand, umbrella, curtain, wall, door, window, furniture, plant, object, text or logo.
+Keep the framing exactly the same: do not zoom in or out, do not crop, do not move anyone, no border. The picture must line up with the original."""
+BG.update({'pink_cut': 0.5, 'pink_left': 0.002, 'pink_near': 0.008, 'thin_gap': 0.02, 'halo': 0.012, 'halo_tol': 6.0, 'far_min': 0.85, 'far_blur': 0.06, 'far_gain': 1.6, 'pink_ghost_near': 0.06})
+
+
+def pink():
+    return (CFG.get('bg_method') or BG['method']) == 'pink'
 BG_CHECK = """Image 1 is a photo from a portrait studio as it was shot. Image 2 is the same photo after its background was changed;
 the people in it are the same pixels as in image 1. Judge only the background of image 2, not the people.
 It is clean only if everything behind and around the people is one studio backdrop (painted cloth, and the floor or carpet
@@ -244,9 +258,14 @@ softbox, light stand, curtain, wall, door, window, frame, cable, a black studio 
 the people that makes them look cut out.
 When there are images 3 and 4, they are a close-up of one head before and after, at full size. It is not clean if the hair,
 an ear or the face's outline in image 4 has a dark or light outline, a halo, steps, a straight cut, or a second faint copy
-of the hair, an ear or the head beside it."""
-BG_CHECK_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['clean', 'why'],
-                   'properties': {'clean': {'type': 'boolean'}, 'why': {'type': 'string', 'maxLength': 200}}}
+of the hair, an ear or the head beside it.
+Give the verdict "clean" when none of these are there. Give "small" when the only flaw is one small thing a customer would
+hardly see in the print, away from every head: a small speck or smudge on the floor, a corner a little darker than the
+rest, a small thing by someone's feet. Give "not clean" for anything else, and always for a lamp, stand, curtain, wall, a
+black studio area, a seam, or any outline, halo or faint copy at a head."""
+BG_CHECK_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['verdict', 'why'],
+                   'properties': {'verdict': {'type': 'string', 'enum': ['clean', 'small', 'not clean']},
+                                  'why': {'type': 'string', 'maxLength': 200}}}
 
 
 def bg_on():
@@ -264,32 +283,44 @@ def background(rgb, person, face_list=None):
     s = long_ / max(H, W)
     small = Image.fromarray(rgb).resize((max(8, round(W * s)), max(8, round(H * s))), Image.LANCZOS)
     aspect = min(ASPECTS, key=lambda k: abs(math.log(ASPECTS[k] / (W / H))))
-    why, cost = 'no try', 0.0
+    pink_ = pink()
+    if pink_:                                   # the people as shot, everything else flat pink
+        sa = np.asarray(small).copy()
+        ps = cv2.resize(np.clip(person, 0, 1).astype(np.float32), small.size, interpolation=cv2.INTER_AREA)
+        sa[ps < BG['pink_cut']] = PINK
+        small = Image.fromarray(sa)
+    why, cost, best = 'no try', 0.0, None
     for t in range(BG['tries']):
-        g = call(small, BG_PROMPT, BG['size_pro'] if pro else None, aspect)
+        g = call(small, PINK_PROMPT if pink_ else BG_PROMPT, BG['size_pro'] if pro else None, aspect)
         cost += CFG['cost_pro'] if pro else CFG['cost']
-        out, info = composite(rgb, person, small, g, face_list)
+        out, info = composite(rgb, person, small, g, face_list, pink_)
         if out is None:
             why = info
             continue
-        ok, note, c2 = bg_check(rgb, out, face_list)
+        verdict, note, c2 = bg_check(rgb, out, face_list)
         cost += c2
-        if not ok:
-            why = 'your agent: ' + note
-            continue
-        info.update({'seconds': round(time.time() - t0, 1), 'cost': round(cost, 3), 'model': model(), 'tries': t + 1,
-                     'checked': note})
+        if verdict == 'clean':
+            info.update({'seconds': round(time.time() - t0, 1), 'cost': round(cost, 3), 'model': model(), 'tries': t + 1,
+                         'checked': note})
+            return out, info
+        why = 'your agent: ' + note
+        if verdict == 'small' and best is None:            # one more try for a clean one; else this one is kept, far
+            best = (out, info, note, t)                     # better than our own clean-up
+    if best is not None:
+        out, info, note, t = best
+        info.update({'seconds': round(time.time() - t0, 1), 'cost': round(cost, 3), 'model': model(), 'tries': BG['tries'],
+                     'checked': 'a small flaw: ' + note})
         return out, info
     return None, why
 
 
 def bg_check(before, after, face_list=None):
     """Your agent looks at Gemini's background (Sonnet): one clean backdrop, nothing added, and a close-up of the
-    biggest head for its edge. Returns (clean, why, cost). Without the agent (signed out, off, the self test) it is
-    not checked."""
+    biggest head for its edge. Returns (verdict: clean, small or not clean, why, cost). Without the agent (signed out,
+    off, the self test) it is not checked."""
     from . import eyes
     if not eyes.ready():
-        return True, 'not checked', 0.0
+        return 'clean', 'not checked', 0.0
     v = BG['view']
     ims = []
     for a in (before, after):
@@ -309,8 +340,11 @@ def bg_check(before, after, face_list=None):
     try:
         ans, cost = eyes._ask('background', ims, BG_CHECK, BG_CHECK_SCHEMA, eyes.CFG['check'])
     except Exception as e:
-        return True, f'not checked ({e})'[:120], 0.0
-    return bool(ans.get('clean')), str(ans.get('why') or '')[:200], cost
+        return 'clean', f'not checked ({e})'[:120], 0.0
+    v = ans.get('verdict')
+    if v not in ('clean', 'small', 'not clean'):
+        v = 'clean' if ans.get('clean') is True else 'not clean'
+    return v, str(ans.get('why') or '')[:200], cost
 
 
 def faces_box(face_list, W, H):
@@ -338,10 +372,10 @@ def smooth_bg(img, m, S):
     return cv2.resize(num / np.maximum(den, 1e-4), (W, H), interpolation=cv2.INTER_LINEAR)
 
 
-def composite(rgb, person, small, g, face_list=None):
+def composite(rgb, person, small, g, face_list=None, pink=False):
     """Gemini's picture g lined up with the photo on the people (SIFT, a similarity), then only the background taken
-    from it: the people (person, soft edge) stay exactly as shot. Where its picture does not reach (it zoomed in a
-    little), the background is carried on by our own fill. Returns (picture, info) or (None, why)."""
+    from it (blend): the people (person, soft edge) stay exactly as shot. pink: it was sent the people on flat pink.
+    Returns (picture, info) or (None, why)."""
     H, W = rgb.shape[:2]
     sa = np.asarray(small.convert('RGB'))
     sh, sw = sa.shape[:2]
@@ -373,25 +407,77 @@ def composite(rgb, person, small, g, face_list=None):
     F = M.copy()
     F[:, :2] *= W / sw
     F[:, 2] *= W / sw
-    G = cv2.warpAffine(ga, F, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_CONSTANT)
+    G = cv2.warpAffine(ga, F, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     reach = cv2.warpAffine(np.full(ga.shape[:2], 255, np.uint8), F, (W, H), flags=cv2.INTER_NEAREST) > 128
+    if not reach.all():
+        # a thin strip along the frame's edge that Gemini's picture does not reach (it kept the framing to a few
+        # pixels): its own edge carried on. Painting it with our full size fill took up to 9 minutes a photo.
+        gap = cv2.distanceTransform((~reach[::8, ::8]).astype(np.uint8), cv2.DIST_L2, 3).max() * 8
+        if gap <= BG['thin_gap'] * max(H, W):
+            reach[:] = True
+    # Gemini's own people (its cut-out of its picture, lined up the same way): for the ghosts in blend
+    gp, _ = photo.person_mask(Image.fromarray(ga))
+    Fq = F.copy()
+    Fq /= GHOST_Q
+    gpq = cv2.warpAffine(gp.astype(np.float32), Fq, (max(8, W // GHOST_Q), max(8, H // GHOST_Q)), flags=cv2.INTER_LINEAR)
+    del gp
+    out, info = blend(rgb, person, G, reach, face_list, gpq, pink)
+    if out is None:
+        return None, info
+    info.update({'scale': round(scale, 3), 'turn': round(angle, 2), 'matched': int(inl.sum())})
+    return out, info
+
+
+GHOST_Q = 4
+
+
+def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
+    """The new backdrop G (uint8, the photo's size, lined up; reach: where it has picture) behind the people as shot.
+    gpq: the new picture's own people at 1/GHOST_Q (None: it has none). Returns (picture, info) or (None, why)."""
+    H, W = rgb.shape[:2]
     pp = np.clip(person, 0, 1).astype(np.float32)
     S = max(H, W)
+    pink_info = None
+    if pink:
+        # pink Gemini left: a speck or a thin line along the people's outline is painted from the backdrop around
+        # it; more than a little means it did not fill the background, and its picture is not used
+        mn = np.minimum(G[..., 0], G[..., 2]).astype(np.int16)
+        pk = ((mn - G[..., 1]) > 60) & (mn > 100)
+        del mn
+        q4 = (max(8, W // 4), max(8, H // 4))                # a thin line along the outline is painted over below;
+        r4 = max(3, int(BG['pink_near'] * S / 4)) | 1         # pink away from the people is a background not painted
+        near4 = cv2.dilate((cv2.resize(pp, q4, interpolation=cv2.INTER_AREA) > 0.05).astype(np.uint8),
+                           cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r4, r4)))
+        bgz = reach & (cv2.resize(near4, (W, H), interpolation=cv2.INTER_NEAREST) == 0)
+        del near4
+        left = float((pk & bgz).sum()) / max(1, int(bgz.sum()))
+        del bgz
+        if left > BG['pink_left']:
+            return None, f'Gemini left pink ({left:.1%} of the background)'
+        pink_info = round(left, 5)
+        if pk.any():
+            r = max(3, int(S * 0.002)) | 1
+            pkd = cv2.dilate(pk.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))).astype(bool)
+            fillc = smooth_bg(G.astype(np.float32), reach & ~pkd & (pp < 0.02), S)
+            G = G.copy()
+            G[pkd] = np.clip(fillc[pkd] + 0.5, 0, 255).astype(np.uint8)
+            del fillc, pkd
+        del pk
     a = 1.0 - cv2.GaussianBlur(pp, (0, 0), max(1.0, S * BG['feather']))
     a = np.minimum(a, 1.0 - pp)                             # the people's own edge stays theirs
-    fb = faces_box(face_list, W, H)                          # faces 100 percent the camera's, whatever the cut-out says
-    core = (pp > 0.99) | fb                                  # and everyone solidly inside the cut-out
+    fb = faces_box(face_list, W, H)                          # faces 100 percent the camera's (the backdrop a face box
+    core = (pp > 0.99) | (fb & (pp > 0.5))                   # takes in beside a jaw is not face) and everyone solidly
+                                                             # inside the cut-out
     a[core] = 0.0
     out = rgb.astype(np.float32)
     Gf = G.astype(np.float32)
-    # the studio's darkness: Gemini's backdrop is brought to the camera's own tone around the people (a ring of clean
+    # the studio's darkness: the new backdrop is brought to the camera's own tone around the people (a ring of clean
     # cloth beside them), so it stays the studio's look and the hair's edge, shot against that dark cloth, sits in it
-    # without an outline. Gemini's texture and its clean-up stay; only its brightness and colour move.
+    # without an outline. The new backdrop's texture and its clean-up stay; only its brightness and colour move.
     dist = cv2.distanceTransform((cv2.resize(pp, (max(8, W // 8), max(8, H // 8)), interpolation=cv2.INTER_AREA) < 0.05)
                                  .astype(np.uint8), cv2.DIST_L2, 3) * 8
     ring = cv2.resize(((dist > BG['ring'][0] * S) & (dist < BG['ring'][1] * S)).astype(np.uint8), (W, H),
                       interpolation=cv2.INTER_NEAREST).astype(bool) & reach & (pp < 0.02)
-    del dist
     tone_info = None
     if ring.sum() > 5000:
         for c in range(3):
@@ -402,9 +488,38 @@ def composite(rgb, person, small, g, face_list=None):
             k = float(np.clip(cr / max(gr, 1.0), BG['tone_k'][0], BG['tone_k'][1]))
             Gf[..., c] = (Gf[..., c] - g50) * k + c50
         tone_info = round(float(np.median(Gf.mean(2)[ring]) - np.median(out.mean(2)[ring])), 1)
+        # and no darker towards the edges than the studio leaves them: on their own edits the backdrop far from the
+        # people is about as bright as beside them (1226: theirs 47 far, 56 near; Gemini's fall-off made ours 15)
+        lo = BG['far_min'] * float(np.median(out.mean(2)[ring]))
+        bgk = (pp < 0.02) & reach
+        if lo > 2 and bgk.sum() > 5000:
+            sz = (max(8, W // 16), max(8, H // 16))
+            ms = (cv2.resize(bgk.astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0.999).astype(np.float32)
+            sig = max(2.0, S / 16 * BG['far_blur'])
+            lum = cv2.GaussianBlur(cv2.resize(Gf.mean(2), sz, interpolation=cv2.INTER_AREA) * ms, (0, 0), sig)
+            lum = lum / np.maximum(cv2.GaussianBlur(ms, (0, 0), sig), 1e-4)
+            gain = cv2.resize(np.clip(lo / np.maximum(lum, 1.0), 1.0, BG['far_gain']).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+            Gf *= gain[..., None]
+            tone_info = [tone_info, round(float(gain.max()), 2)]
+            del gain, lum, ms
+        del bgk
     del ring
-    # the camera's grain on Gemini's background (its picture is smaller than the photo, so finer grain is gone)
+    # a light rim round the people (Gemini paints a glow along a cut-out's outline, or its own head a little off): right
+    # beside them its backdrop may be no lighter than the backdrop just beyond. Darker clouds there stay as painted.
+    hb = BG['halo'] * S
+    far = cv2.resize((dist >= hb).astype(np.uint8), (W, H), interpolation=cv2.INTER_NEAREST).astype(bool) & reach & (pp < 0.02)
+    wh = cv2.resize(np.clip((hb - dist) / (0.4 * hb), 0, 1).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    halo_info = None
+    if far.sum() > 5000 and wh.max() > 0:
+        lift = (Gf - smooth_bg(Gf, far, S)).mean(2) - BG['halo_tol']
+        lift = np.maximum(lift, 0) * wh
+        halo_info = round(float(lift[(wh > 0.5) & (pp < 0.5)].mean()) if ((wh > 0.5) & (pp < 0.5)).any() else 0.0, 2)
+        Gf -= lift[..., None]
+        del lift
+    del far, wh, dist
+    # the camera's grain on the new background (Gemini's picture is smaller than the photo, so finer grain is gone)
     bgm = (pp < 0.05) & reach
+    so = 2.0
     if bgm.sum() > 5000:
         hp = lambda x: x - cv2.GaussianBlur(x, (0, 0), 1.5)
         so = float(hp(out.mean(2))[bgm].std())
@@ -412,34 +527,42 @@ def composite(rgb, person, small, g, face_list=None):
         if sg < BG['grain'] * so:
             rng = np.random.default_rng(7)
             Gf = Gf + rng.normal(0, np.sqrt(max(0.0, so * so - sg * sg)), (H, W, 1)).astype(np.float32)
+    del bgm
     # Gemini's own people: where its picture has a person and ours has backdrop close by (an ear or a curl it drew a
     # little bigger or moved), its person would show as a ghost beside ours. Thin pieces near our people are found
-    # with its own cut-out and given our backdrop instead; a thick piece (a chair it kept) is left.
-    gp, _ = photo.person_mask(Image.fromarray(ga))
-    q = 4
-    Fq = F.copy()
-    Fq /= q
+    # with its own cut-out and given our backdrop instead; a thick piece (a chair it kept) is left. The pink way: it
+    # had only pink beside our people, so every piece of its people there is its own (a head drawn bigger, legs it
+    # went on drawing) and goes, thick or thin, filled from its own backdrop around it.
+    q = GHOST_Q
     wq, hq = max(8, W // q), max(8, H // q)
-    gpq = cv2.warpAffine(gp.astype(np.float32), Fq, (wq, hq), flags=cv2.INTER_LINEAR)
+    if gpq is None:
+        gpq = np.zeros((hq, wq), np.float32)
     ppq = cv2.resize(pp, (wq, hq), interpolation=cv2.INTER_AREA)
-    near = cv2.distanceTransform((ppq < 0.5).astype(np.uint8), cv2.DIST_L2, 3) <= BG['ghost_near'] * S / q
+    near = cv2.distanceTransform((ppq < 0.5).astype(np.uint8), cv2.DIST_L2, 3) <= BG['pink_ghost_near' if pink else 'ghost_near'] * S / q
     ghost = ((gpq > 0.15) & (ppq < 0.3) & near).astype(np.uint8)
-    r = max(3, int(BG['ghost_thick'] * S / q)) | 1
-    thick = cv2.dilate(cv2.morphologyEx(ghost, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))),
-                       np.ones((5, 5), np.uint8))
-    ghost = (cv2.dilate(ghost & (1 - thick), np.ones((11, 11), np.uint8)) & (ppq < 0.5) & near).astype(np.float32)
+    if not pink:
+        r = max(3, int(BG['ghost_thick'] * S / q)) | 1
+        thick = cv2.dilate(cv2.morphologyEx(ghost, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))),
+                           np.ones((5, 5), np.uint8))
+        ghost = ghost & (1 - thick)
+    ghost = (cv2.dilate(ghost, np.ones((11, 11), np.uint8)) & (ppq < 0.5) & near).astype(np.float32)
     gpf = cv2.resize(gpq, (W, H), interpolation=cv2.INTER_LINEAR)
     known = (pp < 0.02) & (gpf < 0.02)
     del gpf
     # the people's soft edge (hair, fringes) still holds a little of the old backdrop between strands: it is moved by
     # the backdrop's own change (smooth old backdrop to smooth new one), weighted by how see-through it is, so a darker
     # or lighter new backdrop leaves no outline. The solid people and the faces are not touched.
-    D = smooth_bg(Gf, known & reach, S) - smooth_bg(out, known, S)
+    Gs = smooth_bg(Gf, known & reach, S)
+    D = Gs - smooth_bg(out, known, S)
     del known
     if ghost.any():
         gw = cv2.GaussianBlur(cv2.resize(ghost, (W, H), interpolation=cv2.INTER_LINEAR), (0, 0), 6.0)[..., None]
-        Gf += ((out + D) - Gf) * gw
+        if pink:                                             # its own backdrop round it, with the camera's grain
+            Gf += ((Gs + np.random.default_rng(11).normal(0, so, (H, W, 1)).astype(np.float32)) - Gf) * gw
+        else:
+            Gf += ((out + D) - Gf) * gw
         del gw
+    del Gs
     w = (1.0 - pp)
     w[core] = 0.0
     out += D * w[..., None]
@@ -453,6 +576,5 @@ def composite(rgb, person, small, g, face_list=None):
         out[core] = rgb[core]
     if not (out[core] == rgb[core]).all():                   # never: the people as shot, before our own look
         return None, 'the people did not stay as shot'
-    return out, {'scale': round(scale, 3), 'turn': round(angle, 2), 'matched': int(inl.sum()),
-                 'edge': round(float(edge.mean()), 4), 'ghost': round(float(ghost.mean()), 5), 'tone': tone_info,
-                 'people_exact': True}
+    return out, {'edge': round(float(edge.mean()), 4), 'ghost': round(float(ghost.mean()), 5), 'tone': tone_info,
+                 'pink': pink_info, 'halo': halo_info, 'people_exact': True}

@@ -4,7 +4,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## What is in the zip
 
-- `RedPhoto Studio Setup 2.2.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
+- `RedPhoto Studio Setup 2.3.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
   packages, no model downloads.
 - `RedPhoto Studio guide.pdf`: the same steps for the staff, with pictures.
 - `CLAUDE-INSTALL.md`: this file.
@@ -13,17 +13,18 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 | Part | Version | Where |
 | --- | --- | --- |
-| The studio app (server, staff screens, customer screen, the studio look) | 2.2.0 | `bundle\app` |
+| The studio app (server, staff screens, customer screen, the studio look) | 2.3.0 | `bundle\app` |
 | Python | 3.12.10 | `bundle\python` (only its own packages; user site-packages are switched off) |
 | Python packages | pillow 12.3.0, numpy 2.5.3, opencv-python-headless 5.0.0.93, scipy 1.18.1, rembg 2.0.85, onnxruntime 1.31.0, reportlab 5.0.1, requests 2.34.2, qrcode 8.2, rawpy 0.28.0 and what they need (`bundle\python\packages.json`) | `bundle\python\Lib\site-packages` |
 | Cut-out model isnet-general-use | 178,648,008 bytes | `bundle\rembg\models\isnet-general-use` (REMBG_HOME) |
+| Cut-out model birefnet-general-lite (the people, for Gemini's new background) | 224,005,088 bytes | `bundle\rembg\models\birefnet-general-lite` |
 | Face model YuNet 2023mar | 232,589 bytes | `bundle\app\models` and `bundle\app\engine\models` |
 | PhotoCraft command line (the backdrop's content-aware fill) | 0.23.1 | `bundle\app\engine\vendor\photocraft` |
 | Claude Code (your agent; used only when the PC has no Claude app) | 2.1.330 | `bundle\claude` |
 
 ## Install
 
-1. Run `RedPhoto Studio Setup 2.2.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
+1. Run `RedPhoto Studio Setup 2.3.0.exe`. It installs for the signed in Windows user (no administrator needed), lets
    you pick the folder, and makes the "RedPhoto Studio" shortcut on the desktop and in the Start menu. Windows may
    say the publisher is unknown (the installer is not signed): More info, Run anyway.
 2. Open RedPhoto Studio. The first open shows the owner's PIN (6 digits). Write it down. Help, "Owner PIN (first
@@ -43,7 +44,8 @@ Rule: install everything in this file first, then run the checks at the end, bef
    "Connect Gemini (changes the background only)" opens Settings, Gemini: paste the key, press Connect. It checks
    the key, picks the best Gemini picture model (a Pro one first) and has it paint one small test picture, so a key
    without billing is told at once. Gemini then changes the background of each portrait and group photo, nothing
-   else: the people and faces stay the camera's own pixels (checked on every photo; only the hair's soft outline is
+   else: the people are cut out, everything else is made flat pink, and Gemini paints one studio backdrop into the
+   pink. The people and faces stay the camera's own pixels (checked on every photo; only the hair's soft outline is
    blended in). The agent checks each
    background; one that is not clean after two tries gets our own clean-up. Google charges about 4 to 12 rupees a
    photo by model. The agent check needs step 5.
