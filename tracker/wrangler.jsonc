@@ -1,0 +1,14 @@
+{
+  // RedPhoto Studio tracker on the owner's own Cloudflare account (free workers.dev address), never Red Dot's.
+  "name": "redphoto-tracker",
+  "main": "src/worker.ts",
+  "compatibility_date": "2025-11-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "vars": { "GITHUB_REPO": "EJ1307/redphoto-studio" },
+  "d1_databases": [
+    // made 6 Dec 2026 with `wrangler d1 create redphoto-tracker`
+    { "binding": "DB", "database_name": "redphoto-tracker", "database_id": "d2e765c6-f292-40d1-9f55-3f9c9a14b95d" }
+  ],
+  "observability": { "enabled": true }
+}

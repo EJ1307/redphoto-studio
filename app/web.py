@@ -308,7 +308,8 @@ def api_counts(h, m, b, qs):
     c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
     stuck = q1("SELECT COUNT(DISTINCT order_id) n FROM jobs WHERE status IN ('failed','waiting')")['n']
     cust = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (today_s(),))['n']
-    return {'cashier': c['cashier'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust}
+    return {'cashier': c['cashier'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
+            'desk': desk_view()}
 
 
 # ---------------------------------------------------------------- customer screen (open, one station only)
@@ -851,6 +852,7 @@ def api_settings(h, m, b, qs):
     st['passport_specs'] = {k: v[2] for k, v in PASSPORT_SPECS.items()}
     st['home'] = HOME
     st['look'] = _look_view()
+    st['support'] = desk_view()
     return st
 
 
@@ -1098,6 +1100,11 @@ def api_pin(h, m, b, qs):
 
 @route('GET', '/api/health')
 def api_health(h, m, b, qs):
+    return {'checks': health_checks(), 'time': now_s()}
+
+
+def health_checks():
+    """The system check: Settings shows it, and the desktop app sends it to the tracker (app/report.py)."""
     st = settings()
     checks = []
     for stn in st['stations']:
@@ -1126,11 +1133,11 @@ def api_health(h, m, b, qs):
     checks.append({'name': 'WhatsApp', 'ok': wok, 'text': wtxt})
     free = shutil.disk_usage(HOME).free / 1e9
     checks.append({'name': 'Disk space', 'ok': free > 10, 'text': f'{free:.0f} GB free where photos are kept ({HOME})'})
-    bk = sorted(f for f in os.listdir(BACKUP_DIR) if f.endswith('.db')) if os.path.isdir(BACKUP_DIR) else []
+    bk = sorted(f for f in os.listdir(BACKUP_DIR) if f.endswith('.db') and not f.startswith('studio-before-')) if os.path.isdir(BACKUP_DIR) else []
     checks.append({'name': 'Daily backup', 'ok': bool(bk), 'text': bk[-1] if bk else 'none yet'})
     failed = q1("SELECT COUNT(*) n FROM jobs WHERE status IN ('failed','waiting')")['n']
     checks.append({'name': 'Stuck work', 'ok': failed == 0, 'text': f'{failed} job(s) need a person' if failed else 'none'})
-    return {'checks': checks, 'time': now_s()}
+    return checks
 
 
 def SF_time(t):
@@ -1253,6 +1260,94 @@ def api_link_bat(h, m, b, qs):
             'pause\r\n')
     return Raw(text.encode('utf-8'), 'application/octet-stream',
                [('Content-Disposition', f'attachment; filename="RedPhoto camera link - {re.sub(r"[^A-Za-z0-9 ]", "", stn["name"])}.bat"')])
+
+
+# ---------------------------------------------------------------- the desktop app (this computer only)
+# The desktop app (desktop/main.cjs + tracker.cjs) starts this server with a key of its own (REDPHOTO_DESKTOP_KEY) and
+# reads the report for its makers' tracker here, takes a backup before an update, and tells the screens about updates
+# (DESK: shown in the sidebar and in Settings, Updates and support). Only from this computer, only with that key.
+
+DESK = {'state': {}, 'want': None, 'at': 0.0}
+
+
+def _desktop(h):
+    from . import report as _r  # noqa: F401  (the error lines are counted from the first call on)
+    key = os.environ.get('REDPHOTO_DESKTOP_KEY') or ''
+    if not key or h.client_address[0] not in ('127.0.0.1', '::1') or not _secrets.compare_digest(h.headers.get('X-Desktop-Key') or '', key):
+        raise PermissionError('only the desktop app on this computer')
+
+
+@route('GET', '/api/desktop/report', auth=False)
+def api_desktop_report(h, m, b, qs):
+    _desktop(h)
+    from . import report
+    g = lambda k, d='': (qs.get(k) or [d])[0]
+    return report.report(int(g('since', '0') or 0), int(g('esince', '0') or 0), g('boot'), min(400, int(g('limit', '200') or 200)))
+
+
+@route('GET', '/api/desktop/busy', auth=False)
+def api_desktop_busy(h, m, b, qs):
+    _desktop(h)
+    from . import report
+    return report.busy()
+
+
+@route('POST', '/api/desktop/backup', auth=False)
+def api_desktop_backup(h, m, b, qs):
+    _desktop(h)
+    from . import report
+    return {'ok': True, 'file': report.backup(b.get('tag') or 'update')}
+
+
+@route('POST', '/api/desktop/event', auth=False)
+def api_desktop_event(h, m, b, qs):
+    """The desktop app's own lines (an update went in, the tracker could not be reached) in the studio's record."""
+    _desktop(h)
+    event(str(b.get('kind') or 'app')[:20], str(b.get('text') or '')[:400])
+    return {'ok': True}
+
+
+@route('POST', '/api/desktop/state', auth=False)
+def api_desktop_state(h, m, b, qs):
+    """The desktop app's update and tracker state, for the screens. A new step (downloaded, installing) refreshes them."""
+    _desktop(h)
+    new = b if isinstance(b, dict) else {}
+    old = DESK['state']
+    DESK['state'] = new
+    if (old.get('update') or {}).get('state') != (new.get('update') or {}).get('state'):
+        from .common import bump
+        bump()
+    return {'ok': True}
+
+
+@route('GET', '/api/desktop/ping', auth=False)
+def api_desktop_ping(h, m, b, qs):
+    """Every few seconds from the desktop app: a button someone pressed on a screen (Restart to update, Look for updates)."""
+    _desktop(h)
+    want, DESK['want'] = DESK['want'], None
+    return {'want': want}
+
+
+@route('POST', '/api/desktop/request', area='settings')
+def api_desktop_request(h, m, b, qs):
+    what = b.get('what')
+    if what not in ('restart-update', 'check'):
+        raise ValueError('unknown request')
+    if not os.environ.get('REDPHOTO_DESKTOP_KEY'):
+        raise ValueError('updates come through the RedPhoto Studio desktop app; this copy was started without it')
+    DESK['want'], DESK['at'] = what, time.time()
+    event('update', 'restart to update pressed' if what == 'restart-update' else 'look for updates pressed')
+    return {'ok': True}
+
+
+def desk_view():
+    """What the screens show about updates (sidebar card, Settings)."""
+    s = DESK['state'] or {}
+    u = s.get('update') or {}
+    return {'desktop': bool(os.environ.get('REDPHOTO_DESKTOP_KEY')), 'version': s.get('version') or '', 'update': {
+        'state': u.get('state') or 'idle', 'version': u.get('version') or '', 'progress': u.get('progress') or 0,
+        'error': u.get('error') or '', 'forced': bool(u.get('forced')), 'checked': u.get('checked') or ''},
+        'auto': s.get('auto', True), 'tracker': s.get('tracker') or {}}
 
 
 # ---------------------------------------------------------------- the handler

@@ -84,6 +84,18 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   with only the app's packages, the cut-out model, PhotoCraft and Claude Code; the studio's data lives in
   `%APPDATA%\RedPhoto Studio\data`, never in the install folder; the server stops when the app is gone,
   REDPHOTO_PARENT_PID). `npm run pack:win` there. Never let the data folder, a logo or customer photos into the bundle.
+- Updates and the tracker (6 Dec 2026, the user: "auto update", "if I press update, the app should automatically
+  update", "I should have the admin privileges. What all is happening in the app, I should know"):
+  `desktop/tracker.cjs` reports every minute to the owner's Cloudflare Worker `tracker/` (the owner's own account,
+  redphoto-tracker.edenkjames1307.workers.dev, never Red Dot's; admin page with a passcode, `tracker/README.md`), runs
+  its commands (update, restart, logs, check), downloads releases of EJ1307/redphoto-studio through the Worker (the
+  app holds no GitHub key; the Worker's GITHUB_TOKEN secret is a read only key the owner adds), checks GitHub's
+  SHA-256, and installs with a detached PowerShell script (waits for the app to close, `Setup /S`, waits for the new
+  exe version, opens it again). `app/report.py` is what the desktop app reads from the server (`/api/desktop/*`, only
+  from 127.0.0.1 with the per start REDPHOTO_DESKTOP_KEY): the day's numbers, System check, events and error lines,
+  with customer names, phones, emails and keys blanked (`report.scrub`); busy (printing, last action) and the backup
+  before an update. The screens show the update state (sidebar card, Settings, Updates and support).
+  Off switch: REDPHOTO_NO_TRACK=1; tests point REDPHOTO_TRACKER_URL at a local `wrangler dev`, never the live tracker.
 
 ## Rules
 

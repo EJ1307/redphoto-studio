@@ -120,9 +120,34 @@ function render() {
     sec('Keeping photos', 'Photos of customers who took their order are deleted after this many days. 0 keeps them all. Bills always stay.',
       h('div', { class: 'fields' }, inp('retention_days', 'Days', 'number'))),
     sec('System check', '', h('div', { class: 'list checks', id: 'checks' })),
+    supportSec(),
     h('div', { class: 'savebar' }, h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save settings')));
   form.querySelectorAll('select[data-k="kind"], select[data-p="whatsapp.mode"], select[data-p="editing.look"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
   checks();
+}
+
+// the desktop app's updates and its report to Red Dot (desktop/tracker.cjs, app/report.py)
+function supportSec() {
+  const d = st.support || {};
+  const u = d.update || {};
+  if (!d.desktop) return sec('Updates', '', h('div', { class: 'muted' }, 'Updates come through the RedPhoto Studio desktop app. This copy was started without it.'));
+  const t = d.tracker || {};
+  const line = {
+    ready: `Version ${u.version} is downloaded. It goes in when RedPhoto Studio next opens, or press Restart to update.`,
+    downloading: `Downloading version ${u.version}${u.progress ? `, ${u.progress}%` : ''}.`,
+    waiting: `Version ${u.version} goes in as soon as the printing in progress is done.`,
+    installing: `Updating to version ${u.version}. RedPhoto Studio opens again by itself in 2 to 4 minutes.`,
+    checking: 'Looking for an update now.',
+    error: `Could not update: ${u.error || 'no answer'}. Press Look for updates to try again.`,
+  }[u.state] || (u.checked ? `This is the newest version (looked ${SF.ago(u.checked)}).` : 'Looks for updates every hour.');
+  const ask = (what, ok) => SF.act(async () => { await api('/api/desktop/request', { what }); }, ok);
+  return sec('Updates and support', 'Updates download by themselves and go in when the app next opens, at a quiet moment in the evening, or when you press Restart to update.',
+    h('div', {}, h('b', { style: { fontWeight: 500 } }, `Version ${d.version || ''}`), h('div', { class: 'muted' }, line)),
+    h('div', { class: 'row', style: { gap: '8px' } },
+      u.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => ask('restart-update', 'Restarting to update. RedPhoto Studio opens again by itself in 2 to 4 minutes.') }, 'Restart to update')
+        : h('button', { class: 'btn', onclick: () => ask('check', 'Looking for an update') }, 'Look for updates')),
+    h('div', { class: 'faint small' }, 'This computer sends Red Dot Consultancy, who made RedPhoto Studio, a short report every minute: the version, the day’s numbers, the system check, what was done (without customer names) and error lines, so problems are seen and fixed early. Never photos, customer names, phone numbers, email addresses or keys.'
+      + (t.at ? ` Last report: ${SF.ago(t.at)}${t.ok === false ? ` (not sent: ${t.error || 'no internet'})` : ''}.` : '')));
 }
 
 function logoSec() {

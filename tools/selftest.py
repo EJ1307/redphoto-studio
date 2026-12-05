@@ -327,7 +327,8 @@ def main():
     with open(os.path.join(home, 'secrets.json'), 'w', encoding='utf-8') as f:
         json.dump({'whatsapp_token': 'TEST-TOKEN'}, f)
     env = dict(os.environ, REDPHOTO_HOME=home, REDPHOTO_FAKE_CLAUDE=os.path.join(ROOT, 'tools', 'fake_claude.py'),
-               REDPHOTO_PIN='2468', REDPHOTO_TEST='1', PYTHONIOENCODING='utf-8', REDPHOTO_GEMINI_API=f'http://127.0.0.1:{gem_port}')
+               REDPHOTO_PIN='2468', REDPHOTO_TEST='1', PYTHONIOENCODING='utf-8', REDPHOTO_GEMINI_API=f'http://127.0.0.1:{gem_port}',
+               REDPHOTO_DESKTOP_KEY='selftest-desktop-key')
     app = App(home, port, env)
     print(f'test data folder: {home}\nprinting: {"Microsoft Print to PDF (real spooler)" if use_pdf else "saved files"}\n')
     try:
@@ -594,6 +595,31 @@ def main():
         check("the studio's file names: bill, date of birth on passports, phone, editor code",
               names == ['MG1126117 9876543210 sh', 'MG1126117-02 31-05-1990 9876543210 sh'], names)
         app.j('/api/settings', {'editing': {'file_names': 'bill'}})
+
+        # the desktop app's report for the owner's tracker, backups before updates, the update buttons (6 Dec 2026)
+        dk = {'X-Desktop-Key': env['REDPHOTO_DESKTOP_KEY']}
+        check('the tracker report is closed without the desktop key', app.s.get(f'{app.base}/api/desktop/report').status_code == 403
+              and app.s.get(f'{app.base}/api/desktop/report', headers={'X-Desktop-Key': 'wrong'}).status_code == 403)
+        rep = app.s.get(f'{app.base}/api/desktop/report?since=0&limit=400', headers=dk).json()
+        texts = ' '.join(e['text'] for e in rep['events'])
+        check('the report holds the activity, the day and the system check', len(rep['events']) > 20 and rep['snapshot']['day']['customers'] >= 1
+              and len(rep['snapshot']['checks']) >= 5 and rep['snapshot']['day']['paid_total'] > 0, (len(rep['events']), rep['snapshot']['day']))
+        check('no customer name, phone or email leaves in the report', 'Priya' not in texts and '98765' not in texts and '@test.local' not in texts
+              and 'a customer started on station' in texts, [e['text'] for e in rep['events'] if 'started' in e['text']][:2])
+        sc = subprocess.run([sys.executable, '-c', "import sys; sys.path.insert(0, '.'); from app import report; print(report.scrub("
+                             "'call +91 98765 43210 or 9876543210, mail a.b@c.in, at 2026-12-06 10:20:11, bill MG1126117, key ghp_' + 'a' * 36))"],
+                            capture_output=True, text=True, cwd=ROOT, env=env)
+        check('blanking keeps times and bill numbers, hides phones, emails and keys', sc.stdout.strip() ==
+              'call [hidden] or [hidden], mail [hidden], at 2026-12-06 10:20:11, bill MG1126117, key [hidden]', sc.stdout.strip() or sc.stderr[-200:])
+        bk = app.s.post(f'{app.base}/api/desktop/backup', json={'tag': '2.3.0'}, headers=dk)
+        check('a backup before an update', bk.ok and os.path.exists(bk.json()['file']), bk.text[:120])
+        app.s.post(f'{app.base}/api/desktop/state', json={'version': '2.3.0', 'update': {'state': 'ready', 'version': '2.3.1'}}, headers=dk)
+        desk = app.j('/api/counts').get('desk') or {}
+        rq = app.post('/api/desktop/request', {'what': 'restart-update'})
+        p1 = app.s.get(f'{app.base}/api/desktop/ping', headers=dk).json()
+        p2 = app.s.get(f'{app.base}/api/desktop/ping', headers=dk).json()
+        check('the screens show a ready update, and Restart to update reaches the desktop app once', desk.get('update', {}).get('state') == 'ready'
+              and rq.ok and p1.get('want') == 'restart-update' and p2.get('want') is None, (desk, rq.text[:80], p1, p2))
         log_errors = [l for l in open(os.path.join(home, 'logs', 'redphoto-studio.log'), encoding='utf-8') if ' ERROR ' in l]
         check('no unexpected errors in the log', not log_errors, log_errors[:2])
     except Exception as e:

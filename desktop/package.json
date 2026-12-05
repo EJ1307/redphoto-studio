@@ -20,6 +20,7 @@
     "copyright": "Red Dot Consultancy",
     "files": [
       "main.cjs",
+      "tracker.cjs",
       "icon.png"
     ],
     "extraResources": [

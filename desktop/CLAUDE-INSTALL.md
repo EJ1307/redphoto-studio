@@ -58,9 +58,23 @@ Rule: install everything in this file first, then run the checks at the end, bef
 - The app listens on port 8460. Other computers and tablets open the address in Help, "Address for other computers";
   the customer screen links are in Settings, Connect a computer.
 
-## Update
+## Updates and support
 
-Run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays as it is.
+The app updates itself. Every hour it asks the RedPhoto tracker for a newer version (the GitHub releases of
+EJ1307/redphoto-studio, read by the tracker), downloads it, checks its fingerprint and puts it in when the app next
+opens, at a quiet moment after 9 in the evening (no staff action for 20 minutes, nothing printing), or when the owner
+or a manager presses Restart to update (the sidebar card, or Settings, Updates and support). The database is backed
+up first (`data\backups\studio-before-<old version>-<date>.db`, the last 3 kept) and the app opens again by itself on the new
+version. An update that did not go in is reported and not tried again by itself.
+
+Every minute the app reports to the RedPhoto tracker (https://redphoto-tracker.edenkjames1307.workers.dev, the owner's
+admin page): its version, the day's numbers, the System check, the computers signed in, the staff's actions with bill
+numbers, and every error line. Never photos, customer names, phones, emails or keys. From the admin page the owner can
+press Update now (forced: it waits only for a print or a send in progress, up to 15 minutes), Restart, Send logs (the
+last part of the studio, server and desktop logs, cleaned the same way) and turn automatic updates off for a studio.
+Settings, Updates and support says all this to the studio. The update log is `%APPDATA%\RedPhoto Studio\updates\update.log`.
+
+By hand: run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays as it is.
 
 ## Checks
 
@@ -75,6 +89,8 @@ Run a newer `RedPhoto Studio Setup <version>.exe` over it. The data folder stays
 6. Approve and print to "Microsoft Print to PDF" once to see the print path works; the logo sits bottom right.
 7. Settings, Gemini says "Connected" with the model's name. A group photo's note then says "face glow, background
    changed by Gemini" (or "Gemini not used" with the reason, and our own clean-up).
+8. Settings, Updates and support shows version 2.3.0 and "Last report" a minute ago or less. On the tracker's admin
+   page the studio shows as online with today's numbers.
 
 If the app says the server did not start: another RedPhoto Studio may already use port 8460 (close it), or read the
 server log.

@@ -97,6 +97,10 @@ img { display: block; max-width: 100%; }
 .nav a .count { margin-left: auto; }
 .nav-label { padding: 14px 10px 6px; font-size: var(--t-xs); color: var(--text-3); font-weight: 500; }
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 1px; padding-top: 8px; }
+.upd { margin: 0 4px 8px; padding: 10px 12px; border-radius: var(--r-lg); background: var(--brand-soft); display: grid; gap: 4px; font-size: var(--t-sm); color: var(--text-2); }
+.upd b { color: var(--text); font-weight: 500; }
+.upd .btn { margin-top: 4px; justify-self: start; }
+.upd.busy { background: var(--s-waiting-bg); }
 .me { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 8px; border-radius: 8px; border: 0; background: none; text-align: left; width: 100%; }
 .me:hover { background: var(--hover); }
 .avatar { width: 24px; height: 24px; border-radius: 50%; background: #e7ddd4; color: #6b4b3a; display: grid; place-items: center; font-size: 11px; font-weight: 600; flex: none; }

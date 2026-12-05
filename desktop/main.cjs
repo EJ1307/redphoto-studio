@@ -6,6 +6,7 @@
 // update or an uninstall never touches.
 const { app, BrowserWindow, dialog, shell, Menu, clipboard } = require('electron');
 const { spawn } = require('child_process');
+const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const os = require('os');
@@ -13,24 +14,52 @@ const path = require('path');
 
 const NAME = 'RedPhoto Studio';
 app.setName(NAME);
+// a test copy keeps its own app folder (tracker.json, updates, logs): REDPHOTO_USER_DATA=<folder>
+if (process.env.REDPHOTO_USER_DATA) app.setPath('userData', process.env.REDPHOTO_USER_DATA);
 const B = app.isPackaged ? path.join(process.resourcesPath, 'bundle') : path.join(__dirname, 'bundle');
 const APP = fs.existsSync(path.join(B, 'app', 'server.py')) ? path.join(B, 'app') : path.join(__dirname, '..');
 const DATA = process.env.REDPHOTO_HOME || path.join(app.getPath('userData'), 'data');
-const PORT = Number(process.env.REDPHOTO_DESKTOP_PORT || 8460);
+const PORT = Number(process.env.REDPHOTO_DESKTOP_PORT || 8460);   // tests: REDPHOTO_DESKTOP_HOST=127.0.0.1 (this PC only)
 const URL = `http://localhost:${PORT}`;
 const LOG = path.join(app.getPath('userData'), 'server.log');
 // a test run (REDPHOTO_DESKTOP_SMOKE=<file>): no window shown and no dialogs; it writes what it saw to that file and quits
 const SMOKE = process.env.REDPHOTO_DESKTOP_SMOKE || '';
+// the server's key for the desktop app's own calls (the tracker's report, backups before updates, update buttons)
+const DESK_KEY = crypto.randomBytes(24).toString('hex');
 let server = null;
 let win = null;
 let quitting = false;
+
+// the owner's tracker and the updates (tracker.cjs): reports every minute, Update now, automatic updates
+const track = require('./tracker.cjs')({
+  USER: app.getPath('userData'), DATA, PORT, KEY: DESK_KEY, LOG, version: app.getVersion(),
+  serverPid: () => (server ? server.pid : 0),
+  quit: quitFor,
+  onState: () => {},
+});
+const page = (title, text) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>${NAME}</title>
+<style>body{margin:0;height:92vh;display:grid;place-items:center;font-family:'Segoe UI',system-ui,sans-serif;font-weight:300;background:#f7f7f5;color:#1d1d1b}
+.c{text-align:center;max-width:460px;padding:24px}.w{font-weight:500;font-size:24px;letter-spacing:-.02em}.w b{color:#2563eb;font-weight:500}
+h2{font-weight:400;font-size:20px;margin:18px 0 6px}p{color:#5c5b57;line-height:1.5}</style></head>
+<body><div class="c"><div class="w">red<b>photo</b></div><h2>${title}</h2><p>${text}</p></div></body></html>`)}`;
+
+// an update or a restart the tracker asked for: the server stops, the app closes (the update script waits for that)
+function quitFor(kind, version) {
+  track.stop();
+  quitting = true;
+  if (kind === 'restart') app.relaunch();
+  if (kind === 'update' && win && !win.isDestroyed()) {
+    win.loadURL(page(`Updating to version ${version}`, `${NAME} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`)).catch(() => {});
+  }
+  setTimeout(() => stopServer().then(() => app.exit(0)), kind === 'update' ? 1500 : 300);
+}
 
 if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
 function startServer() {
   fs.mkdirSync(DATA, { recursive: true });
-  const env = { ...process.env, REDPHOTO_HOME: DATA, REDPHOTO_PARENT_PID: String(process.pid), PYTHONNOUSERSITE: '1',
+  const env = { ...process.env, REDPHOTO_HOME: DATA, REDPHOTO_PARENT_PID: String(process.pid), REDPHOTO_DESKTOP_KEY: DESK_KEY, PYTHONNOUSERSITE: '1',
     PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
   const bundled = path.join(B, 'python', 'python.exe');
   const py = fs.existsSync(bundled) ? bundled : 'python';
@@ -41,17 +70,19 @@ function startServer() {
   if (fs.existsSync(path.join(cl, 'claude.exe'))) env.PATH = `${process.env.PATH || ''};${cl}`;
   const out = fs.openSync(LOG, 'a');
   fs.writeSync(out, `\r\n--- ${new Date().toISOString()} ${NAME} ${app.getVersion()} starts the server: ${APP}\r\n`);
-  server = spawn(py, [path.join(APP, 'server.py'), '--port', String(PORT)], { cwd: APP, env, windowsHide: true, stdio: ['ignore', out, out] });
-  server.on('exit', (code) => {
+  server = spawn(py, [path.join(APP, 'server.py'), '--port', String(PORT), ...(process.env.REDPHOTO_DESKTOP_HOST ? ['--host', process.env.REDPHOTO_DESKTOP_HOST] : [])], { cwd: APP, env, windowsHide: true, stdio: ['ignore', out, out] });
+  server.on('exit', async (code) => {
     server = null;
+    if (quitting) return;
+    await track.crashed(code, tail(40));                // the owner hears about it at once
     if (quitting) return;
     dialog.showErrorBox(NAME, `The studio server stopped (code ${code}).\n\n${tail()}\n\n${NAME} will close; open it again.`);
     app.quit();
   });
 }
 
-function tail() {
-  try { return fs.readFileSync(LOG, 'utf8').split(/\r?\n/).filter(Boolean).slice(-6).join('\n'); } catch (e) { return ''; }
+function tail(n = 6) {
+  try { return fs.readFileSync(LOG, 'utf8').split(/\r?\n/).filter(Boolean).slice(-n).join('\n'); } catch (e) { return ''; }
 }
 
 function up(ms) {
@@ -74,6 +105,9 @@ function addresses() {
   return out;
 }
 
+// message boxes that never block: the report to the tracker and an Update now keep running while one is open
+const ask = async (opts) => (await dialog.showMessageBox(win, opts)).response;
+
 function firstPin() {
   // the first start makes the owner's PIN: show it once, then it is the owner's to change in Settings
   const f = path.join(DATA, 'first-login.txt');
@@ -81,23 +115,41 @@ function firstPin() {
   if (!fs.existsSync(f) || fs.existsSync(seen)) return;
   const pin = (fs.readFileSync(f, 'utf8').match(/PIN:\s*(\d+)/) || [])[1];
   if (!pin) return;
-  dialog.showMessageBoxSync(win, { type: 'info', title: NAME, message: `Welcome to ${NAME}`,
-    detail: `The owner's PIN is ${pin}.\n\nSign in with it, then change it in Settings and add the staff. Help, "Owner PIN (first start)" shows it again.` });
   fs.writeFileSync(seen, new Date().toISOString());
+  ask({ type: 'info', title: NAME, message: `Welcome to ${NAME}`,
+    detail: `The owner's PIN is ${pin}.\n\nSign in with it, then change it in Settings and add the staff. Help, "Owner PIN (first start)" shows it again.` }).catch(() => {});
+}
+
+async function updatesDialog() {
+  const u = track.state.update;
+  const ready = track.readyFile();
+  const t = track.state.tracker;
+  const r = await ask({ type: 'info', title: NAME, message: `${NAME} ${app.getVersion()}`,
+    detail: (ready ? `Version ${ready.version} is downloaded. It goes in when ${NAME} next opens, or now with Restart to update.`
+      : u.state === 'downloading' ? `Downloading version ${u.version}, ${u.progress || 0}%.`
+        : u.state === 'error' ? `The last try to update said: ${u.error}`
+          : u.checked ? `This is the newest version (looked ${u.checked}).` : 'Looks for updates every hour.')
+      + `\n\nAutomatic updates: ${track.state.auto ? 'on' : 'off (turned off by Red Dot)'}.`
+      + `\nReport to Red Dot: ${t.at ? `last sent ${t.at}${t.ok === false ? ` (not sent now: ${t.error})` : ''}` : 'not sent yet'}. This copy is ${track.id.slice(0, 8)}.`,
+    buttons: ready ? ['Restart to update', 'Close'] : ['Look for updates', 'Close'] });
+  if (r !== 0) return;
+  if (ready) { track.install(true); return; }
+  const said = await track.check(true);
+  await ask({ type: 'info', title: NAME, message: 'Updates', detail: said.charAt(0).toUpperCase() + said.slice(1) + '.' });
 }
 
 function menu() {
   const help = [
-    { label: 'Address for other computers', click: () => {
+    { label: 'Address for other computers', click: async () => {
       const a = addresses();
-      const r = dialog.showMessageBoxSync(win, { type: 'info', title: NAME, message: 'Other computers and tablets on the studio network',
+      const r = await ask({ type: 'info', title: NAME, message: 'Other computers and tablets on the studio network',
         detail: a.length ? `Open this address there:\n\n${a.join('\n')}\n\nThe customer screen links are in Settings, Connect a computer.` : 'This computer is not on a network now.',
         buttons: a.length ? ['Copy the address', 'Close'] : ['Close'] });
       if (a.length && r === 0) clipboard.writeText(a[0]);
     } },
     { label: 'Owner PIN (first start)', click: () => {
       const f = path.join(DATA, 'first-login.txt');
-      dialog.showMessageBoxSync(win, { type: 'info', title: NAME, message: 'Owner PIN',
+      ask({ type: 'info', title: NAME, message: 'Owner PIN',
         detail: fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'The first PIN was already changed (the file is gone). The owner signs in with their own PIN.' });
     } },
     { label: 'Sign in to Claude (your agent)', click: () => {
@@ -119,11 +171,13 @@ function menu() {
       }
     } },
     { type: 'separator' },
+    { label: 'Updates', click: updatesDialog },
+    { type: 'separator' },
     { label: 'Open the studio folder', click: () => shell.openPath(DATA) },
     { label: 'Open the server log', click: () => shell.openPath(LOG) },
     { label: 'Open the studio log', click: () => shell.openPath(path.join(DATA, 'logs', 'redphoto-studio.log')) },
     { type: 'separator' },
-    { label: `About ${NAME}`, click: () => dialog.showMessageBoxSync(win, { type: 'info', title: NAME, message: `${NAME} ${app.getVersion()}`, detail: `Made by Red Dot Consultancy.\n\nStudio folder: ${DATA}` }) },
+    { label: `About ${NAME}`, click: () => ask({ type: 'info', title: NAME, message: `${NAME} ${app.getVersion()}`, detail: `Made by Red Dot Consultancy.\n\nStudio folder: ${DATA}` }) },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [{ role: 'reload', label: 'Reload' }, { type: 'separator' }, { role: 'quit', label: 'Quit' }] },
@@ -142,8 +196,14 @@ app.whenReady().then(async () => {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.loadURL(`data:text/html,<body style="font-family:Segoe UI,sans-serif;font-weight:300;color:%23333;background:%23f5f4f1;display:flex;align-items:center;justify-content:center;height:90vh">Starting ${NAME}...</body>`);
+  win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
   if (!SMOKE) win.once('ready-to-show', () => win.show());
+  // a downloaded update goes in now, before the studio server starts; the app opens again by itself
+  const upd = SMOKE ? null : track.atOpen();
+  if (upd) {
+    win.loadURL(page(`Updating to version ${upd}`, `${NAME} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`));
+    if (await track.install(true)) return;
+  }
   startServer();
   if (!(await up(90e3))) {
     if (SMOKE) { fs.writeFileSync(SMOKE, JSON.stringify({ ok: false, log: tail() })); app.quit(); return; }
@@ -161,6 +221,7 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  track.start();
   firstPin();
   win.on('closed', () => { win = null; app.quit(); });
 });

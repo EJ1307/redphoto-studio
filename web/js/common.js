@@ -160,12 +160,15 @@ const SF = (() => {
     const screens = areas.has('desk') || areas.has('cashier') ? me.stations.map(s => h('a', { href: s.screen, target: '_blank' }, icon('screen'), me.stations.length > 1 ? s.name : 'Customer screen')) : [];
     const initials = (me.staff.name || 'R').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
     const switchPerson = async () => { await api('/api/logout', {}); location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); };
+    // updates of the desktop app: shown once one is downloaded, and while it goes in
+    const upd = h('div', { class: 'upd hide' });
     const side = h('aside', { class: 'side' },
       h('a', { class: 'side-brand', href: '/' }, wordmark(), h('span', { class: 'xs faint', style: { marginLeft: 'auto' } }, 'Studio')),
       nav,
       screens.length ? h('div', { class: 'nav-label' }, 'Screens') : null,
       screens.length ? h('nav', { class: 'nav' }, screens) : null,
       h('div', { class: 'side-foot' },
+        upd,
         h('nav', { class: 'nav' },
           h('a', { href: '#', onclick: e => { e.preventDefault(); nameComputer(me, false); } }, icon('screen'), h('span', { class: 'ellipsis' }, me.device.name || 'Name this computer')),
           areas.has('settings') ? h('a', { href: '/settings', class: active === '/settings' ? 'active' : '' }, icon('settings'), 'Settings') : null),
@@ -210,6 +213,7 @@ const SF = (() => {
       try {
         const c = await api('/api/counts');
         for (const [k, el] of Object.entries(counts)) { el.textContent = c[k] || ''; el.classList.toggle('hide', !c[k]); }
+        updateCard(upd, c.desk, areas);
         if (before && said[alertFor] && (c[alertFor] || 0) > (before[alertFor] || 0) && areas.has(alertFor)) {
           if (me.device.alerts) chime();
           toast(said[alertFor]);
@@ -224,6 +228,30 @@ const SF = (() => {
     if (!me.device.name) setTimeout(() => nameComputer(me, true), 300);
     me.areas = areas;
     return me;
+  }
+
+  // the sidebar card for the desktop app's updates (it downloads them by itself; see desktop/tracker.cjs)
+  let updWas = '';
+  function updateCard(el, d, areas) {
+    const u = (d && d.desktop && d.update) || {};
+    const key = JSON.stringify([u.state, u.version, u.progress]);
+    if (key === updWas) return;
+    updWas = key;
+    const owner = areas.has('settings');
+    const restart = () => act(async () => {
+      await api('/api/desktop/request', { what: 'restart-update' });
+      el.replaceChildren(h('b', {}, 'Updating to ' + u.version), h('span', {}, 'RedPhoto Studio closes and opens again by itself in 2 to 4 minutes.'));
+    });
+    const parts = {
+      ready: [h('b', {}, 'Update ready'), h('span', {}, 'Version ' + u.version + ' is downloaded.' + (owner ? '' : ' The owner or a manager can put it in.')),
+        owner ? h('button', { class: 'btn primary sm', onclick: restart }, 'Restart to update') : null],
+      downloading: [h('b', {}, 'Downloading an update'), h('span', {}, 'Version ' + u.version + (u.progress ? ', ' + u.progress + '%' : '') + '. Keep working.')],
+      waiting: [h('b', {}, 'Update ' + u.version), h('span', {}, 'Goes in as soon as the printing in progress is done.')],
+      installing: [h('b', {}, 'Updating to ' + u.version), h('span', {}, 'RedPhoto Studio closes and opens again by itself in 2 to 4 minutes.')],
+    }[u.state];
+    el.classList.toggle('hide', !parts);
+    el.classList.toggle('busy', u.state === 'installing' || u.state === 'waiting');
+    if (parts) el.replaceChildren(...parts.filter(Boolean));
   }
 
   function dialog(title, body, actions) {

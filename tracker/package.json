@@ -1,0 +1,13 @@
+{
+  "name": "redphoto-tracker",
+  "private": true,
+  "description": "RedPhoto Studio tracker on the owner's Cloudflare: every install's day, health, activity and errors; update now; the update feed",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8790",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.134.0",
+    "typescript": "^5.9.0"
+  }
+}

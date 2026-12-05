@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light">
+  <title>RedPhoto Studio admin</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top">
+      <h1><span class="wm">red<b>photo</b></span> admin</h1>
+      <p class="sub">Every copy of RedPhoto Studio, live. Each one reports every minute: its day, its health, what staff did and every error.</p>
+    </header>
+
+    <form class="gate" id="gate" hidden>
+      <label for="pass">Passcode</label>
+      <div class="gate-row">
+        <input id="pass" type="password" autocomplete="current-password" required>
+        <button type="submit" class="primary">Open</button>
+      </div>
+      <p class="err" id="err" hidden></p>
+    </form>
+
+    <section id="board" hidden>
+      <div class="release" id="release"></div>
+      <ul class="list" id="list"></ul>
+      <p class="empty" id="empty" hidden>No copy has reported yet. A copy reports about half a minute after it opens, from version 2.3.0 onward.</p>
+    </section>
+  </main>
+
+  <dialog id="drawer">
+    <div class="d-head">
+      <div>
+        <h2 id="d-title"></h2>
+        <p class="muted small" id="d-sub"></p>
+      </div>
+      <button class="ghost" id="d-close" aria-label="Close">Close</button>
+    </div>
+    <div class="tabs" id="d-tabs" role="tablist"></div>
+    <div class="d-body" id="d-body"></div>
+  </dialog>
+</body>
+</html>

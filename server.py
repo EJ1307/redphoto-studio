@@ -17,7 +17,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from app import common, jobs, watcher, web  # noqa: E402
+from app import common, jobs, report, watcher, web  # noqa: E402,F401  (report counts error lines from the start)
 from app.common import BACKUP_DIR, DB_FILE, HOME, SESSIONS_DIR, log, q, settings, today_s, x  # noqa: E402
 
 
@@ -48,7 +48,8 @@ def backup_now():
     dst.close()
     src.close()
     os.replace(dest + '.part', dest)
-    for old in sorted(f for f in os.listdir(BACKUP_DIR) if f.endswith('.db'))[:-14]:
+    # the daily copies only: the copies taken before an update (studio-before-*) keep their own three
+    for old in sorted(f for f in os.listdir(BACKUP_DIR) if f.endswith('.db') and not f.startswith('studio-before-'))[:-14]:
         os.remove(os.path.join(BACKUP_DIR, old))
     log.info('backup %s', dest)
 

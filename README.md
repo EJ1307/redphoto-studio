@@ -181,6 +181,17 @@ The program folder holds no customer data, so it can be updated safely.
 Settings, Keeping photos: photos of customers who took their order can be deleted after a number of days (off by
 default). Bills and the records always stay.
 
+## Updates and support (the desktop app)
+
+The installed app updates itself: it downloads a new version in the background and puts it in when the app next
+opens, late in the evening when nobody is working, or when the owner or a manager presses Restart to update (the card
+at the bottom of the sidebar, or Settings, Updates and support). The database is backed up first and the app opens
+again by itself.
+
+Every minute it tells Red Dot Consultancy how it is doing (version, the day's numbers, the System check, staff actions
+with bill numbers, errors), never photos, customer names, phones, emails or keys, so problems are seen and fixed
+quickly. Red Dot can update it, restart it or ask for its logs from their admin page (`tracker/README.md`).
+
 ## WhatsApp sending by itself (optional)
 
 The studio needs its own WhatsApp Business account on the Meta Cloud API, a verified phone number, a permanent access
