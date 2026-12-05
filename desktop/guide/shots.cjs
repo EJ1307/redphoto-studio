@@ -12,6 +12,8 @@ const OUT = path.resolve(process.argv[2]);
 const DATA = path.resolve(process.argv[3]);
 const B = path.join(__dirname, '..', 'bundle');
 const PORT = 8493;
+// the test data folder is shown as the studio's own (the installed app keeps its data in %APPDATA%\RedPhoto Studio\data)
+const SHOWN = ['C:', 'Users', 'Studio', 'AppData', 'Roaming', 'RedPhoto Studio', 'data'].join(path.win32.sep);
 const URL = `http://localhost:${PORT}`;
 fs.mkdirSync(OUT, { recursive: true });
 fs.rmSync(DATA, { recursive: true, force: true });
@@ -69,7 +71,10 @@ async function shot(win, name, find, pad = 10) {
   if (!r) throw new Error(`${name}: nothing to outline`);
   // the studio's app runs on port 8460 (this test copy on its own port): the addresses shown as they will be
   await win.webContents.executeJavaScript(`(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.includes(':${PORT}')) n.nodeValue = n.nodeValue.split(':${PORT}').join(':8460'); })()`);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.nodeValue.includes(':${PORT}')) n.nodeValue = n.nodeValue.split(':${PORT}').join(':8460');
+      if (n.nodeValue.includes(${JSON.stringify(DATA)})) n.nodeValue = n.nodeValue.split(${JSON.stringify(DATA)}).join(${JSON.stringify(SHOWN)});
+    } })()`);
   await wait(400);
   win.webContents.invalidate();                      // a hidden window can hand back its last frame: paint, then take it
   await win.webContents.capturePage();
