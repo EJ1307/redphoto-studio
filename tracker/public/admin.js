@@ -76,7 +76,7 @@
     const rel = data.release || {};
     const r = rel.release;
     const box = $('release');
-    box.replaceChildren(
+    box.replaceChildren(...[
       h('div', { class: 'grow' },
         r && r.version
           ? [h('b', {}, `Newest version ${r.version}`), h('span', { class: 'muted' }, ` on GitHub, ${when(r.published)}`)]
@@ -84,7 +84,7 @@
         rel.error ? h('div', { class: 'small', style: 'color:var(--bad)' }, `Update feed: ${rel.error}`) : null),
       h('button', { onclick: async (e) => { e.target.disabled = true; try { await api('/api/admin/release?fresh=1'); await load(); } finally { e.target.disabled = false; } } }, 'Check GitHub'),
       data.installs.length > 1 ? h('button', { class: 'primary', onclick: () => command('all', 'update', 'Update every copy to the newest version now?') }, 'Update all') : null,
-    );
+    ].filter(Boolean));                                // replaceChildren writes a null as the word "null"
     $('empty').hidden = data.installs.length > 0;
     $('list').replaceChildren(...data.installs.map((i) => card(i, r)));
   }

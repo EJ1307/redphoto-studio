@@ -75,7 +75,8 @@ module.exports = function tracker(o) {
   let boot = '';
   let esince = 0;
   const acks = [];                           // answers to commands, sent with the next sync
-  const own = [];                            // this app's own lines while the server cannot take them
+  const own = [];                            // this app's own lines while the server cannot take them (sent to it later)
+  const born = Date.now();
   const ownErrors = [];
   let syncing = false;
   let busyUpdate = false;
@@ -104,7 +105,8 @@ module.exports = function tracker(o) {
   }
   function note(kind, text) {
     say(`${kind}: ${text}`);
-    local('POST', '/api/desktop/event', { kind, text }).catch(() => own.push({ t: stamp(), text: `${kind}: ${text}` }));
+    const at = stamp().slice(11, 16);
+    local('POST', '/api/desktop/event', { kind, text }).catch(() => own.push({ kind, text: `${text} (at ${at})` }));
   }
   function push() {
     o.onState && o.onState(view());
@@ -150,12 +152,15 @@ module.exports = function tracker(o) {
         rep = await local('GET', `/api/desktop/report?since=${me.since}&esince=${esince}&boot=${boot}`, undefined, 20000);
       } catch (e) {
         rep = null;
-        if (!ownErrors.some((x) => x.text.includes('studio server did not report'))) ownErrors.push({ t: stamp(), text: `the studio server did not report: ${e.message}` });
+        // not while the app is still starting (a hot or busy PC takes a while to start the server)
+        if (Date.now() - born > 120000 && !ownErrors.some((x) => x.text.includes('studio server did not report'))) ownErrors.push({ t: stamp(), text: `the studio server did not report: ${e.message}` });
       }
       if (rep && rep.boot !== boot) { boot = rep.boot; esince = 0; }
       const snap = (rep && rep.snapshot) || { server: { up: false } };
       const events = rep ? rep.events : [];
-      const errors = [...(rep ? rep.errors.map((e) => ({ t: e.t, text: e.text })) : []), ...ownErrors.splice(0), ...own.splice(0)];
+      const errors = [...(rep ? rep.errors.map((e) => ({ t: e.t, text: e.text })) : []), ...ownErrors.splice(0)];
+      // lines this app noted before the server was up go into the studio's record now (activity, not errors)
+      if (rep && own.length) for (const x of own.splice(0)) local('POST', '/api/desktop/event', x).catch(() => own.push(x));
       const sentAcks = acks.splice(0);
       const body = {
         computer: os.hostname(), user: os.userInfo().username, os: `${os.version()} ${os.release()}`, studio: snap.studio || '', opened,
