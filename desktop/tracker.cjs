@@ -79,6 +79,10 @@ module.exports = function tracker(o) {
   const born = Date.now();
   const ownErrors = [];
   let syncing = false;
+  let chatting = false;                      // the support chat (app/support.py): carried with every sync, and every
+  let chatAt = 0;                            // few seconds while a conversation is under way (hot) or a message waits
+  let chatHot = 0;
+  let chatRest = 0;
   let busyUpdate = false;
   let installing = false;
   let stopped = false;
@@ -166,6 +170,7 @@ module.exports = function tracker(o) {
         computer: os.hostname(), user: os.userInfo().username, os: `${os.version()} ${os.release()}`, studio: snap.studio || '', opened,
         state: { ...snap, update: state.update, auto: state.auto, app: { version: o.version, started: opened, data: o.DATA } },
         events, errors: errors.map((e) => ({ t: e.t, text: scrub(e.text) })), acks: sentAcks,
+        ...(rep && rep.chat ? chatBody(rep.chat) : {}),
       };
       let r;
       try {
@@ -189,6 +194,7 @@ module.exports = function tracker(o) {
       if (me.auto !== state.auto) { me.auto = state.auto; writeJson(ID_FILE, me); }
       state.latest = r.latest || null;
       push();
+      if (rep && rep.chat) await chatBack(rep.chat, r).catch((e) => say(`chat: ${e.message}`));
       for (const c of r.commands || []) run(c).catch((e) => ack(c.id, 'failed', e.message));
     } catch (e) {
       say(`sync failed: ${e.stack || e}`);
@@ -197,6 +203,32 @@ module.exports = function tracker(o) {
       if (more) setTimeout(sync, 3000);                             // a long list of lines: the rest goes soon
     }
   }
+  // ------------------------------------------------------------ the support chat
+  function chatBody(ch) {
+    return { chat: (ch.out || []).map((m) => ({ ...m, text: scrub(m.text) })), chatSince: Number(ch.since) || 0, chatSeen: Number(ch.seen) || 0, agentBusy: !!ch.busy };
+  }
+  async function chatBack(ch, r) {
+    chatAt = Date.now();
+    if (r.hot) chatHot = Date.now() + 120000;
+    const sent = (ch.out || []).map((m) => m.uid);
+    if (!Array.isArray(r.chat)) return;                              // a tracker older than the chat
+    if (sent.length || r.chat.length) await local('POST', '/api/desktop/chat', { sent, incoming: r.chat }, 10000);
+  }
+  async function chatSwap() {
+    if (OFF || stopped || chatting || syncing || Date.now() < chatRest) return;
+    chatting = true;
+    try {
+      const ch = await local('GET', '/api/desktop/chat', undefined, 10000);
+      const r = await call('/api/chat', chatBody(ch), 20000);
+      await chatBack(ch, r);
+    } catch (e) {
+      chatRest = Date.now() + 30000;                                 // no internet: the next sync tries again
+      say(`chat: ${e.message}`);
+    } finally {
+      chatting = false;
+    }
+  }
+
   // a sync now, after the one under way (commands are run from inside a sync): before closing for a restart or update
   async function flush(ms = 15000) {
     const end = Date.now() + ms;
@@ -569,6 +601,8 @@ module.exports = function tracker(o) {
     timers.push(setInterval(async () => {
       let r = null;
       try { r = await local('GET', '/api/desktop/ping', undefined, 4000); } catch { return; }
+      const c = (r && r.chat) || {};
+      if (!OFF && (c.out > 0 || ((c.hot || Date.now() < chatHot) && Date.now() - chatAt > 8000))) chatSwap();
       if (!r || !r.want) return;
       if (r.want === 'check') check(true).then((t) => note('update', `looked for updates: ${t}`)).catch(() => {});
       if (r.want === 'restart-update') {

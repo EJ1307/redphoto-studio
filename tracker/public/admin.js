@@ -1,7 +1,9 @@
 // RedPhoto Studio admin: every install, its day, health and activity, and the owner's buttons
-// (Update now, Restart, Send logs, automatic updates). Text from the apps is only ever set as text, never as HTML.
+// (Update now, Restart, Send logs, automatic updates), and the support chat with each studio (its staff and its
+// agent). Text from the apps is only ever set as text, never as HTML.
 (() => {
   const KEY = 'redphoto-admin-pass';
+  const NAME = 'redphoto-admin-name';
   const $ = (id) => document.getElementById(id);
   let pass = sessionStorage.getItem(KEY) || '';
   let data = null;
@@ -86,6 +88,8 @@
       data.installs.length > 1 ? h('button', { class: 'primary', onclick: () => command('all', 'update', 'Update every copy to the newest version now?') }, 'Update all') : null,
     ].filter(Boolean));                                // replaceChildren writes a null as the word "null"
     $('empty').hidden = data.installs.length > 0;
+    const unread = data.installs.reduce((n, i) => n + ((i.chat && i.chat.n) || 0), 0);
+    document.title = `${unread ? `(${unread}) ` : ''}RedPhoto Studio admin`;
     $('list').replaceChildren(...data.installs.map((i) => card(i, r)));
   }
 
@@ -107,6 +111,8 @@
     const errs = i.day && i.day.errors ? i.day.errors.n : 0;
     const title = i.label || s.studio || i.studio || 'RedPhoto Studio';
     const pending = (i.commands || []).filter((c) => !['done', 'failed', 'cancelled'].includes(c.status));
+    const ch = i.chat || null;
+    const from = ch ? (ch.last_role === 'agent' ? 'Their agent' : ch.last_role === 'app' ? 'The app' : `${ch.last_who || 'Staff'} (staff)`) : '';
     const recent = (i.commands || []).slice(0, 3);
 
     const more = h('div', { class: 'more' });
@@ -134,6 +140,8 @@
         h('div', { class: 'row' }, h('span', {}, 'Computers on'),
           h('span', {}, comps.length ? comps.map((c) => `${c.name || 'a computer'}${c.who ? ` (${c.who})` : ''}`).join(', ') : 'none in the last 10 minutes')),
         s.queue ? h('div', { class: 'row' }, h('span', {}, 'Work now'), h('span', {}, queueText(s.queue))) : null,
+        ch ? h('div', { class: 'row' }, h('span', {}, ch.issues ? 'Problem found' : 'New message'),
+          h('span', { class: ch.issues ? 'newmsg bad' : 'newmsg' }, `${from}: ${String(ch.last || '').slice(0, 220)}${String(ch.last || '').length > 220 ? '…' : ''}`)) : null,
         h('div', { class: 'row' }, h('span', {}, 'Last report'), h('span', {}, `${ago(i.last_seen)}${s.app && s.app.started ? `, open since ${s.app.started}` : ''}`)),
         recent.length ? h('div', { class: 'row' }, h('span', {}, 'Your commands'),
           h('span', { class: 'cmds' }, recent.map((c) => h('div', {}, `${CMD[c.kind] || c.kind}: ${STATUS[c.status] || c.status}${c.detail ? `, ${c.detail}` : ''} (${ago(c.updated)})`,
@@ -142,6 +150,7 @@
         h('button', { class: 'primary', disabled: pending.some((c) => c.kind === 'update') || null, onclick: () => command(i.id, 'update', behind ? `Update ${title} to ${rel.version} now? It waits for any print or send to finish, closes the app, puts the new version in and opens it again (2 to 4 minutes).` : `${title} already has the newest version on GitHub. Ask it to look again anyway?`) }, 'Update now'),
         h('button', { onclick: () => command(i.id, 'restart', `Restart RedPhoto Studio on ${i.computer || 'that computer'}? Staff screens pause for about a minute.`) }, 'Restart'),
         h('button', { onclick: () => command(i.id, 'logs') }, 'Send logs'),
+        h('button', { onclick: () => drawer(i, 'chat') }, 'Chat', ch ? h('span', { class: 'badge' }, String(ch.n)) : null),
         h('button', { onclick: () => drawer(i, 'events') }, 'Activity'),
         h('span', { class: 'grow' }),
         more));
@@ -197,24 +206,33 @@
   }
 
   // ------------------------------------------------------------ one install's activity, errors, logs and commands
-  const TABS = [['events', 'Activity'], ['errors', 'Errors'], ['uploads', 'Logs it sent'], ['commands', 'Commands']];
+  const TABS = [['chat', 'Chat'], ['events', 'Activity'], ['errors', 'Errors'], ['uploads', 'Logs it sent'], ['commands', 'Commands']];
   let cur = null;
+  let chatTimer = null;
   function drawer(i, tab) {
     if (openMenu) { openMenu.remove(); openMenu = null; }
+    clearInterval(chatTimer);
+    chatTimer = null;
     cur = i;
     $('d-title').textContent = i.label || (i.state && i.state.studio) || i.studio || 'RedPhoto Studio';
     $('d-sub').textContent = [i.computer, `version ${i.version}`].filter(Boolean).join(' · ');
     $('d-tabs').replaceChildren(...TABS.map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === tab), onclick: () => drawer(i, k) }, t)));
     $('d-body').replaceChildren(h('p', { class: 'muted' }, 'Loading…'));
+    $('drawer').classList.toggle('tall', tab === 'chat');           // the chat fills the drawer, its box at the bottom
     if (!$('drawer').open) $('drawer').showModal();
     show(tab, 0);
   }
   $('d-close').addEventListener('click', () => $('drawer').close());
+  $('drawer').addEventListener('close', () => { clearInterval(chatTimer); chatTimer = null; load().catch(() => {}); });
 
   async function show(tab, before) {
     const i = cur;
     const body = $('d-body');
     try {
+      if (tab === 'chat') {
+        chat(i, body);
+        return;
+      }
       if (tab === 'events') {
         const r = await api(`/api/admin/events?id=${i.id}&before=${before}`);
         const rows = r.events.map((e) => h('div', { class: 'ev' },
@@ -241,6 +259,61 @@
       body.replaceChildren(h('p', { class: 'err' }, e.message));
     }
   }
+  // ------------------------------------------------------------ the support chat with one studio
+  // The studio's agent answers what is sent "To their agent" (from its own picture of the studio); "To staff" shows on
+  // the studio's Support screen only. The app swaps messages every few seconds while this is open.
+  function chat(i, body) {
+    const online = (Date.now() - (utc(i.last_seen)?.getTime() || 0)) < 3 * 60000;
+    let to = 'agent';
+    let last = '';
+    const msgs = h('div', { class: 'msgs' });
+    const text = h('textarea', { rows: '3', placeholder: 'Ask their agent what is wrong, or write to the staff' });
+    const seg = h('div', { class: 'seg' });
+    const drawSeg = () => seg.replaceChildren(...[['agent', 'To their agent'], ['staff', 'To staff']].map(([k, t]) =>
+      h('button', { class: k === to ? 'on' : '', type: 'button', onclick: () => { to = k; drawSeg(); } }, t)));
+    drawSeg();
+    const name = () => localStorage.getItem(NAME) || 'Red Dot';
+    const nameBtn = h('button', { class: 'ghost small', type: 'button', onclick: () => {
+      const n = prompt('Your name as the studio sees it', name());
+      if (n !== null) { localStorage.setItem(NAME, n.trim().slice(0, 60) || 'Red Dot'); nameBtn.textContent = `as ${name()}`; }
+    } }, `as ${name()}`);
+    const send = h('button', { class: 'primary', type: 'submit' }, 'Send');
+    const form = h('form', { class: 'composer' }, text, h('div', { class: 'c-row' }, seg, nameBtn, h('span', { class: 'grow' }),
+      online ? null : h('span', { class: 'muted small' }, 'Offline now: it gets this when it reports again'), send));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!text.value.trim()) return;
+      send.disabled = true;
+      try { await api('/api/admin/chat', { id: i.id, text: text.value, to, name: name() }); text.value = ''; await draw(); }
+      catch (err) { alert(err.message); }
+      finally { send.disabled = false; }
+    });
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit(); });
+    body.replaceChildren(h('div', { class: 'chat' }, msgs, form));
+    const who = (m) => m.side === 'owner' ? [h('b', {}, m.who || 'Red Dot'), m.to_agent ? ' to their agent' : ' to staff']
+      : m.role === 'agent' ? [h('b', { class: 'ag' }, 'Their agent'), m.kind === 'issue' ? h('span', { class: 'tag' }, 'Problem found') : null]
+        : m.role === 'app' ? [h('b', {}, 'The app'), m.kind === 'issue' ? h('span', { class: 'tag' }, 'Problem found') : null]
+          : [h('b', {}, m.who || 'Staff'), m.to_agent ? ' (staff) to their agent' : ' (staff) to you'];
+    const tick = (m) => m.side !== 'owner' ? null : h('span', { class: 'muted' }, m.seen ? '· seen' : m.delivered ? '· delivered' : '· waiting for the app');
+    async function draw() {
+      const r = await api(`/api/admin/chat?id=${i.id}`);
+      const key = JSON.stringify([r.messages.map((m) => [m.id, m.delivered, m.seen]), r.agent_busy]);
+      if (key === last) return;
+      last = key;
+      const atEnd = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 60;
+      const rows = r.messages.map((m) => h('div', { class: `msg ${m.side === 'owner' ? 'mine' : m.role}` },
+        h('div', { class: 'who' }, ...who(m), h('span', { class: 'muted' }, when(m.got)), tick(m)),
+        h('div', { class: 'txt' }, m.text)));
+      if (r.agent_busy) rows.push(h('div', { class: 'typing' }, h('i'), 'Their agent is looking into it'));
+      msgs.replaceChildren(...(rows.length ? rows : [h('p', { class: 'muted' }, 'No messages yet. Ask their agent what is going on, or write to the staff. Problems the app finds by itself show here too.')]));
+      if (atEnd || !msgs.dataset.ready) msgs.scrollTop = msgs.scrollHeight;
+      msgs.dataset.ready = '1';
+    }
+    draw().catch((e) => msgs.replaceChildren(h('p', { class: 'err' }, e.message)));
+    chatTimer = setInterval(() => { if (!document.hidden && cur === i) draw().catch(() => {}); }, 4000);
+    text.focus();
+  }
+
   function page(body, before, rows, none, next) {
     if (!before) body.replaceChildren();
     body.querySelector('.loadmore')?.remove();

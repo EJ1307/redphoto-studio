@@ -103,6 +103,20 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   ahead (unchecked-hash); and a status check must never import rembg (48 s): studio.status uses find_spec.
   Installer tests run the Setup through explorer.exe (outside the Claude app's container, which also hides the
   installer's HKCU uninstall key from the session).
+- Support chat (6 Dec 2026, the owner: "make a chat system where we can talk with their claude or their claude can
+  help us figure out their issue or just tell us the issue like that full chat system"): `app/support.py`, table
+  `chat`, the Support screen (`web/support.html`, every role, red number in the sidebar from /api/counts). One thread
+  per studio: staff, Red Dot (the tracker's admin page, Chat on each card) and the studio's agent. Messages to the
+  agent (staff's "Your agent", the owner's "To their agent") are answered by `agent.ask()` (headless Claude, no tools,
+  plain text) from `support._context()`: version and update state, report.snapshot(), unfinished jobs, error lines,
+  recent activity, the end of the log, bills named in the question, the chat so far. `support.watch()` (thread from
+  server.py, every 5 minutes) tells Red Dot about new error lines, failed jobs, failed checks and a failed update as one
+  `kind='issue'` note, at most once an hour (support-issues.json: conditions told once while they last, errors again
+  after a day); without the agent it posts the raw list. The desktop app carries it: `report.report()['chat']` rides
+  each sync (the Worker's `chatSwap`), and the 3 s ping (`support.ping()`) starts `/api/chat` swaps at once when a
+  message waits and every 8 s while the chat is hot (owner has it open, someone wrote in the last 10 minutes, the
+  agent is writing). Red Dot's messages come in once (remote_id), the studio's go out once (uid). Off switch for the
+  agent: REDPHOTO_SUPPORT_AGENT=0. The self test asks the stand in (fake_claude.py answers {"chat": true}).
 
 ## Rules
 

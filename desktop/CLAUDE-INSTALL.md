@@ -4,7 +4,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## What is in the zip
 
-- `RedPhoto Studio Setup 2.3.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
+- `RedPhoto Studio Setup 2.4.0.exe`: the whole app. Nothing else needs installing on the studio PC: no Python, no
   packages, no model downloads.
 - `RedPhoto Studio guide.pdf`: the same steps for the staff, with pictures.
 - `CLAUDE-INSTALL.md`: this file.
@@ -13,7 +13,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 | Part | Version | Where |
 | --- | --- | --- |
-| The studio app (server, staff screens, customer screen, the studio look) | 2.3.0 | `bundle\app` |
+| The studio app (server, staff screens, customer screen, the studio look) | 2.4.0 | `bundle\app` |
 | Python | 3.12.10 | `bundle\python` (only its own packages; user site-packages are switched off) |
 | Python packages | pillow 12.3.0, numpy 2.5.3, opencv-python-headless 5.0.0.93, scipy 1.18.1, rembg 2.0.85, onnxruntime 1.31.0, reportlab 5.0.1, requests 2.34.2, qrcode 8.2, rawpy 0.28.0 and what they need (`bundle\python\packages.json`) | `bundle\python\Lib\site-packages` |
 | Cut-out model isnet-general-use | 178,648,008 bytes | `bundle\rembg\models\isnet-general-use` (REMBG_HOME) |
@@ -24,7 +24,7 @@ Rule: install everything in this file first, then run the checks at the end, bef
 
 ## Install
 
-1. Run `RedPhoto Studio Setup 2.3.0.exe`. Choose "Only for me" (the default): it installs for the signed in Windows
+1. Run `RedPhoto Studio Setup 2.4.0.exe`. Choose "Only for me" (the default): it installs for the signed in Windows
    user with no administrator needed, so later updates go in by themselves (an "Anyone who uses this computer"
    install asks for an administrator's yes at every update). It makes the "RedPhoto Studio" shortcut on the desktop
    and in the Start menu. Windows may say the publisher is unknown (the installer is not signed): More info, Run anyway.
@@ -90,8 +90,12 @@ By hand: run a newer `RedPhoto Studio Setup <version>.exe` over it. The data fol
 6. Approve and print to "Microsoft Print to PDF" once to see the print path works; the logo sits bottom right.
 7. Settings, Gemini says "Connected" with the model's name. A group photo's note then says "face glow, background
    changed by Gemini" (or "Gemini not used" with the reason, and our own clean-up).
-8. Settings, Updates and support shows version 2.3.0 and "Last report" a minute ago or less. On the tracker's admin
+8. Settings, Updates and support shows version 2.4.0 and "Last report" a minute ago or less. On the tracker's admin
    page the studio shows as online with today's numbers.
+9. Support (sidebar): choose Your agent, write "Is anything wrong today?", Send. "Your agent is looking into it" shows,
+   then an answer within two minutes (the agent needs the Claude sign in, Help menu). On the tracker's admin page,
+   Chat on the studio's card shows the same messages; a message sent from there "To staff" shows on Support with a red
+   number within a minute.
 
 If the app says the server did not start: another RedPhoto Studio may already use port 8460 (close it), or read the
 server log.

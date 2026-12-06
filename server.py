@@ -140,6 +140,8 @@ def main():
     for r in runners:
         r.start()
     threading.Thread(target=housekeeping, args=(stop,), name='housekeeping', daemon=True).start()
+    from app import support
+    support.start(stop)                          # tells Red Dot when something goes wrong (the support chat)
     print(f'\nRedPhoto Studio is running. Data folder: {HOME}')
     print(f'  On this PC:      http://localhost:{port}')
     for ip in lan_ips():

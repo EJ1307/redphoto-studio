@@ -146,8 +146,10 @@ def report(since=0, esince=0, boot='', limit=200):
     rows = q("""SELECT e.id, e.t, e.kind, e.text, e.who, o.bill_no FROM events e LEFT JOIN orders o ON o.id=e.order_id
                 WHERE e.id > ? ORDER BY e.id LIMIT ?""", (since, int(limit)))
     top = q1('SELECT MAX(id) n FROM events') or {}
+    from . import support
     return {'boot': BOOT, 'events': [_line(e) for e in rows], 'more': bool(rows) and rows[-1]['id'] < (top.get('n') or 0),
-            'last': top.get('n') or 0, 'errors': errors_since(int(esince or 0)), 'snapshot': snapshot(), 'time': now_s()}
+            'last': top.get('n') or 0, 'errors': errors_since(int(esince or 0)), 'snapshot': snapshot(), 'time': now_s(),
+            'chat': support.outbox()}
 
 
 def busy():

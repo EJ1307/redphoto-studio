@@ -220,6 +220,9 @@ CREATE TABLE IF NOT EXISTS staff(id INTEGER PRIMARY KEY, name TEXT, roles TEXT, 
 CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY, token TEXT UNIQUE, name TEXT, home TEXT, alerts INTEGER DEFAULT 1,
   ip TEXT, ua TEXT, created_at TEXT, last_seen TEXT, staff_id INTEGER, page TEXT, order_id INTEGER, signout_at TEXT);
 CREATE TABLE IF NOT EXISTS station_log(id INTEGER PRIMARY KEY, station INTEGER, session_id INTEGER, start TEXT, end TEXT);
+CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY, uid TEXT UNIQUE, remote_id INTEGER UNIQUE, side TEXT, role TEXT,
+  who TEXT, to_agent INTEGER DEFAULT 0, kind TEXT DEFAULT 'chat', text TEXT, t TEXT, sent INTEGER DEFAULT 0,
+  seen INTEGER DEFAULT 0, reply_to INTEGER, staff_id INTEGER);
 CREATE INDEX IF NOT EXISTS ix_photos_session ON photos(session_id);
 CREATE INDEX IF NOT EXISTS ix_station_log ON station_log(station, start);
 CREATE INDEX IF NOT EXISTS ix_orders_status ON orders(status);

@@ -17,6 +17,23 @@ What it shows, per copy (each reports every minute, `desktop/tracker.cjs` in the
 Buttons: Update now, Restart, Send logs, Activity; More has automatic updates on or off, Look for an update now, a name
 for the copy, and Take off this list. Update all appears when there is more than one copy.
 
+## Chat with each studio (its agent and its staff)
+
+Press Chat on a copy's card (a red number shows unread messages, and the page's tab title counts them all). One thread
+per studio, the same one its staff see on the Support screen in the app:
+
+- **To their agent**: the studio's agent (Claude on the studio's own computer, on the studio's Claude plan) answers from
+  a fresh picture of the studio: version and update state, the day, the work in the queue, the system check, stuck work,
+  error lines, recent activity, the end of the log, any bill number named in the question. It cannot run or change
+  anything. Its answer comes back in a minute or two (the app carries messages every few seconds while the chat is open).
+- **To staff**: shows on the Support screen with a sound and a red number; the agent does not answer.
+- The staff can ask their agent or write to you from the Support screen; you see all of it.
+- **Problem found**: when something goes wrong (a new error line, stuck work, a failed check or update) the studio's
+  agent writes what happened, the likely cause and what to do, at most once an hour; the card shows it in red.
+- Your messages show waiting for the app, delivered, then seen. "as Red Dot" under the box sets the name the studio sees.
+
+Phone numbers, email addresses and keys are blanked from the studio's messages on the way. Kept a year.
+
 ## Updates need one read only GitHub key (once)
 
 Installers are releases of the private repo EJ1307/redphoto-studio. The Worker reads them with a key kept as a Cloudflare
@@ -48,4 +65,4 @@ and Update now answers with that reason.
 - Local test: `npx wrangler dev --local --port 8790` with `.dev.vars` (TRACKER_PASS_SHA256 of `local-test-pass`,
   GITHUB_TOKEN=fake-token-for-tests, GITHUB_API pointing at a stand in for GitHub).
 - New passcode without a code change: `npx wrangler secret put TRACKER_PASS_SHA256` with the SHA-256 of the new one.
-- Data kept: activity 60 days, errors 30 days, the last 6 log uploads per copy, commands 90 days.
+- Data kept: activity 60 days, errors 30 days, the last 6 log uploads per copy, commands 90 days, chat a year.

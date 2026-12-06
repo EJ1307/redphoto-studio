@@ -21,6 +21,12 @@ if mode == 'bad':
     sys.exit(0)
 if mode == 'slow':
     time.sleep(600)
+if d.get('chat'):                       # the support chat (app/support.py): a plain answer naming what it was asked
+    p = d.get('prompt') or ''
+    asked = p.rsplit('=== ', 1)[-1].strip().splitlines()
+    saw = 'system check' if '"checks": [{' in p else 'no check'
+    print(f"Stand in agent: I read the studio's picture ({saw}). About {' / '.join(asked[1:3])[:160]}")
+    sys.exit(0)
 rows = []
 for i in range(int(d.get('count', 1))):
     rows.append({'n': i + 1, 'exposure': 0.1 if i % 2 else 0.0, 'contrast': 0.05, 'highlights': -0.1, 'shadows': 0.1, 'warmth': 0.02,

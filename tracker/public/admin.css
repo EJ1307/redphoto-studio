@@ -95,6 +95,8 @@ button.danger { color: var(--bad); }
 .empty { color: var(--text-2); }
 
 dialog#drawer { width: min(900px, 96vw); max-height: 88vh; padding: 0; border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 20px 60px rgba(20, 20, 15, .2); }
+dialog#drawer[open] { display: flex; flex-direction: column; }
+dialog#drawer.tall { height: 88vh; }
 dialog#drawer::backdrop { background: rgba(20, 20, 15, .25); }
 .d-head { display: flex; gap: 12px; align-items: flex-start; padding: 18px 20px 6px; }
 .d-head > div { flex: 1; min-width: 0; }
@@ -103,7 +105,7 @@ dialog#drawer::backdrop { background: rgba(20, 20, 15, .25); }
 .tabs { display: flex; gap: 4px; padding: 6px 16px 10px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { border-color: transparent; background: transparent; color: var(--text-2); padding: 7px 12px; }
 .tabs button[aria-selected='true'] { background: var(--brand-soft); color: var(--brand-2); }
-.d-body { padding: 12px 20px 20px; overflow: auto; max-height: calc(88vh - 120px); }
+.d-body { flex: 1 1 auto; min-height: 0; padding: 12px 20px 20px; overflow: auto; }
 .ev { display: grid; grid-template-columns: 128px 92px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .ev:last-child { border-bottom: 0; }
 .ev .t { color: var(--text-3); font-size: 13px; white-space: nowrap; }
@@ -114,3 +116,34 @@ dialog#drawer::backdrop { background: rgba(20, 20, 15, .25); }
 @media (max-width: 640px) { .ev { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 pre.log { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, Consolas, monospace; background: var(--bg); border-radius: var(--r); padding: 12px; }
 .loadmore { margin-top: 12px; }
+
+/* the support chat */
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; margin-left: 7px; padding: 0 5px; border-radius: 99px; background: var(--red); color: #fff; font-size: 11.5px; font-weight: 600; }
+.newmsg { color: var(--ink); }
+.newmsg.bad { color: var(--bad); }
+.chat { display: flex; flex-direction: column; height: 100%; min-height: 300px; }
+.chat .msgs { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 6px 2px 12px; }
+.msg { max-width: 82%; display: grid; gap: 3px; }
+.msg .who { font-size: 12.5px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.msg .who b { font-weight: 500; color: var(--ink); }
+.msg .who b.ag { color: #a24e30; }
+.msg .txt { padding: 9px 13px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; }
+.msg.mine { align-self: flex-end; }
+.msg.mine .who { justify-content: flex-end; }
+.msg.mine .txt { background: var(--brand-soft); border-color: #cfdcf8; }
+.msg.agent .txt { background: #fcece2; border-color: #f0d0bd; }
+.msg.app { align-self: center; max-width: 92%; }
+.msg.app .txt { background: transparent; border-style: dashed; color: var(--text-2); font-size: 13.5px; }
+.tag { font-size: 11.5px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: var(--bad-bg); color: var(--bad); }
+.typing { color: #a24e30; font-size: 13.5px; display: flex; gap: 8px; align-items: center; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: #d97757; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.composer { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.composer textarea { width: 100%; min-height: 70px; max-height: 200px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: var(--r); font: inherit; background: var(--paper); }
+.composer textarea:focus { outline: 2px solid var(--brand); outline-offset: 1px; }
+.c-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.c-row .grow { flex: 1; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r); background: var(--soft); border: 1px solid var(--line); }
+.seg button { padding: 6px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 13.5px; }
+.seg button.on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgba(20, 20, 15, .1); }
+@media (max-width: 640px) { .msg { max-width: 94%; } }

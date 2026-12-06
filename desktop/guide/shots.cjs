@@ -22,18 +22,23 @@ fs.mkdirSync(DATA, { recursive: true });
 const server = spawn(path.join(B, 'python', 'python.exe'), [path.join(B, 'app', 'server.py'), '--port', String(PORT)], {
   cwd: path.join(B, 'app'), stdio: 'ignore', windowsHide: true,
   env: { ...process.env, REDPHOTO_HOME: DATA, REDPHOTO_EYES: '0', REDPHOTO_PARENT_PID: String(process.pid), PYTHONNOUSERSITE: '1',
-    PYTHONIOENCODING: 'utf-8', REMBG_HOME: path.join(B, 'rembg'), REDPHOTO_DESKTOP_KEY: 'guide-desktop-key' },
+    PYTHONIOENCODING: 'utf-8', REMBG_HOME: path.join(B, 'rembg'), REDPHOTO_DESKTOP_KEY: 'guide-desktop-key',
+    // never the studio's or our Claude plan for a picture: the stand in answers if anything asks the agent
+    REDPHOTO_FAKE_CLAUDE: path.join(__dirname, '..', '..', 'tools', 'fake_claude.py') },
 });
-// what the desktop app tells the screens about updates (as tracker.cjs sends it), for the Updates and support picture
-const deskState = () => new Promise((resolve, reject) => {
-  const now = new Date(Date.now() - 4 * 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ');
-  const body = JSON.stringify({ version: require('../package.json').version, auto: true,
-    update: { state: 'idle', version: '', progress: 0, error: '', forced: false, checked: now }, tracker: { at: now, ok: true } });
-  const req = http.request(`${URL}/api/desktop/state`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desktop-Key': 'guide-desktop-key',
-    'Content-Length': Buffer.byteLength(body) } }, (res) => { res.resume(); res.statusCode === 200 ? resolve() : reject(new Error(`desktop state ${res.statusCode}`)); });
+// what the desktop app tells the server (as tracker.cjs does): the update state, Red Dot's chat messages
+const desk = (p, data) => new Promise((resolve, reject) => {
+  const body = JSON.stringify(data);
+  const req = http.request(`${URL}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Desktop-Key': 'guide-desktop-key',
+    'Content-Length': Buffer.byteLength(body) } }, (res) => { res.resume(); res.statusCode === 200 ? resolve() : reject(new Error(`${p} ${res.statusCode}`)); });
   req.on('error', reject);
   req.end(body);
 });
+const deskState = () => {
+  const now = new Date(Date.now() - 4 * 60000 - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ');
+  return desk('/api/desktop/state', { version: require('../package.json').version, auto: true,
+    update: { state: 'idle', version: '', progress: 0, error: '', forced: false, checked: now }, tracker: { at: now, ok: true } });
+};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const up = async () => { for (let i = 0; i < 150; i++) { const ok = await new Promise((r) => http.get(`${URL}/login`, (res) => { res.resume(); r(true); }).on('error', () => r(false))); if (ok) return; await wait(400); } throw new Error('no server'); };
 
@@ -108,6 +113,14 @@ app.whenReady().then(async () => {
     await win.loadURL(`${URL}/settings`).catch(() => {});
     await wait(3000);
     await shot(win, '8 updates', section('Updates and support'));
+    // Support: a staff message to Red Dot and Red Dot's answer (no agent call for the picture)
+    await win.webContents.executeJavaScript(`fetch('/api/support/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'The printer at the front desk shows offline and bills are not printing.', to: 'support' }) }).then((r) => r.ok)`);
+    await desk('/api/desktop/chat', { sent: [], incoming: [{ id: 1, uid: 'guide000000001', who: 'Red Dot', to_agent: 0,
+      text: 'Thanks for telling us. Switch the printer off and on once. Next time choose Your agent: it looks at the studio and answers in a minute.' }] });
+    await win.loadURL(`${URL}/support`).catch(() => {});
+    await wait(3000);
+    await shot(win, '9 support', `() => document.querySelector('.chatbox')`, 6);
     console.log('ok');
   } catch (e) {
     console.error(e.message);

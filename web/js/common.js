@@ -101,6 +101,7 @@ const SF = (() => {
     report: '<path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     screen: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+    support: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
   };
   function icon(name) {
@@ -170,6 +171,7 @@ const SF = (() => {
       h('div', { class: 'side-foot' },
         upd,
         h('nav', { class: 'nav' },
+          h('a', { href: '/support', class: active === '/support' ? 'active' : '' }, icon('support'), 'Support', counts.support = h('span', { class: 'count hide' })),
           h('a', { href: '#', onclick: e => { e.preventDefault(); nameComputer(me, false); } }, icon('screen'), h('span', { class: 'ellipsis' }, me.device.name || 'Name this computer')),
           areas.has('settings') ? h('a', { href: '/settings', class: active === '/settings' ? 'active' : '' }, icon('settings'), 'Settings') : null),
         h('button', { class: 'me', title: 'Switch person', onclick: switchPerson },
@@ -204,7 +206,7 @@ const SF = (() => {
     const body = h('div', { class: 'page-body scroll' }, page);
     document.body.prepend(h('div', { class: 'shell' }, side, h('div', { class: 'main' }, bar, ph, body)));
     const found = links.find(l => l[0] === active);
-    document.title = (found ? found[2] : active === '/settings' ? 'Settings' : 'Today') + ' \u00b7 RedPhoto Studio';
+    document.title = (found ? found[2] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : 'Today') + ' \u00b7 RedPhoto Studio';
     // red numbers, and a sound when work arrives for this computer
     const alertFor = me.device.home || (active || '/').slice(1);
     const said = { cashier: 'A customer is waiting at the cashier', agent: 'Edits are ready to check', pickup: 'An order is ready to hand over' };
@@ -217,6 +219,9 @@ const SF = (() => {
         if (before && said[alertFor] && (c[alertFor] || 0) > (before[alertFor] || 0) && areas.has(alertFor)) {
           if (me.device.alerts) chime();
           toast(said[alertFor]);
+        } else if (before && active !== '/support' && (c.support || 0) > (before.support || 0)) {
+          if (me.device.alerts) chime();
+          toast('A new message in Support');
         }
         before = c;
       } catch (e) { }

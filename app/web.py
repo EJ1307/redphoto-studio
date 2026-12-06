@@ -26,7 +26,8 @@ from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB
                      session_dir, set_secret, settings, station_by_id, today_s, tx, x)
 
 PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'agent.html',
-         '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html'}
+         '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html',
+         '/support': 'support.html'}
 OPEN_PAGES = {'/screen', '/login'}
 ROUTES = []
 _fails = {'n': 0, 'until': 0.0}
@@ -308,8 +309,28 @@ def api_counts(h, m, b, qs):
     c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
     stuck = q1("SELECT COUNT(DISTINCT order_id) n FROM jobs WHERE status IN ('failed','waiting')")['n']
     cust = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (today_s(),))['n']
+    from . import support
     return {'cashier': c['cashier'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
-            'desk': desk_view()}
+            'support': support.unread(), 'desk': desk_view()}
+
+
+# ---------------------------------------------------------------- support chat with Red Dot and your agent (app/support.py)
+# Every signed in person can read and write it (no area): the staff are the ones who meet the problems.
+
+@route('GET', '/api/support/chat')
+def api_support_chat(h, m, b, qs):
+    from . import support
+    if (qs.get('seen') or ['0'])[0] == '1':
+        support.mark_seen()
+    return support.view()
+
+
+@route('POST', '/api/support/chat')
+def api_support_post(h, m, b, qs):
+    from . import support
+    me = h.staff() or {}
+    mid = support.from_staff(b.get('text'), b.get('to') != 'support', me.get('name') or 'Staff', me.get('id'))
+    return {'ok': True, 'id': mid}
 
 
 # ---------------------------------------------------------------- customer screen (open, one station only)
@@ -1322,10 +1343,31 @@ def api_desktop_state(h, m, b, qs):
 
 @route('GET', '/api/desktop/ping', auth=False)
 def api_desktop_ping(h, m, b, qs):
-    """Every few seconds from the desktop app: a button someone pressed on a screen (Restart to update, Look for updates)."""
+    """Every few seconds from the desktop app: a button someone pressed on a screen (Restart to update, Look for updates),
+    and whether the support chat has something to carry now."""
     _desktop(h)
+    from . import support
     want, DESK['want'] = DESK['want'], None
-    return {'want': want}
+    return {'want': want, 'chat': support.ping()}
+
+
+@route('GET', '/api/desktop/chat', auth=False)
+def api_desktop_chat_out(h, m, b, qs):
+    """The support chat's new messages for Red Dot (the desktop app takes them to the tracker)."""
+    _desktop(h)
+    from . import support
+    return support.outbox()
+
+
+@route('POST', '/api/desktop/chat', auth=False)
+def api_desktop_chat_in(h, m, b, qs):
+    """The desktop app's answer: which messages reached the tracker, Red Dot's new ones. look: run the look for
+    problems now (the self test)."""
+    _desktop(h)
+    from . import support
+    if b.get('look'):
+        return {'ok': True, 'found': support.watch(force=True)}
+    return support.carried(b.get('sent'), b.get('incoming'))
 
 
 @route('POST', '/api/desktop/request', area='settings')

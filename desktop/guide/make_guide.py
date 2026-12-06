@@ -24,6 +24,7 @@ ITEMS = [
     ('Connect Gemini once', 'Help  >  Connect Gemini  >  paste the key  >  Connect', '6 gemini.png'),
     ('Other computers and the customer screen', 'Settings  >  Connect a computer', '7 connect a computer.png'),
     ('Updates come by themselves', 'Settings  >  Updates and support  >  Restart to update (when one is ready)', '8 updates.png'),
+    ('Something not working? Ask for help', 'Support  >  Your agent or Red Dot  >  write what is wrong  >  Send', '9 support.png'),
 ]
 
 

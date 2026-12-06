@@ -620,6 +620,7 @@ def main():
         p2 = app.s.get(f'{app.base}/api/desktop/ping', headers=dk).json()
         check('the screens show a ready update, and Restart to update reaches the desktop app once', desk.get('update', {}).get('state') == 'ready'
               and rq.ok and p1.get('want') == 'restart-update' and p2.get('want') is None, (desk, rq.text[:80], p1, p2))
+        support_chat(app, dk)
         log_errors = [l for l in open(os.path.join(home, 'logs', 'redphoto-studio.log'), encoding='utf-8') if ' ERROR ' in l]
         check('no unexpected errors in the log', not log_errors, log_errors[:2])
     except Exception as e:
@@ -639,6 +640,66 @@ def main():
     else:
         print('test data kept in', home)
     sys.exit(1 if bad else 0)
+
+
+def support_chat(app, dk):
+    """The support chat (6 Dec 2026): staff and Red Dot ask the studio's agent, the desktop app carries the messages,
+    and the studio tells Red Dot when something goes wrong."""
+    def until(fn, secs=60):
+        end = time.time() + secs
+        while time.time() < end:
+            v = fn()
+            if v:
+                return v
+            time.sleep(0.4)
+        return None
+    desk = lambda p, body=None: (app.s.post(f'{app.base}{p}', json=body, headers=dk) if body is not None else app.s.get(f'{app.base}{p}', headers=dk)).json()
+    check('the chat is closed to screens without the desktop key', app.s.get(f'{app.base}/api/desktop/chat').status_code == 403)
+    bill = next((o['bill_no'] for o in app.j('/api/orders').get('orders', []) if o.get('bill_no')), None)
+    ask = app.post('/api/support/chat', {'text': f'The printer did not print bill {bill or "RP0000"}. Call me on 98765 43210', 'to': 'agent'})
+    mid = ask.json().get('id') if ask.ok else None
+    ans = until(lambda: [m for m in app.j('/api/support/chat')['messages'] if m['role'] == 'agent' and m['reply_to'] == mid])
+    check('a staff question gets an answer from your agent', ask.ok and bool(ans) and 'Stand in agent' in ans[0]['text'] and 'system check' in ans[0]['text'],
+          (ask.text[:120], app.j('/api/support/chat')['messages'][-2:]))
+    note = app.post('/api/support/chat', {'text': 'Hello Red Dot, the receipt printer is slow', 'to': 'support'})
+    time.sleep(1.5)
+    msgs = app.j('/api/support/chat')['messages']
+    check('a message to Red Dot only gets no agent answer', note.ok and not any(m['reply_to'] == note.json().get('id') for m in msgs), msgs[-2:])
+    out = desk('/api/desktop/chat')
+    texts = ' '.join(m['text'] for m in out['out'])
+    check('the chat goes out to Red Dot with the phone number blanked', len(out['out']) == 3 and '98765' not in texts and '[hidden]' in texts
+          and out['out'][1]['reply_to'] == out['out'][0]['uid'] and out['since'] == 0, out)
+    p = desk('/api/desktop/ping')
+    check('the desktop app hears there is something to carry, and that a talk is under way', p['chat']['out'] == 3 and p['chat']['hot'], p)
+    inc = [{'id': 5, 'uid': 'ownermsg00001', 'who': 'Red Dot', 'to_agent': 1, 'text': 'Why did the printer stop? Look at the errors.'},
+           {'id': 6, 'uid': 'ownermsg00002', 'who': 'Eden at Red Dot', 'to_agent': 0, 'text': 'Hello team, an update comes tonight.'}]
+    r1 = desk('/api/desktop/chat', {'sent': [m['uid'] for m in out['out']], 'incoming': inc})
+    r2 = desk('/api/desktop/chat', {'sent': [], 'incoming': inc})
+    check("Red Dot's messages come in once, even when carried twice", r1.get('got') == 2 and r2.get('got') == 0, (r1, r2))
+    out2 = desk('/api/desktop/chat')
+    check('carried messages are not sent again, and the newest of Red Dot is remembered', all(m['uid'] not in [o['uid'] for o in out['out']] for m in out2['out'])
+          and out2['since'] == 6 and out2['seen'] == 0, out2)
+    ans2 = until(lambda: [m for m in app.j('/api/support/chat')['messages'] if m['role'] == 'agent' and 'Why did the printer stop' in m['text']])
+    check("your agent answers Red Dot's question (and the staff message is left to the staff)", bool(ans2)
+          and sum(1 for m in app.j('/api/support/chat')['messages'] if m['role'] == 'agent') == 2, app.j('/api/support/chat')['messages'][-3:])
+    c = app.j('/api/counts')
+    check('the sidebar counts the new messages', c.get('support', 0) >= 3, c.get('support'))
+    app.j('/api/support/chat?seen=1')
+    c2 = app.j('/api/counts')
+    check('opening Support marks them seen, and Red Dot hears it', c2.get('support') == 0 and desk('/api/desktop/chat')['seen'] == 6, (c2.get('support'), desk('/api/desktop/chat')))
+    # something goes wrong: the studio tells Red Dot by itself
+    app.s.post(f'{app.base}/api/desktop/state', json={'version': '2.4.0', 'update': {'state': 'error', 'error': 'GitHub answered 502'}}, headers=dk)
+    found = desk('/api/desktop/chat', {'look': True}).get('found') or []
+    issue = until(lambda: [m for m in app.j('/api/support/chat')['messages'] if m['kind'] == 'issue'])
+    check('a problem is told to Red Dot as a note from your agent', any('GitHub answered 502' in f for f in found) and bool(issue)
+          and issue[0]['role'] == 'agent' and 'Stand in agent' in issue[0]['text'], (found, issue))
+    again = desk('/api/desktop/chat', {'look': True}).get('found') or []
+    time.sleep(1)
+    check('the same problem is not told twice', not any('GitHub answered 502' in f for f in again)
+          and len([m for m in app.j('/api/support/chat')['messages'] if m['kind'] == 'issue']) == 1, again)
+    app.s.post(f'{app.base}/api/desktop/state', json={'version': '2.4.0', 'update': {'state': 'idle'}}, headers=dk)
+    page = app.get('/support')
+    check('the Support screen opens for staff', page.status_code == 200 and 'Your agent' in page.text, page.status_code)
 
 
 def multi_person(app, hot, home):

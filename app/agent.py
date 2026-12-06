@@ -196,6 +196,71 @@ def review(images, extra=''):
     return _parse(result.get('result') or '', n)
 
 
+def ask(prompt, system, timeout=150):
+    """A plain text answer, for the support chat (app/support.py): no photos, no tools. Raises ClaudeUnavailable like
+    review() when Claude cannot answer (plan limit, signed out, not installed, too slow)."""
+    ed = settings()['editing']
+    until = limited()
+    if until:
+        raise ClaudeUnavailable(f'Claude plan limit until {until.strftime("%H:%M")}')
+    t0 = time.time()
+    fake = os.environ.get('REDPHOTO_FAKE_CLAUDE')
+    if fake:
+        import sys
+        try:
+            r = subprocess.run([sys.executable, '-I', fake], input=json.dumps({'chat': True, 'prompt': prompt}), capture_output=True,
+                               text=True, encoding='utf-8', timeout=timeout)
+        except subprocess.TimeoutExpired:
+            raise ClaudeUnavailable(f'Claude took longer than {timeout:g} s')
+        both = r.stdout + r.stderr
+        if any(w in both.lower() for w in LIMIT_WORDS):
+            _note_limit(both)
+            raise ClaudeUnavailable('Claude plan limit reached')
+        if r.returncode or not r.stdout.strip():
+            raise ClaudeUnavailable(f'stand in failed: {r.stderr[-200:]}')
+        return r.stdout.strip()
+    cli = claude_cli()
+    if not cli:
+        raise ClaudeUnavailable('Claude is not installed on this PC')
+    msg = {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'text', 'text': prompt}]}}
+    cmd = [cli, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+           '--system-prompt', system, '--disable-slash-commands', '--strict-mcp-config', '--setting-sources', '',
+           '--no-session-persistence', '--tools', '']
+    if ed.get('model'):
+        cmd += ['--model', ed['model']]
+    try:
+        r = subprocess.run(cmd, input=json.dumps(msg) + '\n', capture_output=True, text=True, encoding='utf-8', errors='replace',
+                           timeout=timeout, cwd=HOME,
+                           creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0) if os.name == 'nt' else 0)
+    except subprocess.TimeoutExpired:
+        raise ClaudeUnavailable(f'Claude took longer than {timeout:g} s')
+    both = (r.stdout or '') + (r.stderr or '')
+    if any(w in both.lower() for w in LIMIT_WORDS):
+        until = _note_limit(both)
+        raise ClaudeUnavailable(f'Claude plan limit until {until.strftime("%H:%M")}')
+    result = None
+    for line in (r.stdout or '').splitlines():
+        try:
+            d = json.loads(line)
+        except Exception:
+            continue
+        if d.get('type') == 'result':
+            result = d
+    if r.returncode or not result:
+        low = both.lower()
+        if 'login' in low or 'auth' in low or 'credential' in low:
+            raise ClaudeUnavailable('Claude is signed out on this PC')
+        raise ClaudeUnavailable(f'Claude exited {r.returncode}: {both[-300:]}')
+    _usage(result, time.time() - t0, 0)
+    if result.get('is_error'):
+        raise ClaudeUnavailable(f'Claude error: {str(result.get("result"))[:200]}')
+    text = str(result.get('result') or '').strip()
+    if not text:
+        raise ClaudeUnavailable('Claude gave an empty answer')
+    log.info('Claude answered a support message in %.1f s', time.time() - t0)
+    return text
+
+
 def status():
     """For the health page: is Claude usable right now?"""
     if os.environ.get('REDPHOTO_FAKE_CLAUDE'):

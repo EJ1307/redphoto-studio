@@ -12,6 +12,9 @@
 //   POST /api/update    the newest release and a fresh download address for its installer (GitHub, private repo;
 //                       the Worker's GITHUB_TOKEN secret reads it, the app never holds a GitHub key)
 //   POST /api/logs      the app's full recent logs, when the owner asks for them
+//   POST /api/chat      the support chat between syncs, while a conversation is under way: the studio's new
+//                       messages (staff, its agent, the agent's issue notes) in, the owner's new ones back out
+//                       (the sync carries the same exchange every minute; see chatSwap)
 // The owner's page (passcode, Bearer):
 //   GET  /api/admin/installs            every install with its last report
 //   GET  /api/admin/events?id=&before=  one install's activity, newest first
@@ -23,6 +26,9 @@
 //   POST /api/admin/auto      {id, on}            automatic updates for that install
 //   POST /api/admin/label     {id, label}         a name for the install ("Paramount front desk")
 //   POST /api/admin/forget    {id}                takes an install and everything it sent off the list
+//   GET  /api/admin/chat?id=          the support chat with that install (marks the studio's messages read)
+//   POST /api/admin/chat      {id, text, to, name}  a message to that studio: to 'agent' (its agent answers, staff
+//                                                   see it too) or 'staff' (the Support screen only)
 //   GET  /api/admin/release?fresh=1               what GitHub has as the newest release
 // The tables make themselves on first use. Only the passcode's SHA-256 is here; the Worker variable
 // TRACKER_PASS_SHA256 replaces it. Five wrong passcodes an hour shut that address out for the hour.
@@ -46,6 +52,9 @@ const MAX_SYNC = 400_000;
 const MAX_LOGS = 1_500_000;
 const FEED_MINUTES = 5;
 const KINDS = ['update', 'restart', 'logs', 'check'];
+const KEEP_CHAT_DAYS = 365;
+const MAX_MSG = 4000;
+const MAX_CHAT = 200_000;
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS installs (
@@ -72,6 +81,18 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS uploads (
     id INTEGER PRIMARY KEY AUTOINCREMENT, install_id TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')),
     version TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, body TEXT NOT NULL DEFAULT '')`,
+  // the support chat (6 Dec 2026, the owner: "make a chat system where we can talk with their claude or their claude
+  // can help us figure out their issue or just tell us the issue"): side 'owner' from this page, 'studio' from the
+  // app (role staff, agent or app); uid is the sender's own id so a message sent twice is kept once
+  `CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, install_id TEXT NOT NULL, uid TEXT NOT NULL, side TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', to_agent INTEGER NOT NULL DEFAULT 0,
+    kind TEXT NOT NULL DEFAULT 'chat', text TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '',
+    got TEXT NOT NULL DEFAULT (datetime('now')), delivered TEXT NOT NULL DEFAULT '', seen TEXT NOT NULL DEFAULT '',
+    read_owner INTEGER NOT NULL DEFAULT 0, reply_to TEXT NOT NULL DEFAULT '', UNIQUE(install_id, uid))`,
+  `CREATE INDEX IF NOT EXISTS messages_install ON messages(install_id, id)`,
+  `CREATE TABLE IF NOT EXISTS chat_state (install_id TEXT PRIMARY KEY, owner_open TEXT NOT NULL DEFAULT '',
+    agent_busy INTEGER NOT NULL DEFAULT 0, busy_at TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS feed (k TEXT PRIMARY KEY, v TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')))`,
   `CREATE TABLE IF NOT EXISTS bad_tries (ip TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')))`,
 ];
@@ -228,6 +249,66 @@ async function feed(env: Env, fresh = false): Promise<Feed> {
 }
 const latestOf = (f: Feed) => (f.release && f.release.version && f.release.asset ? { version: f.release.version, notes: f.release.notes.slice(0, 600), size: f.release.asset.size, published: f.release.published } : null);
 
+// ---------------------------------------------------------------- the support chat
+
+const ROLES = ['staff', 'agent', 'app'];
+const uidOk = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+/** A message's text: control characters out, the studio's side blanked like every other line (owner's kept as typed). */
+const msgText = (v: unknown, blank: boolean) => {
+  if (typeof v !== 'string') return '';
+  const t = v.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f]/g, ' ').trim().slice(0, MAX_MSG);
+  return blank ? scrub(t) : t;
+};
+
+/** The chat part of a sync or a /api/chat call. The app sends its new messages (chat), the newest owner message it
+ *  has kept (chatSince: those are now delivered), the newest one a person at the studio has seen (chatSeen) and
+ *  whether its agent is writing (agentBusy). It gets back the owner's messages after chatSince and `hot` (the owner
+ *  has the chat open, or wrote in the last 10 minutes): the app then swaps every few seconds. Null for an app older
+ *  than the chat (2.3.x), which sends none of this. */
+async function chatSwap(db: D1Database, id: string, b: Record<string, unknown>) {
+  if (typeof b.chatSince !== 'number') return null;
+  const since = Number.isSafeInteger(b.chatSince) && (b.chatSince as number) > 0 ? (b.chatSince as number) : 0;
+  const seen = Number.isSafeInteger(b.chatSeen) && (b.chatSeen as number) > 0 ? (b.chatSeen as number) : 0;
+  const stmts: D1PreparedStatement[] = [];
+  for (const m of (Array.isArray(b.chat) ? b.chat : []).slice(0, 50)) {
+    if (!m || typeof m !== 'object') continue;
+    const x = m as Record<string, unknown>;
+    const text = msgText(x.text, true);
+    if (!uidOk(x.uid) || !text) continue;
+    const role = ROLES.includes(String(x.role)) ? String(x.role) : 'app';
+    stmts.push(db.prepare(`INSERT OR IGNORE INTO messages (install_id, uid, side, role, who, to_agent, kind, text, at, reply_to)
+                           VALUES (?, ?, 'studio', ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, x.uid, role, line(x.who, 60), x.to_agent ? 1 : 0, x.kind === 'issue' ? 'issue' : 'chat', text, line(x.at, 30),
+        uidOk(x.reply_to) ? x.reply_to : ''));
+  }
+  if (since) stmts.push(db.prepare(`UPDATE messages SET delivered = datetime('now') WHERE install_id = ? AND side = 'owner' AND id <= ? AND delivered = ''`).bind(id, since));
+  if (seen) stmts.push(db.prepare(`UPDATE messages SET seen = datetime('now') WHERE install_id = ? AND side = 'owner' AND id <= ? AND seen = ''`).bind(id, seen));
+  stmts.push(db.prepare(`INSERT INTO chat_state (install_id, agent_busy, busy_at) VALUES (?, ?, datetime('now'))
+                         ON CONFLICT(install_id) DO UPDATE SET agent_busy = excluded.agent_busy,
+                           busy_at = CASE WHEN excluded.agent_busy = 1 THEN excluded.busy_at ELSE chat_state.busy_at END
+                         WHERE chat_state.agent_busy != excluded.agent_busy`)
+    .bind(id, b.agentBusy ? 1 : 0));
+  await withTables(db, () => db.batch(stmts));
+  const [out, st] = await Promise.all([
+    db.prepare(`SELECT id, uid, who, to_agent, text, got FROM messages WHERE install_id = ? AND side = 'owner' AND id > ? ORDER BY id LIMIT 50`).bind(id, since)
+      .all<{ id: number; uid: string; who: string; to_agent: number; text: string; got: string }>(),
+    db.prepare(`SELECT (owner_open >= datetime('now', '-2 minutes')) AS open,
+                  EXISTS (SELECT 1 FROM messages WHERE install_id = ? AND side = 'owner' AND got >= datetime('now', '-10 minutes')) AS recent
+                FROM chat_state WHERE install_id = ?`).bind(id, id).first<{ open: number; recent: number }>(),
+  ]);
+  return { chat: out.results, hot: !!(st && (st.open || st.recent)) };
+}
+
+async function chatCall(req: Request, env: Env): Promise<Response> {
+  const b = await body(req, MAX_CHAT);
+  if (b instanceof Response) return b;
+  const who = await appFails(b, env, false);
+  if (who instanceof Response) return who;
+  const r = await chatSwap(env.DB, who!.id, b);
+  if (!r) return json({ error: 'Invalid request' }, 400);
+  return json({ ok: true, ...r });
+}
+
 // ---------------------------------------------------------------- the app's calls
 
 async function sync(req: Request, env: Env): Promise<Response> {
@@ -304,7 +385,8 @@ async function sync(req: Request, env: Env): Promise<Response> {
   const auto = who ? who.auto : 1;
   if (Math.random() < 0.02) await tidy(db);
   const f = await feed(env).catch(() => null);
-  return json({ ok: true, got: top, commands: cmds.results, auto: !!auto, latest: f ? latestOf(f) : null });
+  const chat = await chatSwap(db, id, b);
+  return json({ ok: true, got: top, commands: cmds.results, auto: !!auto, latest: f ? latestOf(f) : null, ...(chat || {}) });
 }
 
 async function tidy(db: D1Database) {
@@ -312,6 +394,7 @@ async function tidy(db: D1Database) {
     db.prepare(`DELETE FROM events WHERE got < datetime('now', ?)`).bind(`-${KEEP_EVENTS_DAYS} days`),
     db.prepare(`DELETE FROM errors WHERE got < datetime('now', ?)`).bind(`-${KEEP_ERRORS_DAYS} days`),
     db.prepare(`DELETE FROM commands WHERE updated < datetime('now', '-90 days')`),
+    db.prepare(`DELETE FROM messages WHERE got < datetime('now', ?)`).bind(`-${KEEP_CHAT_DAYS} days`),
   ]);
 }
 
@@ -359,16 +442,21 @@ async function admin(req: Request, env: Env, path: string): Promise<Response> {
   const get = req.method === 'GET';
 
   if (path === '/api/admin/installs' && get) {
-    const [rows, today, errs, cmds] = await withTables(db, () =>
+    const [rows, today, errs, cmds, unread] = await withTables(db, () =>
       Promise.all([
         db.prepare(`SELECT id, version, computer, win_user, os, studio, label, city, country, opened_at, first_seen, last_seen, history, syncs, auto, state, last_seq FROM installs ORDER BY last_seen DESC LIMIT 300`).all(),
         db.prepare(`SELECT install_id, COUNT(*) AS n, MAX(got) AS last FROM events WHERE got >= datetime('now', '-1 day') GROUP BY install_id`).all(),
         db.prepare(`SELECT install_id, COUNT(*) AS n, MAX(got) AS last FROM errors WHERE got >= datetime('now', '-1 day') GROUP BY install_id`).all(),
         db.prepare(`SELECT id, install_id, kind, made, status, detail, updated FROM commands WHERE status NOT IN ('done', 'failed', 'cancelled') OR updated >= datetime('now', '-1 day') ORDER BY id DESC LIMIT 400`).all(),
+        db.prepare(`SELECT m.install_id, COUNT(*) AS n, SUM(m.kind = 'issue') AS issues,
+                      (SELECT text FROM messages l WHERE l.install_id = m.install_id AND l.side = 'studio' AND l.read_owner = 0 ORDER BY l.id DESC LIMIT 1) AS last,
+                      (SELECT role FROM messages l WHERE l.install_id = m.install_id AND l.side = 'studio' AND l.read_owner = 0 ORDER BY l.id DESC LIMIT 1) AS last_role,
+                      (SELECT who FROM messages l WHERE l.install_id = m.install_id AND l.side = 'studio' AND l.read_owner = 0 ORDER BY l.id DESC LIMIT 1) AS last_who
+                    FROM messages m WHERE m.side = 'studio' AND m.read_owner = 0 GROUP BY m.install_id`).all(),
       ]),
     );
     const by = (r: { results: Record<string, unknown>[] }) => new Map(r.results.map((x) => [String(x.install_id), x]));
-    const ev = by(today), er = by(errs);
+    const ev = by(today), er = by(errs), un = by(unread);
     const cm = new Map<string, unknown[]>();
     for (const c of cmds.results) {
       const k = String(c.install_id);
@@ -385,7 +473,8 @@ async function admin(req: Request, env: Env, path: string): Promise<Response> {
         } catch {
           state = {};
         }
-        return { ...r, state, day: { events: ev.get(String(r.id)) || null, errors: er.get(String(r.id)) || null }, commands: cm.get(String(r.id)) || [] };
+        return { ...r, state, day: { events: ev.get(String(r.id)) || null, errors: er.get(String(r.id)) || null }, commands: cm.get(String(r.id)) || [],
+          chat: un.get(String(r.id)) || null };
       }),
     });
   }
@@ -419,6 +508,38 @@ async function admin(req: Request, env: Env, path: string): Promise<Response> {
     if (!isId(idq)) return json({ error: 'id must be an install id' }, 400);
     const rows = await withTables(db, () => db.prepare(`SELECT id, kind, made, status, detail, updated FROM commands WHERE install_id = ? ORDER BY id DESC LIMIT 100`).bind(idq).all());
     return json({ commands: rows.results });
+  }
+  if (path === '/api/admin/chat' && get) {
+    if (!isId(idq)) return json({ error: 'id must be an install id' }, 400);
+    const before2 = before;
+    const [rows, st] = await withTables(db, () => Promise.all([
+      db.prepare(`SELECT id, side, role, who, to_agent, kind, text, at, got, delivered, seen, reply_to FROM messages
+                  WHERE install_id = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT 200`).bind(idq, before2, before2).all(),
+      db.prepare(`SELECT agent_busy, busy_at, (busy_at >= datetime('now', '-5 minutes')) AS busy_recent FROM chat_state WHERE install_id = ?`).bind(idq)
+        .first<{ agent_busy: number; busy_at: string; busy_recent: number }>(),
+    ]));
+    // the owner is looking: the studio's messages are read, and the app swaps every few seconds (chatSwap's hot)
+    await db.batch([
+      db.prepare(`UPDATE messages SET read_owner = 1 WHERE install_id = ? AND side = 'studio' AND read_owner = 0`).bind(idq),
+      db.prepare(`INSERT INTO chat_state (install_id, owner_open) VALUES (?, datetime('now')) ON CONFLICT(install_id) DO UPDATE SET owner_open = excluded.owner_open`).bind(idq),
+    ]);
+    return json({ messages: rows.results.reverse(), more: rows.results.length === 200, agent_busy: !!(st && st.agent_busy && st.busy_recent) });
+  }
+  if (path === '/api/admin/chat' && req.method === 'POST') {
+    const cb = await body(req, 20_000);
+    if (cb instanceof Response) return cb;
+    if (!isId(cb.id)) return json({ error: 'id must be an install id' }, 400);
+    const text = msgText(cb.text, false);
+    if (!text) return json({ error: 'Write a message first' }, 400);
+    const known = await withTables(db, () => db.prepare(`SELECT id FROM installs WHERE id = ?`).bind(cb.id).first<{ id: string }>());
+    if (!known) return json({ error: 'No such install' }, 404);
+    const uid = crypto.randomUUID().replace(/-/g, '');
+    await db.batch([
+      db.prepare(`INSERT INTO messages (install_id, uid, side, role, who, to_agent, text, read_owner) VALUES (?, ?, 'owner', 'owner', ?, ?, ?, 1)`)
+        .bind(cb.id, uid, line(cb.name, 60) || 'Red Dot', cb.to === 'staff' ? 0 : 1, text),
+      db.prepare(`INSERT INTO chat_state (install_id, owner_open) VALUES (?, datetime('now')) ON CONFLICT(install_id) DO UPDATE SET owner_open = excluded.owner_open`).bind(cb.id),
+    ]);
+    return json({ ok: true, uid });
   }
   if (path === '/api/admin/release' && get) {
     return json({ release: await feed(env, url.searchParams.get('fresh') === '1') });
@@ -455,7 +576,7 @@ async function admin(req: Request, env: Env, path: string): Promise<Response> {
     if (path === '/api/admin/auto') await withTables(db, () => db.prepare(`UPDATE installs SET auto = ? WHERE id = ?`).bind(b.on ? 1 : 0, b.id).run());
     if (path === '/api/admin/label') await withTables(db, () => db.prepare(`UPDATE installs SET label = ? WHERE id = ?`).bind(line(b.label, 80), b.id).run());
     if (path === '/api/admin/forget') {
-      await withTables(db, () => db.batch(['installs', 'events', 'errors', 'commands', 'uploads'].map((t) =>
+      await withTables(db, () => db.batch(['installs', 'events', 'errors', 'commands', 'uploads', 'messages', 'chat_state'].map((t) =>
         db.prepare(`DELETE FROM ${t} WHERE ${t === 'installs' ? 'id' : 'install_id'} = ?`).bind(b.id))));
     }
     return json({ ok: true });
@@ -470,6 +591,7 @@ export default {
       if (path === '/api/sync') return await sync(req, env);
       if (path === '/api/update') return await update(req, env);
       if (path === '/api/logs') return await logsUp(req, env);
+      if (path === '/api/chat') return await chatCall(req, env);
       if (path.startsWith('/api/admin/')) return await admin(req, env, path);
     } catch (err) {
       console.log('tracker error', String(err).slice(0, 300));

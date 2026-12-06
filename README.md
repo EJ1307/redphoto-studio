@@ -192,6 +192,15 @@ Every minute it tells Red Dot Consultancy how it is doing (version, the day's nu
 with bill numbers, errors), never photos, customer names, phones, emails or keys, so problems are seen and fixed
 quickly. Red Dot can update it, restart it or ask for its logs from their admin page (`tracker/README.md`).
 
+## Support (ask your agent, or Red Dot)
+
+Everyone has Support in the sidebar. Write what is wrong and choose who: **Your agent** looks at the studio (the system
+check, stuck work, error lines, recent activity, the bill you name) and answers in a minute or two; **Red Dot** answers
+when they see it. Red Dot sees the whole chat and can write to the staff or ask your agent from their admin page. When
+something goes wrong by itself (a failed print, a failed check or update, new errors) your agent tells Red Dot what
+happened, at most once an hour. A red number on Support means a new message. Your agent uses the studio's own Claude
+sign in; without it the studio still tells Red Dot the plain problem.
+
 ## WhatsApp sending by itself (optional)
 
 The studio needs its own WhatsApp Business account on the Meta Cloud API, a verified phone number, a permanent access
