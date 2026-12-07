@@ -28,6 +28,7 @@ const SMOKE = process.env.REDPHOTO_DESKTOP_SMOKE || '';
 // the server's key for the desktop app's own calls (the tracker's report, backups before updates, update buttons)
 const DESK_KEY = crypto.randomBytes(24).toString('hex');
 let server = null;
+let downloadsHooked = false;
 let restarts = [];                     // times the server stopped by itself, last 10 minutes
 let win = null;
 let quitting = false;
@@ -210,6 +211,15 @@ function menu() {
 app.whenReady().then(async () => {
   if (quitting) return;
   menu();
+  // Download all on the customer screen (7 Dec 2026): straight into Downloads, then that folder opens with it chosen
+  if (!downloadsHooked) {
+    downloadsHooked = true;
+    require('electron').session.defaultSession.on('will-download', (e, item) => {
+      const dest = path.join(app.getPath('downloads'), item.getFilename());
+      item.setSavePath(dest);
+      item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(dest); });
+    });
+  }
   win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1000, minHeight: 640, title: NAME, show: false,
     backgroundColor: '#f5f4f1', icon: path.join(__dirname, 'icon.png'), webPreferences: { contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(({ url }) => {

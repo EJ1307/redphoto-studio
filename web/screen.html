@@ -323,16 +323,13 @@ function paidDialog(o) {
   const seg = h('div', { class: 'seg', style: { width: '100%', display: 'flex' } });
   const drawSeg = () => seg.replaceChildren(...[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(([k, t]) => h('button', { class: k === method ? 'on' : '', style: { flex: 1 }, onclick: () => { method = k; drawSeg(); } }, t)));
   drawSeg();
-  const pin = h('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Studio PIN', style: { height: '54px', fontSize: '20px' } });
   const err = h('div', { class: 'err' });
   const go = async (close) => {
     err.textContent = '';
-    try { await post('/api/screen/paid', { pin: pin.value, method }); close(); await refresh(); }
-    catch (e) { err.textContent = e.message; pin.select(); }
+    try { await post('/api/screen/paid', { method }); close(); await refresh(); }
+    catch (e) { err.textContent = e.message; }
   };
-  SF.dialog(`${SF.money(o.total)} received`, h('div', { class: 'stack' }, seg, pin, err), close => {
-    pin.addEventListener('keydown', e => { if (e.key === 'Enter') go(close); });
-    setTimeout(() => pin.focus(), 50);
+  SF.dialog(`Paid ${SF.money(o.total)}`, h('div', { class: 'stack' }, h('p', { class: 'muted', style: { margin: 0 } }, 'How did you pay?'), seg, err), close => {
     return [h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => go(close) }, 'Confirm')];
   });
 }
@@ -356,7 +353,30 @@ function ready(o) {
   return h('div', { class: 'center' }, h('div', {},
     h('h1', {}, done ? 'Your photos are ready' : 'Almost ready'),
     h('p', {}, done ? 'Prints at the counter, photos on your WhatsApp' : 'Sending your photos'),
-    h('div', { class: 'row2' }, h('button', { class: 'sbtn', onclick: async () => { await post('/api/screen/done', {}); view = 'photos'; await refresh(); } }, 'Done'))));
+    h('div', { class: 'row2' },
+      h('button', { class: 'sbtn ghost', onclick: e => downloadAll(e.currentTarget) }, 'Download all'),
+      h('button', { class: 'sbtn ghost', onclick: () => SF.dialog('Print your photos?', h('p', { class: 'muted', style: { margin: 0 } }, `All ${o.n} photo${o.n === 1 ? '' : 's'} go to the studio's printer.`), close => [
+        h('button', { class: 'btn', onclick: close }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: async () => { close(); try { await post('/api/screen/print', {}); SF.toast('Printing'); } catch (e) { } } }, 'Print')]) }, 'Print'),
+      h('button', { class: 'sbtn', onclick: async () => { await post('/api/screen/done', {}); view = 'photos'; await refresh(); } }, 'Done'))));
+}
+
+// Download all: fetched in the background, so the screen never leaves this page (a failed download used to leave it
+// on an error page); the desktop app puts the zip in Downloads and opens that folder
+async function downloadAll(btn) {
+  const was = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Getting your photos…';
+  try {
+    const r = await fetch(`/api/screen/download?s=${S}&k=${encodeURIComponent(K)}`);
+    if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'the photos could not be saved'); }
+    const name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'photos.zip';
+    const url = URL.createObjectURL(await r.blob());
+    const a = h('a', { href: url, download: name, style: { display: 'none' } });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    SF.toast('Your photos are saved in Downloads');
+  } catch (e) { SF.toast(e.message, true); }
+  btn.disabled = false; btn.textContent = was;
 }
 
 // ---------------------------------------------------------------- drag and drop, keys, refresh

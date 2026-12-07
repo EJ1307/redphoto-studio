@@ -603,20 +603,10 @@ def api_screen_paid(h, m, b, qs):
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] != 'billed':
         raise ValueError('nothing to pay')
-    wait = _fails['until'] - time.time()
-    if wait > 0:
-        raise ValueError(f'too many wrong tries, wait {int(wait) + 1} seconds')
-    who = staff.find_by_pin(str(b.get('pin') or ''))
-    if who and 'cashier' not in staff.areas(who):
-        who = None
-    if not who and not staff.admin_password_ok(b.get('pin')):
-        _fails['n'] += 1
-        if _fails['n'] >= 5:
-            _fails['until'] = time.time() + min(3600, 30 * 2 ** (_fails['n'] - 5))
-        raise ValueError('wrong PIN')
-    _fails['n'], _fails['until'] = 0, 0.0
-    staff.current.staff = who
-    billing.pay(o['id'], b.get('method') or 'cash')
+    # 7 Dec 2026, the owner: "remove the PIN thing entirely for now": Paid on the customer's screen is the payment
+    # (the cashier's own confirm on another computer comes later)
+    staff.current.staff = None
+    billing.pay(o['id'], b.get('method') if b.get('method') in ('cash', 'upi', 'card') else 'cash')
     jobs.on_paid(o['id'])
     return {'ok': True}
 
@@ -666,6 +656,40 @@ def api_link_import_state(h, m, b, qs):
     if not st:
         raise ValueError('no such download')
     return {k: v for k, v in st.items() if k != 'finished'}
+
+
+def _screen_done_order(src):
+    sid = _screen_station(src)
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if not o or o['status'] not in ('review', 'printing', 'ready', 'given'):
+        raise ValueError('your photos are not ready yet')
+    return o
+
+
+@route('GET', '/api/screen/download', auth=False)
+def api_screen_download(h, m, b, qs):
+    """Step 5, Download all (7 Dec 2026, the owner): the finished photos as one zip."""
+    import io, zipfile
+    o = _screen_done_order(qs)
+    folder, files = jobs.export_files(o)
+    if not files:
+        raise ValueError('no finished photos yet')
+    bio = io.BytesIO()
+    with zipfile.ZipFile(bio, 'w', zipfile.ZIP_STORED) as z:
+        for f in files:
+            z.write(f, os.path.basename(f))
+    name = re.sub(r'[^A-Za-z0-9 _-]', '', o['bill_no'] or f"order {o['id']}") or 'photos'
+    event('download', f'{len(files)} photo(s) downloaded on the customer screen', o['id'])
+    return Raw(bio.getvalue(), 'application/zip', [('Content-Disposition', f'attachment; filename="{name}.zip"')])
+
+
+@route('POST', '/api/screen/print', auth=False)
+def api_screen_print(h, m, b, qs):
+    """Step 5, Print: every photo of the order once more, on the studio's printer."""
+    o = _screen_done_order(b)
+    rid = jobs.create_reprint(o['id'], jl(o['photo_ids'], []), 1, 'printed from the customer screen', 0)
+    return {'ok': True, 'reprint_id': rid}
 
 
 @route('GET', r'/api/screen/upi\.png', auth=False)
