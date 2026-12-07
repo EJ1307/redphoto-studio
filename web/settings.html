@@ -272,10 +272,11 @@ function personDialog(p, roles) {
     } }, 'Save')]);
 }
 
+const JOBS = [['screen', 'Customer screen'], ['cashier', 'Cashier'], ['desk', 'Photos (adds the photos)'], ['', 'Admin only']];
 function deviceDialog(d) {
   const body = h('div', { class: 'stack' },
-    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'dn2', value: d.name === 'Not named yet' ? '' : d.name })),
-    h('label', { class: 'f' }, h('span', {}, 'Open on start'), h('select', { id: 'dh2' }, [['', 'Today'], ['desk', 'Desk'], ['cashier', 'Cashier'], ['agent', 'Agent'], ['pickup', 'Pickup']].map(([k, t]) => h('option', { value: k, selected: k === (d.home || '') ? true : null }, t)))));
+    h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'dn2', value: d.name.startsWith('New computer') || d.name === 'Not named yet' ? '' : d.name, placeholder: 'Cashier counter, Photos desk, Customer screen' })),
+    h('label', { class: 'f' }, h('span', {}, 'Job'), h('select', { id: 'dh2' }, JOBS.map(([k, t]) => h('option', { value: k, selected: k === (d.home || '') ? true : null }, t)))));
   SF.dialog(d.name, body, close => [
     h('button', { class: 'btn flat danger', onclick: async () => { await SF.act(() => api(`/api/devices/${d.id}`, { signout: true }), 'Signed out'); close(); team(); } }, 'Sign out this computer'),
     h('button', { class: 'btn', onclick: close }, 'Cancel'),
@@ -294,12 +295,14 @@ async function team() {
         h('span', { class: 'btn sm' }, 'Edit')))),
       h('div', {}, h('button', { class: 'btn sm', onclick: () => personDialog(null, people.roles) }, 'Add a person'))));
   }
-  kids.push(sec('Computers', 'Every computer that opened Admin.',
+  kids.unshift(sec('Computers in the studio', 'Each computer’s job. A change shows on that computer at once. A new computer appears here as soon as it opens the studio.',
     h('div', { class: 'list' }, devs.devices.length ? devs.devices.map(d => h('div', { class: 'item', onclick: () => deviceDialog(d) },
       h('i', { class: 'dotok' + (d.online ? '' : ' no'), title: d.online ? 'online' : 'not open now' }),
       h('div', { class: 'grow' }, h('div', { class: 't' }, d.name, d.id === devs.me ? h('span', { class: 'faint small' }, '  this one') : ''),
         h('div', { class: 's' }, [d.staff ? `${d.staff} signed in` : 'nobody signed in', d.page && d.page.startsWith('/') ? `on ${d.page === '/' ? 'Today' : d.page.slice(1)}` : d.page === 'login' ? 'just signed in' : '', d.online ? 'online' : `seen ${SF.ago(d.last_seen)}`, d.ip].filter(Boolean).join(' \u00b7 '))),
-      h('span', { class: 'btn sm' }, 'Edit'))) : [h('div', { class: 'empty' }, 'No other computer yet.')])));
+      h('select', { class: 'jobsel', onclick: e => e.stopPropagation(), onchange: e => SF.act(async () => { await api(`/api/devices/${d.id}`, { home: e.target.value }); team(); }, 'Job changed') },
+        JOBS.map(([k, t]) => h('option', { value: k, selected: k === (d.home || '') ? true : null }, t))),
+      h('span', { class: 'btn sm' }, 'Name'))) : [h('div', { class: 'empty' }, 'No other computer yet.')])));
   const addr = net.addresses;
   kids.push(sec('Connect a computer', 'Use the same studio Wi-Fi or cable as this main computer. Keep customers off that network.',
     h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '20px' } },

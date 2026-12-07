@@ -138,6 +138,18 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   agent is writing). Red Dot's messages come in once (remote_id), the studio's go out once (uid). Off switch for the
   agent: REDPHOTO_SUPPORT_AGENT=0. The self test asks the stand in (fake_claude.py answers {"chat": true}).
 
+Three linked computers (7 Dec 2026, the owner): only the main computer runs the studio (server, photos, records, the
+agent). desktop/main.cjs asks on first start "Which computer is this?" (role.json in the app folder; an existing studio
+folder means main; REDPHOTO_ROLE/REDPHOTO_MAIN for tests); another computer finds the main one on its networks (port
+8460, /api/rev) and shows its screens, with no server of its own. Each computer's job (devices.home: screen, cashier,
+desk, '' = Admin only) is set in Admin, Settings, Computers in the studio; /api/rev gives every page its computer's
+job and common.js followJob moves the page when it changes (only a change, so Admin still opens on the customer's
+screen). A browser seen first on /api/rev becomes a computer (bare requests do not); the main PC starts as the
+customer screen. With a cashier computer, Paid on the screen sets orders.pay_claim and waits; the cashier sees "Says
+paid" first with a chime and confirms; with none, Paid is the payment. With a photos computer (desk) the customer
+screen only picks: the desk starts the customer and adds the photos. Last step: Download all (zip) and Print.
+
+
 ## Rules
 
 - Test with the stand in for Claude (`REDPHOTO_FAKE_CLAUDE=tools/fake_claude.py`) and a throwaway

@@ -31,6 +31,7 @@ let server = null;
 let downloadsHooked = false;
 let restarts = [];                     // times the server stopped by itself, last 10 minutes
 let win = null;
+let mainURL = '';                      // another computer: the main computer's address
 let quitting = false;
 
 // the owner's tracker and the updates (tracker.cjs): reports every minute, Update now, automatic updates
@@ -87,8 +88,8 @@ function startServer() {
     restarts = restarts.filter((x) => t - x < 10 * 60 * 1000);
     restarts.push(t);
     if (restarts.length <= 5) {
-      fs.appendFileSync(LOG, `
---- ${new Date().toISOString()} the server stopped (code ${code}); starting it again
+      fs.appendFileSync(LOG, `
+--- ${new Date().toISOString()} the server stopped (code ${code}); starting it again
 `);
       startServer();
       if (await up(60000) && win && !win.isDestroyed()) win.webContents.reload();
@@ -160,6 +161,82 @@ async function updatesDialog() {
   await ask({ type: 'info', title: NAME, message: 'Updates', detail: said.charAt(0).toUpperCase() + said.slice(1) + '.' });
 }
 
+// ---------------------------------------------------------------- which computer this is (7 Dec 2026)
+// The owner: three PCs in the studio, all linked. Only the main computer runs the studio (its server, photos, records,
+// the agent); the others show its screens. The first start asks which one this is; another computer then finds the
+// main one on the studio network by itself (port 8460) and opens it. Help, "Which computer is this" asks again.
+const ROLE_FILE = path.join(app.getPath('userData'), 'role.json');
+function readRole() { try { return JSON.parse(fs.readFileSync(ROLE_FILE, 'utf8')); } catch (e) { return null; } }
+function saveRole(r) { fs.mkdirSync(path.dirname(ROLE_FILE), { recursive: true }); fs.writeFileSync(ROLE_FILE, JSON.stringify(r)); }
+
+async function chooseRole() {
+  if (process.env.REDPHOTO_ROLE) return { mode: process.env.REDPHOTO_ROLE, main: process.env.REDPHOTO_MAIN || '' };
+  const had = readRole();
+  if (had && had.mode) return had;
+  if (fs.existsSync(path.join(DATA, 'studio.db')) || SMOKE) { saveRole({ mode: 'main' }); return { mode: 'main' }; }  // already the studio
+  const r = (await dialog.showMessageBox({ type: 'question', title: NAME, message: 'Which computer is this?',
+    detail: 'The main computer runs the studio: photos, bills and your agent live there, and it stays on all day. ' +
+      'Every other computer (the cashier\u2019s, the photos desk) shows the main computer\u2019s screens.\n\nSet up the main computer first.',
+    buttons: ['The main computer', 'Another computer in the studio'], defaultId: 0, cancelId: 0, noLink: true })).response;
+  const role = { mode: r === 1 ? 'join' : 'main' };
+  saveRole(role);
+  return role;
+}
+
+// the main computer on the studio network: every address of this PC's networks, port 8460, answering /api/rev
+function findMain(ms = 1500) {
+  const hosts = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family !== 'IPv4' || a.internal) continue;
+      const p = a.address.split('.');
+      for (let i = 1; i < 255; i++) if (String(i) !== p[3]) hosts.push(`${p[0]}.${p[1]}.${p[2]}.${i}`);
+    }
+  }
+  return new Promise((resolve) => {
+    let left = hosts.length, done = false;
+    if (!left) return resolve(null);
+    for (const host of hosts) {
+      const req = http.get({ host, port: PORT, path: '/api/rev', timeout: ms }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => {
+          try { if (!done && 'rev' in JSON.parse(body)) { done = true; resolve(`http://${host}:${PORT}`); } } catch (e) { /* not it */ }
+          if (--left === 0 && !done) resolve(null);
+        });
+      });
+      req.on('timeout', () => req.destroy());
+      req.on('error', () => { if (--left === 0 && !done) resolve(null); });
+    }
+  });
+}
+
+function reachable(base, ms = 2500) {
+  return new Promise((resolve) => {
+    const req = http.get(`${base}/api/rev`, { timeout: ms }, (r) => { r.resume(); resolve(r.statusCode === 200); });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+  });
+}
+
+// another computer: find the main one (the last one known first), then show it; looks again while it is off
+async function joinMain(role) {
+  for (;;) {
+    if (role.main && await reachable(role.main)) break;
+    win.loadURL(page('Looking for the studio\u2019s main computer', 'It must be on, with RedPhoto Studio open, on the same Wi-Fi or cable as this one. This keeps looking by itself.'));
+    const found = await findMain();
+    if (found) { role.main = found; saveRole(role); break; }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  mainURL = role.main;
+  await win.loadURL(mainURL).catch(() => {});
+  await new Promise((resolve) => (win.webContents.isLoading() ? win.webContents.once('did-stop-loading', resolve) : resolve()));
+  if (SMOKE) {                                       // the test: what this computer shows
+    fs.writeFileSync(SMOKE, JSON.stringify({ ok: true, role: 'join', main: mainURL, url: win.webContents.getURL(), title: await win.webContents.executeJavaScript('document.title') }));
+    app.quit();
+  }
+}
+
 function menu() {
   const help = [
     { label: 'Address for other computers', click: async () => {
@@ -168,6 +245,14 @@ function menu() {
         detail: a.length ? `Open this address there for Admin:\n\n${a.join('\n')}` : 'This computer is not on a network now.',
         buttons: a.length ? ['Copy the address', 'Close'] : ['Close'] });
       if (a.length && r === 0) clipboard.writeText(a[0]);
+    } },
+    { label: 'Which computer is this', click: async () => {
+      const r = await ask({ type: 'question', title: NAME, message: 'Which computer is this?', detail: 'Choosing again restarts the app.',
+        buttons: ['The main computer', 'Another computer in the studio', 'Cancel'], cancelId: 2, noLink: true });
+      if (r === 2) return;
+      saveRole({ mode: r === 1 ? 'join' : 'main' });
+      app.relaunch();
+      app.quit();
     } },
     { label: 'Owner PIN (first start)', click: () => {
       const f = path.join(DATA, 'first-login.txt');
@@ -223,12 +308,18 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1000, minHeight: 640, title: NAME, show: false,
     backgroundColor: '#f5f4f1', icon: path.join(__dirname, 'icon.png'), webPreferences: { contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(URL)) return { action: 'allow' };          // a customer screen opened on a second display
+    if (url.startsWith(URL) || (mainURL && url.startsWith(mainURL))) return { action: 'allow' };          // a customer screen opened on a second display
     shell.openExternal(url);
     return { action: 'deny' };
   });
   win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
   if (!SMOKE) win.once('ready-to-show', () => win.show());
+  const role = await chooseRole();
+  if (role.mode === 'join') {                        // no studio of its own here: the main computer's screens
+    win.on('closed', () => { win = null; app.quit(); });
+    await joinMain(role);
+    return;
+  }
   // a downloaded update goes in now, before the studio server starts; the app opens again by itself
   // nothing in the update steps may stop the studio from opening: on any error it starts as it is
   let upd = null;

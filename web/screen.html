@@ -167,6 +167,8 @@ function renderBody(now) {
 // ---------------------------------------------------------------- step 1
 let welcomeEl = null;
 function welcome() {
+  if (state.photos_pc) return h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, 'Welcome'),
+    h('p', { style: { fontSize: '20px' } }, 'Your photos come up here as soon as they are taken. Then you pick the ones you like.')));
   if (welcomeEl && document.body.contains(welcomeEl)) return welcomeEl;      // keep what is being typed
   const name = h('input', { type: 'text', placeholder: 'Your name', autocomplete: 'off' });
   const phone = h('input', { type: 'tel', placeholder: 'WhatsApp number', autocomplete: 'off', inputmode: 'tel' });
@@ -192,10 +194,11 @@ function gallery() {
     ? h('div', { class: 'grid' }, state.photos.map((p, i) => h('div', { class: 'tile' + (p.picked ? ' on' : '') + (shown.has(p.id) ? '' : ' new'), onclick: () => { viewerAt = i; render(); } },
         h('img', { src: p.thumb, loading: 'lazy', alt: '' }),
         h('div', { class: 'pick', onclick: e => { e.stopPropagation(); togglePick(p); } }))))
+    : state.photos_pc ? h('div', { class: 'empty2' }, 'Your photos are on their way')
     : h('div', { class: 'empty2' }, 'Your photos come here', h('div', { class: 'row2', style: { marginTop: 0 } }, addBtn('sbtn sm'), linkBtn()));
   return h('div', {},
     h('div', { class: 'wrap' },
-      h('div', { class: 'hello' }, h('h1', {}, `Hi ${s.name}, pick your photos`), state.photos.length ? h('div', { class: 'row', style: { gap: '10px' } }, addBtn(), linkBtn()) : null),
+      h('div', { class: 'hello' }, h('h1', {}, `Hi ${s.name}, pick your photos`), state.photos.length && !state.photos_pc ? h('div', { class: 'row', style: { gap: '10px' } }, addBtn(), linkBtn()) : null),
       progress(), grid),
     h('div', { class: 'bar' },
       h('div', { class: 'row', style: { gap: '18px' } }, h('div', { class: 'n num' }, n, h('span', {}, n === 1 ? ' photo picked' : ' photos picked')),
@@ -309,6 +312,11 @@ function packages() {
 
 // ---------------------------------------------------------------- step 3
 function pay(o) {
+  if (o.claim) return h('div', { class: 'center' }, h('div', {},          // the cashier's computer confirms the money
+    h('h1', {}, 'Thank you'),
+    h('div', { class: 'big num' }, SF.money(o.total)),
+    h('p', {}, `Paid by ${o.claim === 'upi' ? 'UPI' : o.claim[0].toUpperCase() + o.claim.slice(1)}. The cashier is checking it; your photos start as soon as they confirm.`),
+    h('div', { class: 'waiting' }, h('i'), h('i'), h('i'))));
   return h('div', { class: 'center' }, h('div', {},
     h('h1', {}, 'Pay'),
     h('div', { class: 'big num' }, SF.money(o.total)),
@@ -382,7 +390,7 @@ async function downloadAll(btn) {
 // ---------------------------------------------------------------- drag and drop, keys, refresh
 let depth = 0;
 const drop = document.getElementById('drop');
-const canDrop = () => state && state.session && stepNow() === 1;
+const canDrop = () => state && state.session && stepNow() === 1 && !state.photos_pc;
 window.addEventListener('dragenter', e => { if (![...(e.dataTransfer.types || [])].includes('Files') || !canDrop()) return; e.preventDefault(); depth++; drop.classList.add('on'); });
 window.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
 window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('on'); });

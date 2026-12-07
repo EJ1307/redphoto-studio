@@ -14,7 +14,7 @@ import os
 import secrets as _secrets
 import threading
 
-from .common import HOME, get_secret, log, now_s, q, q1, set_secret, tx, x
+from .common import HOME, get_secret, log, now, now_s, q, q1, set_secret, tx, x
 
 ROLES = {'owner': 'Owner', 'manager': 'Manager', 'photographer': 'Photographer', 'cashier': 'Cashier', 'editor': 'Editor'}
 AREAS = {
@@ -24,7 +24,9 @@ AREAS = {
     'cashier': {'today', 'cashier', 'pickup', 'report'},
     'editor': {'today', 'agent', 'pickup'},
 }
-HOMES = {'today': '/', 'desk': '/desk', 'cashier': '/cashier', 'agent': '/agent', 'pickup': '/pickup'}
+HOMES = {'today': '/', 'desk': '/desk', 'cashier': '/cashier', 'agent': '/agent', 'pickup': '/pickup', 'screen': '/screen'}
+# a computer's job in the studio (7 Dec 2026, the owner: three PCs linked, the job of each switched at once from Admin)
+JOBS = {'screen': 'Customer screen', 'cashier': 'Cashier', 'desk': 'Photos (adds the photos)', '': 'Admin only'}
 SIGN_IN_DAYS = 14
 ONLINE_SECONDS = 25
 
@@ -212,8 +214,11 @@ def online_cut():
 def list_devices():
     cut = online_cut()
     out = []
-    for d in q('SELECT d.*, s.name staff_name FROM devices d LEFT JOIN staff s ON s.id=d.staff_id WHERE d.name != "" OR d.staff_id IS NOT NULL ORDER BY d.last_seen DESC'):
-        out.append({'id': d['id'], 'name': d['name'] or 'Not named yet', 'home': d['home'], 'ip': d['ip'], 'staff': d['staff_name'],
+    week = (now() - dt.timedelta(days=7)).strftime('%Y-%m-%d %H:%M:%S')
+    for d in q('SELECT d.*, s.name staff_name FROM devices d LEFT JOIN staff s ON s.id=d.staff_id WHERE d.name != "" OR d.staff_id IS NOT NULL '
+               'OR d.home != "" OR d.last_seen >= ? ORDER BY d.last_seen DESC', (week,)):
+        out.append({'id': d['id'], 'name': d['name'] or f"New computer ({d['ip'] or '?'})", 'home': d['home'], 'ip': d['ip'], 'staff': d['staff_name'],
+                    'station': d.get('station'), 'job': JOBS.get(d['home'] or '', d['home']),
                     'page': d['page'], 'last_seen': d['last_seen'], 'online': (d['last_seen'] or '') >= cut, 'alerts': bool(d['alerts'])})
     return out
 

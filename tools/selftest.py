@@ -792,6 +792,41 @@ def customer_flow(app, hot):
     done = sp('/api/screen/done', {})
     od = app.order(o['order_id'])
     check('step 5: Done hands it over and the screen is ready for the next customer', done.ok and od['status'] == 'given' and app.get(f'/api/screen?s=1&k={k}').json()['session'] is None, od['status'])
+    studio_computers(app, sp, k)
+
+
+def studio_computers(app, sp, k):
+    """7 Dec 2026, the owner: three computers linked, each one's job set in Admin and changed at once; with a cashier's
+    computer the customer's Paid waits for the cashier to confirm."""
+    import requests
+    pc = requests.Session()
+    pc.headers['User-Agent'] = 'Mozilla/5.0 (a studio computer)'
+    if not app.post('/api/admin/unlock', {'password': 'studio-test-pw'}).ok:      # Computers is in the admin portal
+        app.post('/api/admin/unlock', {'password': '2468'})
+    first = pc.get(app.base + '/api/rev', timeout=30).json()
+    bare = requests.get(app.base + '/api/rev', timeout=30).json()
+    check('a computer that opens the studio shows up in Admin (a bare request does not)', first.get('computer') and 'computer' not in bare
+          and any(d['id'] == first['computer'] for d in app.j('/api/devices')['devices']), first)
+    ch = app.post(f"/api/devices/{first['computer']}", {'home': 'cashier'})
+    now = pc.get(app.base + '/api/rev', timeout=30).json()
+    check("its job changed in Admin reaches it at once (the page goes to its new screen)", ch.ok and now.get('job') == '/cashier', now)
+    ok = sp('/api/screen/start', {'name': 'Meera', 'phone': '98111 22334'})
+    data = open(os.path.join(FIX, 'IMG_0006.jpg'), 'rb').read() + b'meera'      # its own file: other parts send this photo
+    pid = app.s.post(app.base + '/api/screen/upload', data=data, headers={'X-Station': '1', 'X-Screen-Key': k, 'X-File-Name': 'meera.jpg',
+                                                                           'Content-Type': 'application/octet-stream'}).json().get('photo_id')
+    sp('/api/screen/pick', {'photo_id': pid, 'picked': True})
+    o = sp('/api/screen/order', {'package_id': 'classic'}).json()
+    said = sp('/api/screen/paid', {'method': 'upi'}).json()
+    scr = app.get(f'/api/screen?s=1&k={k}').json()['order']
+    counts = app.j('/api/counts')
+    check("with a cashier's computer, the customer's Paid waits for the cashier (and the cashier hears of it)",
+          ok.ok and said.get('waiting') and scr['status'] == 'billed' and scr['claim'] == 'upi' and counts.get('claims') == 1, (said, scr.get('status'), counts.get('claims')))
+    od = app.order(o['order_id'])
+    paid = app.post(f"/api/orders/{o['order_id']}/pay", {'version': od['version'], 'method': 'upi'})
+    check("the cashier confirms it and the customer's screen goes on to the edits", paid.ok and app.order(o['order_id'])['status'] in ('paid', 'editing', 'review', 'printing', 'ready'), paid.text[:80])
+    app.post(f"/api/devices/{first['computer']}", {'home': ''})
+    app.wait(o['order_id'], ('review', 'printing', 'ready'), 300)
+    sp('/api/screen/done', {})
 
 
 def multi_person(app, hot, home):

@@ -29,6 +29,15 @@ const SF = (() => {
   }
   // Runs fn when something in the studio changed (the server's change number), and every 20 s anyway, so what only
   // time changes (a computer that went offline, "2 min ago") stays right.
+  // this computer's job (Admin, Settings, Computers): when it is changed, the page goes to the new screen at once.
+  // Only a change moves it, so the owner can still open Admin on the customer's screen.
+  let jobSeen;
+  function followJob(job) {
+    if (jobSeen === undefined) { jobSeen = job; return; }
+    if (job === jobSeen) return;
+    jobSeen = job;
+    location.href = job || '/admin';
+  }
   function watch(fn, every = 1500) {
     let last = -1, busy = false, at = 0;
     async function tick() {
@@ -36,6 +45,7 @@ const SF = (() => {
       busy = true;
       let d = null;
       try { d = await fetch('/api/rev').then(r => r.json()); offline(false); } catch (e) { offline(true); }
+      if (d && 'job' in d) followJob(d.job);
       try { if (d && (d.rev !== last || Date.now() - at > 20000)) { last = d.rev; at = Date.now(); await fn(); } } catch (e) { }
       busy = false;
     }
@@ -210,6 +220,7 @@ const SF = (() => {
     // red numbers, and a sound when work arrives for this computer
     const alertFor = me.device.home || (active || '/').slice(1);
     const said = { cashier: 'A customer is waiting at the cashier', agent: 'A photo needs a look', pickup: 'An order is ready to hand over' };
+    const saidPaid = 'A customer says they have paid: check and confirm';
     let before = null;
     const refresh = async () => {
       try {
@@ -217,7 +228,10 @@ const SF = (() => {
         for (const [k, el] of Object.entries(counts)) { el.textContent = c[k] || ''; el.classList.toggle('hide', !c[k]); }
         updateCard(upd, c.desk, areas);
         sideCounts();
-        if (before && said[alertFor] && (c[alertFor] || 0) > (before[alertFor] || 0) && areas.has(alertFor)) {
+        if (before && alertFor === 'cashier' && areas.has('cashier') && (c.claims || 0) > (before.claims || 0)) {
+          chime();
+          toast(saidPaid);
+        } else if (before && said[alertFor] && (c[alertFor] || 0) > (before[alertFor] || 0) && areas.has(alertFor)) {
           if (me.device.alerts) chime();
           toast(said[alertFor]);
         } else if (before && active !== '/support' && (c.support || 0) > (before.support || 0)) {

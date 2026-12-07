@@ -34,6 +34,8 @@ async function loadList() {
   const r = term ? await api('/api/orders?view=all&q=' + encodeURIComponent(term)) : await api('/api/orders?view=cashier');
   // step 2 (Package) holds the orders waiting for a bill, step 3 (Pay) the billed ones
   orders = term || STEP === 'all' ? r.orders.reverse() : r.orders.reverse().filter(o => o.status === (STEP === 'pay' ? 'billed' : 'picked'));
+  if (!term) orders.sort((a, b) => (b.pay_claim && b.status === 'billed' ? 1 : 0) - (a.pay_claim && a.status === 'billed' ? 1 : 0));   // said they paid: first
+  if (!term && orders[0] && orders[0].pay_claim && orders[0].status === 'billed' && !orders.find(o => o.id === current && o.pay_claim)) current = orders[0].id;
   if (term) orders.reverse();
   if (!current && orders.length && !term) current = orders[0].id;
   document.querySelector('main .split').classList.toggle('one', !orders.length && !term);
@@ -41,7 +43,7 @@ async function loadList() {
   list.replaceChildren(...(orders.length ? orders.map(o => h('div', { class: 'item' + (o.id === current ? ' on' : ''), onclick: () => { current = o.id; loadList(); } },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
     h('div', { class: 'grow' }, h('div', { class: 't' }, o.session ? o.session.name : 'Customer'), h('div', { class: 's' }, `No. ${o.session ? o.session.token : ''} · ${o.n} photo${o.n === 1 ? '' : 's'} · ${o.package.name}`)),
-    h('div', { class: 'r' }, h('div', { class: 'num' }, SF.money(o.total)), SF.chip(o.status)))) : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : STEP === 'pay' ? 'Nobody to pay' : 'Nobody waiting'))]));
+    h('div', { class: 'r' }, h('div', { class: 'num' }, SF.money(o.total)), o.pay_claim && o.status === 'billed' ? h('span', { class: 'chip warn' }, 'Says paid') : SF.chip(o.status)))) : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : STEP === 'pay' ? 'Nobody to pay' : 'Nobody waiting'))]));
   await loadDetail();
 }
 
@@ -76,8 +78,11 @@ async function loadDetail() {
     action = h('div', { class: 'stack' }, book,
       h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v, bill_no: book.value.trim() || undefined }).then((x) => { location.href = '/cashier?o=' + o.id; return x; }), 'Bill made') }, 'Make bill'));
   } else if (o.status === 'billed') {
+    if (o.pay_claim && draft.claimFor !== o.id) { method = o.pay_claim; draft.claimFor = o.id; }
     const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === method ? 'on' : '', onclick: () => { method = m; loadDetail(); } }, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1))));
-    action = h('div', { class: 'stack' }, h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),
+    action = h('div', { class: 'stack' },
+      o.pay_claim ? h('div', { class: 'claim' }, h('b', {}, `The customer says they paid ${SF.money(o.total)} by ${o.pay_claim === 'upi' ? 'UPI' : o.pay_claim}.`), h('span', {}, 'Check the money came in, then confirm. Their photos start then.')) : null,
+      h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),
       h('button', { class: 'btn primary big wide', onclick: () => SF.act(async () => { await api(`/api/orders/${o.id}/pay`, { ...v, method }); current = null; }, `Paid. The agent is editing ${o.session.name}’s photos.`) }, `Mark ${SF.money(o.total)} paid`));
   } else {
     action = h('div', { class: 'row' }, SF.chip(o.status), o.paid_at ? h('span', { class: 'muted small' }, `paid ${SF.hm(o.paid_at)} by ${(o.pay_method || '').toUpperCase()}${o.paid_by ? ', taken by ' + o.paid_by : ''}`) : null);

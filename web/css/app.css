@@ -338,3 +338,13 @@ body.claude .item:hover { background: #fbf0e8; }
 .chip.ok { color: var(--s-posted); background: var(--s-posted-bg); }
 .chip.warn { color: var(--s-waiting); background: var(--s-waiting-bg); }
 section.sec.flash { outline: 3px solid var(--brand); outline-offset: 6px; border-radius: 12px; transition: outline-color .4s; }
+
+.jobsel { width: auto; min-width: 210px; height: 40px; font-size: 15px; margin-right: 8px; }
+
+/* the customer said they paid (7 Dec 2026) */
+.claim { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--s-waiting-bg); color: var(--s-waiting); font-size: 16px; }
+.claim b { font-weight: 500; font-size: 18px; }
+.waiting { display: flex; gap: 10px; justify-content: center; margin-top: 26px; }
+.waiting i { width: 12px; height: 12px; border-radius: 50%; background: var(--brand); opacity: .25; animation: wt 1.2s infinite; }
+.waiting i:nth-child(2) { animation-delay: .2s; } .waiting i:nth-child(3) { animation-delay: .4s; }
+@keyframes wt { 50% { opacity: 1; } }

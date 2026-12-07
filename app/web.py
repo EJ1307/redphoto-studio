@@ -115,7 +115,8 @@ def session_json(s, counts=True):
 
 ORDER_FIELDS = ('id', 'session_id', 'station', 'status', 'bill_no', 'subtotal', 'extra_count', 'extra_amount', 'discount', 'tax', 'total',
                 'pay_method', 'paid_amount', 'created_at', 'billed_at', 'paid_at', 'ready_at', 'given_at', 'void_at', 'void_reason',
-                'refund_amount', 'refund_method', 'error', 'version', 'billed_by', 'paid_by', 'approved_by', 'given_by', 'void_by')
+                'refund_amount', 'refund_method', 'error', 'version', 'billed_by', 'paid_by', 'approved_by', 'given_by', 'void_by',
+                'pay_claim', 'pay_claim_at')
 
 
 def order_json(o, full=False):
@@ -195,9 +196,38 @@ def api_logout(h, m, b, qs):
     return Raw(b'{"ok": true}', 'application/json', [('Set-Cookie', 'sf=; Path=/; Max-Age=0; SameSite=Strict')])
 
 
+def job_url(device):
+    """Where a computer with a job opens (the customer screen needs its station's key)."""
+    job = (device or {}).get('home') or ''
+    if job == 'screen':
+        st = settings()['stations'] or [{'id': 1}]
+        sid = int(device.get('station') or st[0]['id'])
+        if not station_by_id(sid):
+            sid = int(st[0]['id'])
+        return f'/screen?s={sid}&k={screen_key(sid)}'
+    return staff.HOMES.get(job, '') if job else ''
+
+
 @route('GET', '/api/rev', auth=False)
 def api_rev(h, m, b, qs):
-    return {'rev': rev()}
+    """Every page asks every 1.5 s: the change number, and this computer's job (a page whose job changed in Admin goes
+    to its new screen at once). A computer seen for the first time gets its own cookie here and shows up in Admin."""
+    token = h._cookie('sfd')
+    ua = h.headers.get('User-Agent') or ''
+    # only a browser becomes a computer here (the other computers' app looks for the main one with a bare request)
+    dev, tok = staff.device_for(token, h.client_address[0], ua, create='Mozilla' in ua)
+    if not dev:
+        return {'rev': rev()}
+    if tok != token and h.client_address[0] in ('127.0.0.1', '::1') and not dev.get('home'):
+        x("UPDATE devices SET home='screen', name=COALESCE(NULLIF(name, ''), 'Main computer') WHERE id=?", (dev['id'],))   # the main PC is the
+        dev = dict(dev, home='screen')                                                          # customer's screen
+    if tok != token or dev.get('last_seen', '') < staff.online_cut():
+        x('UPDATE devices SET last_seen=?, ip=? WHERE id=?', (now_s(), h.client_address[0], dev['id']))
+    body = {'rev': rev(), 'job': job_url(dev), 'computer': dev['id']}
+    if tok != token:
+        return Raw(json.dumps(body).encode(), 'application/json',
+                   [('Set-Cookie', f'sfd={tok}; Path=/; HttpOnly; SameSite=Strict; Max-Age={5 * 365 * 86400}')])
+    return body
 
 
 @route('GET', '/api/me')
@@ -296,7 +326,13 @@ def api_device_edit(h, m, b, qs):
     if b.get('forget'):
         x('DELETE FROM devices WHERE id=?', (did,))
         return {'ok': True}
-    x('UPDATE devices SET name=?, home=? WHERE id=?', ((b.get('name') or d['name'] or '').strip()[:40], b.get('home', d['home']) or '', did))
+    home = b.get('home', d['home']) or ''
+    if home not in staff.HOMES and home != '':
+        raise ValueError('unknown job')
+    x('UPDATE devices SET name=?, home=?, station=? WHERE id=?', ((b.get('name') or d['name'] or '').strip()[:40], home,
+                                                                 int(b.get('station') or d.get('station') or 0) or None, did))
+    if 'home' in b:
+        event('computer', f"{(b.get('name') or d['name'] or 'a computer')} is now: {staff.JOBS.get(home, home)}")
     return {'ok': True}
 
 
@@ -355,11 +391,12 @@ def api_config(h, m, b, qs):
 @route('GET', '/api/counts')
 def api_counts(h, m, b, qs):
     """The red numbers in the sidebar: what waits for a person on each screen."""
-    c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='picked') package, SUM(status='billed') pay, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
+    c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='picked') package, SUM(status='billed') pay, SUM(status='review') review, SUM(status='ready') pickup, "
+           "SUM(status='billed' AND pay_claim IS NOT NULL) claims FROM orders")
     stuck = q1("SELECT COUNT(DISTINCT order_id) n FROM jobs WHERE status IN ('failed','waiting')")['n']
     cust = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (today_s(),))['n']
     from . import support
-    return {'cashier': c['cashier'] or 0, 'package': c['package'] or 0, 'pay': c['pay'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
+    return {'cashier': c['cashier'] or 0, 'claims': c['claims'] or 0, 'package': c['package'] or 0, 'pay': c['pay'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
             'support': support.unread(), 'desk': desk_view()}
 
 
@@ -416,7 +453,9 @@ def api_screen(h, m, b, qs):
     s = _station_session(sid)
     out = {'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'station': {'id': sid, 'name': stn['name']},
            'session': None, 'photos': [], 'order': None, 'packages': [pkg_json(p) for p in st['packages']],
-           'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev()}
+           'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev(),
+           # a photos computer in the studio adds the photos and starts the customer (7 Dec 2026): the screen only picks
+           'photos_pc': bool(q1("SELECT id FROM devices WHERE home='desk' LIMIT 1"))}
     if s:
         out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status']}
         out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
@@ -424,6 +463,7 @@ def api_screen(h, m, b, qs):
         if o:
             out['order'] = {'id': o['id'], 'status': o['status'], 'bill_no': o['bill_no'], 'total': o['total'], 'n': len(jl(o['photo_ids'], [])),
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
+                            'claim': o['pay_claim'] if o['status'] == 'billed' else None,
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
             busy = jobs._busy(o['id'])
@@ -597,18 +637,27 @@ def api_screen_link_state(h, m, b, qs):
 
 @route('POST', '/api/screen/paid', auth=False)
 def api_screen_paid(h, m, b, qs):
-    """Step 3: a person of the studio confirms the money came in, with their own PIN (or the admin password)."""
+    """Step 3: the customer says they paid. With a cashier's computer in the studio it waits for the cashier there."""
     sid = _screen_station(b)
     s = _station_session(sid)
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] != 'billed':
         raise ValueError('nothing to pay')
-    # 7 Dec 2026, the owner: "remove the PIN thing entirely for now": Paid on the customer's screen is the payment
-    # (the cashier's own confirm on another computer comes later)
+    method = b.get('method') if b.get('method') in ('cash', 'upi', 'card') else 'cash'
+    # 7 Dec 2026, the owner: with a cashier's computer in the studio, Paid on the customer's screen waits for the
+    # cashier to confirm the money there; with none, the customer's Paid is the payment (no PIN)
+    if cashier_computer():
+        x('UPDATE orders SET pay_claim=?, pay_claim_at=? WHERE id=?', (method, now_s(), o['id']))
+        event('pay', f"the customer says they paid {o['total']} by {method}: waiting for the cashier", o['id'])
+        return {'ok': True, 'waiting': True}
     staff.current.staff = None
-    billing.pay(o['id'], b.get('method') if b.get('method') in ('cash', 'upi', 'card') else 'cash')
+    billing.pay(o['id'], method)
     jobs.on_paid(o['id'])
     return {'ok': True}
+
+
+def cashier_computer():
+    return bool(q1("SELECT id FROM devices WHERE home='cashier' LIMIT 1"))
 
 
 @route('POST', '/api/screen/approve', auth=False)
@@ -1782,6 +1831,13 @@ class Handler(BaseHTTPRequestHandler):
                 if origin and origin != 'null' and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'):
                     return self.send_json({'error': 'not from this studio'}, 403)
             staff.current.staff, staff.current.device = self.staff(), self.device()
+            dev = self.device()
+            if method == 'GET' and path == '/' and dev and job_url(dev):
+                self.send_response(302)                 # a computer with a job opens its own screen
+                self.send_header('Location', job_url(dev))
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             if method == 'GET' and path == '/' and self.client_address[0] in ('127.0.0.1', '::1'):
                 # the studio's main computer opens the customer's own five steps (7 Dec 2026); others go to Admin
                 sid = (settings()['stations'] or [{'id': 1}])[0]['id']
