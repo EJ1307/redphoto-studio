@@ -271,4 +271,25 @@ def status():
     if until:
         return {'ok': False, 'text': f'plan limit until {until.strftime("%H:%M")}, automatic edits meanwhile'}
     cli = claude_cli()
-    return {'ok': bool(cli), 'text': 'ready' if cli else 'Claude is not installed on this PC, automatic edits only'}
+    if not cli:
+        return {'ok': False, 'text': 'Claude is not installed on this PC, automatic edits only'}
+    if not signed_in():
+        return {'ok': False, 'text': 'not signed in yet: Settings, Connections, Sign in'}
+    return {'ok': True, 'text': 'ready'}
+
+
+def signed_in():
+    """Has this Windows user signed Claude in (its own credentials file, or a key in the environment)?"""
+    if os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('CLAUDE_CODE_OAUTH_TOKEN'):
+        return True
+    home = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.claude')
+    return os.path.exists(os.path.join(home, '.credentials.json'))
+
+
+def open_sign_in():
+    """Opens a window on this PC where the owner signs Claude in (Claude's own first start asks for the sign in)."""
+    import subprocess
+    cli = claude_cli()
+    if not cli:
+        raise ValueError('Claude is not installed on this PC')
+    subprocess.Popen(['cmd', '/c', 'start', 'Sign in your agent', 'cmd', '/k', cli], close_fds=True)

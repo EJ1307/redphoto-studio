@@ -1364,6 +1364,36 @@ def api_health(h, m, b, qs):
     return {'checks': health_checks(), 'time': now_s()}
 
 
+@route('GET', '/api/connections', area='settings')
+def api_connections(h, m, b, qs):
+    """Settings, Connections: each outside thing the studio uses, connected or not, and where to connect it."""
+    st = settings()
+    by = {c['name']: c for c in health_checks()}
+    rows = []
+    a = by.get('Editing agent') or {}
+    rows.append({'key': 'agent', 'name': 'Your agent', 'ok': bool(a.get('ok')), 'text': a.get('text') or '', 'go': 'Sign in'})
+    ls = studio.status() if st['editing'].get('look') == 'studio' else {}
+    rows.append({'key': 'gemini', 'name': 'Gemini (backgrounds)', 'ok': bool(ls.get('gemini')), 'text': 'connected' if ls.get('gemini') else 'not connected', 'go': 'Connect', 'sec': 'Gemini'})
+    upi = st['billing'].get('upi_id') or ''
+    rows.append({'key': 'upi', 'name': 'UPI QR on the Pay step', 'ok': bool(upi), 'text': upi or 'no UPI id yet', 'go': 'Add UPI id', 'sec': 'Billing'})
+    for name, sec, go in (('Printer', 'Printing', 'Choose'), ('WhatsApp', 'WhatsApp', 'Set up'), ('Email', 'Email', 'Set up')):
+        c = by.get(name) or {}
+        ok = bool(c.get('ok')) and not (name == 'Email' and (c.get('text') or '') == 'off')
+        rows.append({'key': name.lower(), 'name': name, 'ok': ok, 'text': c.get('text') or '', 'go': go, 'sec': sec})
+    cams = [c for n, c in by.items() if n.startswith('Camera folder')]
+    rows.append({'key': 'camera', 'name': 'Camera folder', 'ok': bool(cams) and all(c['ok'] for c in cams),
+                 'text': '; '.join(c['text'] for c in cams) or 'no station', 'go': 'Set up', 'sec': 'Cameras'})
+    return {'rows': rows}
+
+
+@route('POST', '/api/connections/agent', area='settings')
+def api_connect_agent(h, m, b, qs):
+    if h.client_address[0] not in ('127.0.0.1', '::1'):
+        raise ValueError('sign your agent in on the main computer itself')
+    agent.open_sign_in()
+    return {'ok': True}
+
+
 def health_checks():
     """The system check: Settings shows it, and the desktop app sends it to the tracker (app/report.py)."""
     st = settings()

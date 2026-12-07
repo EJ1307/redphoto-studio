@@ -26,6 +26,7 @@
 <body>
 <main class="page">
   <div class="head"><div><h1>Settings</h1><p class="muted" id="home"></p></div></div>
+  <div id="conns" style="max-width:1200px"></div>
   <div id="team" style="max-width:1200px"></div>
   <div id="form" style="max-width:1200px"></div>
 </main>
@@ -67,6 +68,7 @@ function render() {
   const prn = [['', 'Windows default printer'], ...printers.map(p => [p.name, p.name])];
   if (st.printing.printer && !printers.find(p => p.name === st.printing.printer)) prn.push([st.printing.printer, st.printing.printer + ' (not found)']);
   const form = document.getElementById('form');
+  document.getElementById('conns').replaceChildren(connSec());
   form.replaceChildren(
     sec('Studio', 'Shown on the customer screen and on bills.',
       h('div', { class: 'fields' }, inp('studio.name', 'Studio name'), inp('studio.phone', 'Phone'), inp('studio.email', 'Email'), inp('studio.gstin', 'GSTIN')),
@@ -181,6 +183,30 @@ function geminiSec() {
     h('div', { class: 'row' }, key,
       h('button', { class: 'btn sm', onclick: (ev) => SF.act(async () => { ev.target.textContent = 'Checking the key\u2026'; try { st.look = (await api('/api/settings/gemini', { key: key.value })).look; } finally { ev.target.textContent = 'Connect'; } render(); }, 'Gemini connected') }, 'Connect'),
       g.connected ? h('button', { class: 'btn flat sm danger', onclick: () => SF.act(async () => { st.look = (await api('/api/settings/gemini/off', {})).look; render(); }, 'Gemini disconnected') }, 'Disconnect') : null));
+}
+
+// Connections (7 Dec 2026, the owner: "make all the connections easier"): each outside thing, connected or not, with
+// one button that connects it or goes to its place below
+let conns = null;
+function connSec() {
+  const box = h('div', { class: 'list' });
+  const draw = () => box.replaceChildren(...(conns || []).map(c => h('div', { class: 'item' },
+    h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's' }, c.text)),
+    h('span', { class: 'chip ' + (c.ok ? 'ok' : 'warn') }, c.ok ? 'Connected' : 'Not connected'),
+    c.ok && c.key !== 'agent' ? null : h('button', { class: 'btn sm' + (c.ok ? '' : ' primary'), onclick: () => connect(c) }, c.ok ? 'Again' : c.go))));
+  const load = async () => { conns = (await api('/api/connections')).rows; draw(); };
+  if (conns) draw(); else load();
+  connSec.reload = load;
+  return sec('Connections', 'What the studio uses from outside. Connect each one here; nothing is connected for you.', box,
+    h('div', {}, h('button', { class: 'btn flat sm', onclick: load }, 'Check again')));
+}
+function connect(c) {
+  if (c.key === 'agent') {
+    return SF.act(async () => { await api('/api/connections/agent', {}); SF.dialog('Sign in your agent', h('p', { style: { margin: 0 } }, 'A black window opened on this computer. Follow it: choose a look, then sign in with the studio\u2019s Claude account in the browser that opens. When it says you are signed in, close that window and press Check again.'), close => [h('button', { class: 'btn primary', onclick: () => { close(); connSec.reload && connSec.reload(); } }, 'Done')]); });
+  }
+  if (c.key === 'gemini') window.open('https://aistudio.google.com/apikey', '_blank');
+  const t = [...document.querySelectorAll('section.sec h2')].find(e => e.textContent === c.sec);
+  if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); const s = t.closest('section'); s.classList.add('flash'); setTimeout(() => s.classList.remove('flash'), 1800); }
 }
 
 function learnSec() {

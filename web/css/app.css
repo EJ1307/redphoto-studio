@@ -333,3 +333,8 @@ body.claude .item:hover { background: #fbf0e8; }
 .auth-card h1 { font-size: var(--t-xl); font-weight: 500; letter-spacing: -0.02em; }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* Settings, Connections (7 Dec 2026) */
+.chip.ok { color: var(--s-posted); background: var(--s-posted-bg); }
+.chip.warn { color: var(--s-waiting); background: var(--s-waiting-bg); }
+section.sec.flash { outline: 3px solid var(--brand); outline-offset: 6px; border-radius: 12px; transition: outline-color .4s; }
