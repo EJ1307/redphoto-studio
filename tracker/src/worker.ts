@@ -223,9 +223,11 @@ async function feed(env: Env, fresh = false): Promise<Feed> {
     const r = await gh(env, `/repos/${env.GITHUB_REPO || REPO}/releases/latest`);
     if (r.status === 404) {
       out.release = null;
-      out.error = env.GITHUB_TOKEN ? 'no release yet' : 'the Worker has no GITHUB_TOKEN secret, so it cannot read the private repo (see tracker/README.md)';
+      // 7 Dec 2026: the repo is public, so no key is needed; a 404 means no release yet (or the repo went private again)
+      out.error = env.GITHUB_TOKEN ? 'no release yet' : 'no release yet, or the repo EJ1307/redphoto-studio is not public';
     } else if (r.status === 401 || r.status === 403) {
-      throw new Error(`GitHub refused the GITHUB_TOKEN secret (${r.status}): make a new read only key (see tracker/README.md)`);
+      throw new Error(env.GITHUB_TOKEN ? `GitHub refused the GITHUB_TOKEN secret (${r.status}): make a new read only key (see tracker/README.md)`
+        : `GitHub asked to slow down (${r.status}); it looks again in a few minutes`);
     } else if (!r.ok) {
       throw new Error(`GitHub answered ${r.status}`);
     } else {
