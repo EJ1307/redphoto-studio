@@ -386,9 +386,29 @@ def _explain(problems):
     _add('studio', 'agent', '', _tidy(text), kind='issue')
 
 
+CRASH_FILE = os.path.join(HOME, 'last-crash.json')
+
+
+def crash_told():
+    """The desktop app started the server again after it stopped by itself (desktop/main.cjs writes last-crash.json):
+    your agent looks at once and tells Red Dot what happened, with the end of the log (7 Dec 2026, the owner: "if it
+    crashes ... send us the logs ... their Claude should also be able to fix it")."""
+    c = jload(CRASH_FILE, None)
+    if not c:
+        return False
+    try:
+        os.remove(CRASH_FILE)
+    except OSError:
+        pass
+    _queue_issue([f"the studio server stopped by itself (code {c.get('code')}) at {c.get('at')} and was started again. "
+                  "End of its log:\n" + (c.get('log') or '')[-6000:]])
+    return True
+
+
 def start(stop):
     """The look every five minutes (REDPHOTO_SUPPORT_WATCH_S), from five minutes after the start."""
     every = float(os.environ.get('REDPHOTO_SUPPORT_WATCH_S') or 300)
+    crash_told()
 
     def loop():
         if stop.wait(every):

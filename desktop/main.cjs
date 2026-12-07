@@ -28,6 +28,7 @@ const SMOKE = process.env.REDPHOTO_DESKTOP_SMOKE || '';
 // the server's key for the desktop app's own calls (the tracker's report, backups before updates, update buttons)
 const DESK_KEY = crypto.randomBytes(24).toString('hex');
 let server = null;
+let restarts = [];                     // times the server stopped by itself, last 10 minutes
 let win = null;
 let quitting = false;
 
@@ -75,9 +76,28 @@ function startServer() {
   server.on('exit', async (code) => {
     server = null;
     if (quitting) return;
-    await track.crashed(code, tail(40));                // the owner hears about it at once
+    const end = tail(200);
+    await track.crashed(code, end);                     // the owner hears about it at once, with the log's end
+    try { fs.writeFileSync(path.join(DATA, 'last-crash.json'), JSON.stringify({ code, at: new Date().toISOString(), log: end })); } catch (e) { }
     if (quitting) return;
-    dialog.showErrorBox(NAME, `The studio server stopped (code ${code}).\n\n${tail()}\n\n${NAME} will close; open it again.`);
+    // 7 Dec 2026, the owner: "log the issue and skip it ... don't crash the entire thing". The server starts again by
+    // itself (the problem is in the log and with the owner); only when it keeps stopping is the studio told.
+    const t = Date.now();
+    restarts = restarts.filter((x) => t - x < 10 * 60 * 1000);
+    restarts.push(t);
+    if (restarts.length <= 5) {
+      fs.appendFileSync(LOG, `
+--- ${new Date().toISOString()} the server stopped (code ${code}); starting it again
+`);
+      startServer();
+      if (await up(60000) && win && !win.isDestroyed()) win.webContents.reload();
+      return;
+    }
+    dialog.showErrorBox(NAME, `The studio server keeps stopping (code ${code}).
+
+${tail()}
+
+Red Dot has been told. ${NAME} will close; open it again.`);
     app.quit();
   });
 }

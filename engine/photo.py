@@ -84,17 +84,13 @@ _yunet = None
 
 def faces(im):
     """Faces as dicts with x, y, w, h (0 to 1 of the picture), score, eye points, nose and mouth corners (YuNet)."""
-    global _yunet
     small = im.copy()
     small.thumbnail((1280, 1280))
     a = cv2.cvtColor(np.asarray(small), cv2.COLOR_RGB2BGR)
     H, W = a.shape[:2]
     out = []
-    mp = os.path.join(HERE, 'models', 'face_detection_yunet_2023mar.onnx')
-    if _yunet is None:
-        _yunet = cv2.FaceDetectorYN.create(mp, '', (W, H), 0.72, 0.3, 50)
-    _yunet.setInputSize((W, H))
-    _, res = _yunet.detect(a)
+    from . import facefind                   # in its own process: a crash in OpenCV costs the faces, not the server
+    res = facefind.detect(a, 0.72)
     for r in (res if res is not None else []):
         x, y, w, h = [float(v) for v in r[:4]]
         out.append({'x': x / W, 'y': y / H, 'w': w / W, 'h': h / H, 'score': float(r[14]),

@@ -100,35 +100,26 @@ _yunet = None
 
 
 def faces(im):
-    """Faces as dicts with x, y, w, h (0 to 1 of the picture), score and eye points. Uses the YuNet model, or the
-    Haar finder built into OpenCV if the model file is missing."""
-    global _yunet
+    """Faces as dicts with x, y, w, h (0 to 1 of the picture), score and eye points (the YuNet model). No faces when
+    the finder cannot run: the reason is logged and the photo goes on."""
     small = im.copy()
     small.thumbnail((960, 960))
     a = cv2.cvtColor(np.asarray(small), cv2.COLOR_RGB2BGR)
     H, W = a.shape[:2]
     out = []
-    mp = os.path.join(MODELS, 'face_detection_yunet_2023mar.onnx')
+    # in its own process (engine/facefind.py): a crash in OpenCV is logged and the photo goes on with no faces
     try:
-        if os.path.exists(mp):
-            if _yunet is None:
-                _yunet = cv2.FaceDetectorYN.create(mp, '', (W, H), 0.75, 0.3, 50)
-            _yunet.setInputSize((W, H))
-            _, res = _yunet.detect(a)
-            for r in (res if res is not None else []):
-                x, y, w, h = [float(v) for v in r[:4]]
-                out.append({'x': x / W, 'y': y / H, 'w': w / W, 'h': h / H, 'score': float(r[14]),
-                            'eyes': [[float(r[4]) / W, float(r[5]) / H], [float(r[6]) / W, float(r[7]) / H]],
-                            'pts': {'nose': [float(r[8]) / W, float(r[9]) / H],
-                                    'mouth': [[float(r[10]) / W, float(r[11]) / H], [float(r[12]) / W, float(r[13]) / H]]}})
-        else:
-            raise FileNotFoundError(mp)
-    except Exception as e:
-        log.info('YuNet unavailable (%s), using Haar', e)
-        g = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)
-        casc = cv2.CascadeClassifier(os.path.join(cv2.data.haarcascades, 'haarcascade_frontalface_default.xml'))
-        for (x, y, w, h) in casc.detectMultiScale(g, 1.1, 6, minSize=(int(W * 0.05), int(W * 0.05))):
-            out.append({'x': x / W, 'y': y / H, 'w': w / W, 'h': h / H, 'score': 0.8, 'eyes': []})
+        from engine import facefind
+    except ImportError:
+        import importlib
+        facefind = importlib.import_module('engine.facefind')
+    res = facefind.detect(a, 0.75)
+    for r in (res if res is not None else []):
+        x, y, w, h = [float(v) for v in r[:4]]
+        out.append({'x': x / W, 'y': y / H, 'w': w / W, 'h': h / H, 'score': float(r[14]),
+                    'eyes': [[float(r[4]) / W, float(r[5]) / H], [float(r[6]) / W, float(r[7]) / H]],
+                    'pts': {'nose': [float(r[8]) / W, float(r[9]) / H],
+                            'mouth': [[float(r[10]) / W, float(r[11]) / H], [float(r[12]) / W, float(r[13]) / H]]}})
     out = [f for f in out if f['w'] > 0.02]
     out.sort(key=lambda f: -f['w'] * f['h'])
     return out
