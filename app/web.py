@@ -516,10 +516,13 @@ def api_screen_start(h, m, b, qs):
         raise ValueError('type your name')
     if len(re.sub(r'\D', '', phone)) < 10:
         raise ValueError('type your WhatsApp number')
+    email = (b.get('email') or '').strip()[:120]           # optional (7 Dec 2026, the owner: "ask email but keep optional")
+    if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
+        raise ValueError('that email does not look right, or leave it empty')
     with tx() as c:
         token = next_counter(c, f'token:{today_s()}')
         cur = c.execute("INSERT INTO sessions(station, name, phone, email, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?)",
-                        (sid, name, phone, (b.get('email') or '').strip()[:120], token, 'shooting', now_s(), 'the customer'))
+                        (sid, name, phone, email, token, 'shooting', now_s(), 'the customer'))
         new = cur.lastrowid
     watcher.switch_station(sid, new)
     event('customer', f'a customer started on station {sid} (number {token})', session_id=new)

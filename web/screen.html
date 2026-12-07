@@ -170,15 +170,16 @@ function welcome() {
   if (welcomeEl && document.body.contains(welcomeEl)) return welcomeEl;      // keep what is being typed
   const name = h('input', { type: 'text', placeholder: 'Your name', autocomplete: 'off' });
   const phone = h('input', { type: 'tel', placeholder: 'WhatsApp number', autocomplete: 'off', inputmode: 'tel' });
+  const email = h('input', { type: 'email', placeholder: 'Email (optional)', autocomplete: 'off', inputmode: 'email' });
   const err = h('div', { class: 'err' });
   const go = async () => {
     err.textContent = '';
-    try { await post('/api/screen/start', { name: name.value, phone: phone.value }); view = 'photos'; welcomeEl = null; await refresh(); }
+    try { await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value }); view = 'photos'; welcomeEl = null; await refresh(); }
     catch (e) { err.textContent = e.message; }
   };
-  phone.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  email.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   setTimeout(() => name.focus(), 50);
-  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, 'Welcome'), name, phone, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
+  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, 'Welcome'), name, phone, email, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
   return welcomeEl;
 }
 

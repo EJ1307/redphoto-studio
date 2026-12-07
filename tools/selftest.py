@@ -744,6 +744,8 @@ def customer_flow(app, hot):
     check("the studio's own computer opens the customer's screen", r.status_code == 302 and r.headers.get('Location', '').startswith('/screen?s='), r.headers.get('Location'))
     bad = sp('/api/screen/start', {'name': 'Kiran', 'phone': '123'})
     check('step 1: a short WhatsApp number is refused with the reason', bad.status_code == 400 and 'WhatsApp' in bad.text, bad.text[:80])
+    bad_mail = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554', 'email': 'kiran-at-home'})
+    check('step 1: email is optional, and a wrong one is refused with the reason', bad_mail.status_code == 400 and 'email' in bad_mail.text, bad_mail.text[:80])
     ok = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554'})
     check('step 1: the customer starts with their name and number', ok.ok and ok.json().get('token'), ok.text[:80])
     data = open(os.path.join(FIX, 'IMG_0008.jpg'), 'rb').read()      # a file no other part of the test sends
