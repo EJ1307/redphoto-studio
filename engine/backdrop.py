@@ -190,6 +190,7 @@ def find(rgb_small, person_small, plain=False):
     bg = ~near
     out = np.zeros((H, W), bool)
     info = {'black': 0, 'gear': 0}
+    find.thin = None
     # 1) the black studio: big patches reaching the frame edge, or tall ones (a black flag in the room)
     big = cv2.GaussianBlur(L, (0, 0), S * 0.1)
     voidish = (L < VOID['L']) & (C < VOID['C']) & (lab[..., 2] > VOID['b'])
@@ -238,6 +239,7 @@ def find(rgb_small, person_small, plain=False):
     mad = float(np.median(np.abs(R[clean]))) * 1.48 if clean.sum() > 500 else 3.0
     cand = (bg & ~out & (np.abs(R) > max(GEAR['step'], GEAR['mad'] * mad)) & (C < GEAR['C'])).astype(np.uint8)
     cand = cv2.morphologyEx(cand, cv2.MORPH_OPEN, _k(1))
+    gear_m = np.zeros((H, W), bool)
     n, ids, st, _ = cv2.connectedComponentsWithStats(cand, 8)
     for i in range(1, n):
         a = st[i, 4]
@@ -251,6 +253,7 @@ def find(rgb_small, person_small, plain=False):
             continue
         if (_touches(st, i, W, H) and (thin_long or thick < S * 0.06)) or thin_long:
             out[y:y + h, x:x + w] |= comp > 0
+            gear_m[y:y + h, x:x + w] |= comp > 0
             info['gear'] += 1
     # 3) thin lines: a ceiling rail and its hooks, a cable on the floor, a stand's pole. Much darker or brighter than
     #    the few pixels around them, long, thin and colourless; never near the people.
@@ -285,6 +288,7 @@ def find(rgb_small, person_small, plain=False):
         lines_m |= np.isin(ids2, hit[hit > 0]) & near_ln
         out |= lines_m
     find.primary = out.copy()                  # the clear junk (black studio, gear, lines): it decides the crop
+    find.thin = gear_m | lines_m               # gear and lines alone (the keep way asks your agent about black studio)
     # 4) the end of the floor: below the carpet, the pale studio floor along the bottom edge
     y0 = int(H * (1 - FLOOR['depth']))
     band = bg[y0:, :]

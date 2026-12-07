@@ -5,12 +5,16 @@ const SF = (() => {
   async function api(path, body) {
     const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     const r = await fetch(path, opt);
-    if (r.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/screen')) {
+    if (r.status === 401 && !location.pathname.startsWith('/login') && !location.pathname.startsWith('/screen') && !location.pathname.startsWith('/admin')) {
       location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
       throw new Error('sign in');
     }
     let d = {};
     try { d = await r.json(); } catch (e) { }
+    if (r.status === 403 && d.admin && !location.pathname.startsWith('/admin')) {
+      location.href = '/admin?next=' + encodeURIComponent(location.pathname + location.search);
+      throw new Error('admin locked');
+    }
     if (!r.ok) throw new Error(d.error || ('error ' + r.status));
     return d;
   }
@@ -23,14 +27,16 @@ const SF = (() => {
       document.body.append(offlineBar);
     } else if (!on && offlineBar) { offlineBar.remove(); offlineBar = null; }
   }
+  // Runs fn when something in the studio changed (the server's change number), and every 20 s anyway, so what only
+  // time changes (a computer that went offline, "2 min ago") stays right.
   function watch(fn, every = 1500) {
-    let last = -1, busy = false;
+    let last = -1, busy = false, at = 0;
     async function tick() {
       if (busy) return;
       busy = true;
       let d = null;
       try { d = await fetch('/api/rev').then(r => r.json()); offline(false); } catch (e) { offline(true); }
-      try { if (d && d.rev !== last) { last = d.rev; await fn(); } } catch (e) { }
+      try { if (d && (d.rev !== last || Date.now() - at > 20000)) { last = d.rev; at = Date.now(); await fn(); } } catch (e) { }
       busy = false;
     }
     tick();
@@ -87,7 +93,7 @@ const SF = (() => {
   }
 
   const STATUS = {
-    picked: 'Waiting for bill', billed: 'Waiting for payment', paid: 'Paid', editing: 'Agent editing', review: 'Check edits',
+    picked: 'Waiting for bill', billed: 'Waiting for payment', paid: 'Paid', editing: 'Agent editing', review: 'Needs a look',
     printing: 'Printing', sending: 'Sending', ready: 'Ready', given: 'Given', void: 'Void'
   };
   function chip(status, text) { return h('span', { class: 'chip ' + status }, text || STATUS[status] || status); }
@@ -102,6 +108,7 @@ const SF = (() => {
     settings: '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
     screen: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
     support: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
   };
   function icon(name) {
@@ -129,7 +136,7 @@ const SF = (() => {
     } catch (e) { }
   }
 
-  const HOMES = [['', 'Today'], ['desk', 'Desk'], ['cashier', 'Cashier'], ['agent', 'Agent'], ['pickup', 'Pickup']];
+  const HOMES = [['', 'Step 1, Pick photos'], ['desk', 'Step 1, Pick photos'], ['cashier', 'Steps 2 and 3, Package and Pay'], ['agent', 'Step 4, Check the look'], ['pickup', 'Step 5, Get photos']].filter((x, i) => i);
   function nameComputer(me, first) {
     const allowed = HOMES.filter(([k]) => !k || me.staff.areas.includes(k));
     const body = h('div', { class: 'stack' },
@@ -145,77 +152,71 @@ const SF = (() => {
       } }, 'Save')]);
   }
 
-  // the Redmate shell: sidebar on the left, the page with its header on the right
+  // 7 Dec 2026, the owner: five steps across the top, no sidebar, simple, no sub headings or extra text.
+  // The steps are the studio's flow; each is a screen. The menu (top right) holds everything else.
+  const FLOW = [['desk', 'Pick photos', '/desk', 'desk', null], ['package', 'Package', '/cashier?step=package', 'cashier', 'package'],
+                ['pay', 'Pay', '/cashier?step=pay', 'cashier', 'pay'], ['look', 'Check the look', '/agent', 'agent', 'agent'],
+                ['give', 'Get photos', '/pickup', 'pickup', 'pickup']];
+  function flowStep(active) {
+    if (active === '/cashier') return new URLSearchParams(location.search).get('step') === 'pay' ? 'pay' : 'package';
+    return { '/desk': 'desk', '/agent': 'look', '/pickup': 'give' }[active] || null;
+  }
   async function topbar(active) {
     const me = await api('/api/me');
     setCurrency(me.currency);
     const areas = new Set(me.staff.areas);
-    const links = [['/', 'home', 'Today', null, 'today'], ['/desk', 'desk', 'Desk', null, 'desk'], ['/cashier', 'cashier', 'Cashier', 'cashier', 'cashier'],
-                   ['/agent', 'agent', 'Agent', 'agent', 'agent'], ['/pickup', 'pickup', 'Pickup', 'pickup', 'pickup'], ['/report', 'report', 'End of day', null, 'report']]
-      .filter(l => areas.has(l[4]));
+    const now = flowStep(active);
     const counts = {};
-    const nav = h('nav', { class: 'nav' }, links.map(([href, ic, label, key]) => {
-      const c = key ? (counts[key] = h('span', { class: 'count hide' })) : null;
-      return h('a', { href, class: href === active ? 'active' : '' }, icon(ic), label, c);
-    }));
-    const screens = areas.has('desk') || areas.has('cashier') ? me.stations.map(s => h('a', { href: s.screen, target: '_blank' }, icon('screen'), me.stations.length > 1 ? s.name : 'Customer screen')) : [];
+    const steps = FLOW.filter(f => areas.has(f[3]));
+    const flow = h('nav', { class: 'flow' });
+    steps.forEach(([k, label, href, , ck], i) => {
+      if (i) flow.append(h('i', { class: 'ln' }));
+      const n = ck ? (counts[ck] = h('span', { class: 'n hide' })) : null;
+      flow.append(h('a', { class: 'st' + (k === now ? ' on' : ''), href }, h('span', { class: 'dot' }, String(FLOW.findIndex(f => f[0] === k) + 1), n), h('span', { class: 'lbl' }, label)));
+    });
     const initials = (me.staff.name || 'R').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
     const switchPerson = async () => { await api('/api/logout', {}); location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); };
-    // updates of the desktop app: shown once one is downloaded, and while it goes in
     const upd = h('div', { class: 'upd hide' });
-    const side = h('aside', { class: 'side' },
-      h('a', { class: 'side-brand', href: '/' }, wordmark(), h('span', { class: 'xs faint', style: { marginLeft: 'auto' } }, 'Studio')),
-      nav,
-      screens.length ? h('div', { class: 'nav-label' }, 'Screens') : null,
-      screens.length ? h('nav', { class: 'nav' }, screens) : null,
-      h('div', { class: 'side-foot' },
-        upd,
-        h('nav', { class: 'nav' },
-          h('a', { href: '/support', class: active === '/support' ? 'active' : '' }, icon('support'), 'Support', counts.support = h('span', { class: 'count hide' })),
-          h('a', { href: '#', onclick: e => { e.preventDefault(); nameComputer(me, false); } }, icon('screen'), h('span', { class: 'ellipsis' }, me.device.name || 'Name this computer')),
-          areas.has('settings') ? h('a', { href: '/settings', class: active === '/settings' ? 'active' : '' }, icon('settings'), 'Settings') : null),
-        h('button', { class: 'me', title: 'Switch person', onclick: switchPerson },
-          h('span', { class: 'avatar' }, initials),
-          h('span', { class: 'grow', style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
-            h('span', { class: 'ellipsis', style: { fontWeight: 500 } }, me.staff.name), h('span', { class: 'ellipsis faint xs' }, 'Switch person')))));
-    const page = document.querySelector('main.page') || h('main', { class: 'page' });
-    const head = page.querySelector('.head');
-    const ph = h('div', { class: 'page-head' });
-    if (head) {
-      const t = head.querySelector('h1'), sub = head.querySelector('p');
-      const h1 = h('h1', { id: t && t.id ? t.id : null });
-      if (t) h1.append(...t.childNodes);
-      ph.append(h1);
-      if (sub) ph.append(h('span', { class: 'sub ellipsis', id: sub.id || null }, sub.textContent));
-      ph.append(h('span', { class: 'grow' }));
-      const keep = [];
-      for (const el of head.children) {
-        if (t && el.contains(t)) { for (const k of el.children) if (k !== t && k !== sub) keep.push(k); }
-        else if (el !== sub) keep.push(el);
-      }
-      keep.forEach(el => ph.append(el));
-      head.remove();
+    const supportN = counts.support = h('span', { class: 'count hide' });
+    const dotN = h('span', { class: 'mdot hide' });
+    // right side: who is working (tap to switch) and the admin portal (7 Dec 2026: "on the right side, make the admin portal")
+    // 7 Dec 2026: the customer does the five steps on their own screen; every staff screen is inside Admin now
+    const inAdmin = true;
+    const person = h('button', { class: 'person', title: 'Switch person', onclick: switchPerson }, h('span', { class: 'avatar' }, initials), h('span', { class: 'pn ellipsis' }, me.staff.name));
+    const adminBtn = h('a', { class: 'adminbtn' + (inAdmin ? ' on' : ''), href: '/admin' }, icon('lock'), h('span', {}, 'Admin'), dotN);
+    let middle = flow;
+    if (inAdmin) {
+      const tabs = [['/admin', 'Overview', null], ['/desk', 'Customers', 'desk'], ['/cashier', 'Payments', 'cashier'], ['/agent', 'Edits', 'agent'],
+        ['/pickup', 'Pickup', 'pickup'], ['/report', 'End of day', 'report'], ['/settings', 'Settings', 'settings'], ['/support', 'Support', null]]
+        .filter(([, , a]) => !a || areas.has(a));
+      const n = { '/cashier': 'pay', '/agent': 'agent', '/pickup': 'pickup' };
+      middle = h('nav', { class: 'atabs' }, me.admin || !me.admin_door ? tabs.map(([href, label]) => h('a', { href, class: href === active ? 'on' : '' }, label,
+        href === '/support' ? supportN : n[href] ? (counts[n[href]] = h('span', { class: 'count hide' })) : null)) : []);
     }
-    let overlay = null;
-    const openSide = () => {
-      side.classList.add('open');
-      overlay = h('div', { class: 'overlay', onclick: () => { side.classList.remove('open'); overlay.remove(); } });
-      document.body.append(overlay);
-    };
-    const bar = h('div', { class: 'mobile-bar' }, h('button', { class: 'btn flat', 'aria-label': 'Menu', onclick: openSide }, icon('menu')), wordmark());
+    const right = inAdmin
+      ? h('div', { class: 'tb-right' }, h('button', { class: 'btn', onclick: async () => { await api('/api/admin/lock', {}); location.href = '/'; } }, 'Lock'),
+          h('a', { class: 'btn primary', href: '/' }, 'Back to studio'))
+      : h('div', { class: 'tb-right' }, person, adminBtn);
+    const top = h('header', { class: 'topbar' + (inAdmin ? ' admin' : '') }, h('a', { class: 'brand', href: '/' }, wordmark(), inAdmin ? h('span', { class: 'atag' }, 'Admin') : null), middle, right);
+    const page = document.querySelector('main.page') || h('main', { class: 'page' });
+    if (now) page.classList.add('in-flow');
+    if (inAdmin) page.classList.add('in-admin');
     const body = h('div', { class: 'page-body scroll' }, page);
-    document.body.prepend(h('div', { class: 'shell' }, side, h('div', { class: 'main' }, bar, ph, body)));
-    const found = links.find(l => l[0] === active);
-    document.title = (found ? found[2] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : 'Today') + ' \u00b7 RedPhoto Studio';
+    document.body.prepend(h('div', { class: 'shell flowshell' }, top, h('div', { class: 'main' }, body)));
+    const found = FLOW.find(f => f[0] === now);
+    document.title = (found ? found[1] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : active === '/report' ? 'End of day' : 'Admin') + ' \u00b7 RedPhoto Studio';
+    const sideCounts = () => { const any = (Number(supportN.textContent) || 0) > 0 || !upd.classList.contains('hide'); dotN.classList.toggle('hide', !any); };
+    me.upd = upd;
     // red numbers, and a sound when work arrives for this computer
     const alertFor = me.device.home || (active || '/').slice(1);
-    const said = { cashier: 'A customer is waiting at the cashier', agent: 'Edits are ready to check', pickup: 'An order is ready to hand over' };
+    const said = { cashier: 'A customer is waiting at the cashier', agent: 'A photo needs a look', pickup: 'An order is ready to hand over' };
     let before = null;
     const refresh = async () => {
       try {
         const c = await api('/api/counts');
         for (const [k, el] of Object.entries(counts)) { el.textContent = c[k] || ''; el.classList.toggle('hide', !c[k]); }
         updateCard(upd, c.desk, areas);
+        sideCounts();
         if (before && said[alertFor] && (c[alertFor] || 0) > (before[alertFor] || 0) && areas.has(alertFor)) {
           if (me.device.alerts) chime();
           toast(said[alertFor]);
@@ -267,5 +268,5 @@ const SF = (() => {
     return d;
   }
 
-  return { api, watch, h, money, setCurrency, ago, hm, toast, act, chip, STATUS, topbar, dialog, icon, wordmark, setOpenOrder, chime };
+  return { api, watch, h, money, setCurrency, ago, hm, toast, act, chip, STATUS, topbar, dialog, icon, wordmark, setOpenOrder, chime, nameComputer };
 })();

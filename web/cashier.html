@@ -12,7 +12,7 @@
 </head>
 <body>
 <main class="page">
-  <div class="head"><div><h1>Cashier</h1><p class="muted">Customers who chose their package on the screen wait here.</p></div><a class="btn flat" href="/report" id="today"></a></div>
+  <div class="head"><div><h1>Cashier</h1></div></div>
   <div class="split">
     <div class="card pad stack">
       <input type="search" id="q" placeholder="Find a bill, name or phone">
@@ -24,28 +24,38 @@
 <script src="/static/js/common.js"></script>
 <script>
 const { h, api } = SF;
+const STEP = new URLSearchParams(location.search).get('step') || 'all';
 let orders = [], current = Number(new URLSearchParams(location.search).get('o')) || null, me = null, method = 'cash', term = '';
+// what the cashier is typing is kept while the screen draws itself again (another computer changed the order), and
+// the order's box is only drawn again when something in it changed (7 Dec 2026: a bill book number typed slowly was wiped)
+let drawn = '', draft = { order: null, book: '', disc: null };
 
 async function loadList() {
   const r = term ? await api('/api/orders?view=all&q=' + encodeURIComponent(term)) : await api('/api/orders?view=cashier');
-  orders = r.orders.reverse();
+  // step 2 (Package) holds the orders waiting for a bill, step 3 (Pay) the billed ones
+  orders = term || STEP === 'all' ? r.orders.reverse() : r.orders.reverse().filter(o => o.status === (STEP === 'pay' ? 'billed' : 'picked'));
   if (term) orders.reverse();
   if (!current && orders.length && !term) current = orders[0].id;
+  document.querySelector('main .split').classList.toggle('one', !orders.length && !term);
   const list = document.getElementById('list');
   list.replaceChildren(...(orders.length ? orders.map(o => h('div', { class: 'item' + (o.id === current ? ' on' : ''), onclick: () => { current = o.id; loadList(); } },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
     h('div', { class: 'grow' }, h('div', { class: 't' }, o.session ? o.session.name : 'Customer'), h('div', { class: 's' }, `No. ${o.session ? o.session.token : ''} · ${o.n} photo${o.n === 1 ? '' : 's'} · ${o.package.name}`)),
-    h('div', { class: 'r' }, h('div', { class: 'num' }, SF.money(o.total)), SF.chip(o.status)))) : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : 'Nobody waiting'), term ? '' : 'New orders appear here by themselves.')]));
-  if (me && me.areas.has('report')) document.getElementById('today').textContent = `Today ${SF.money((await api('/api/report')).net)}`;
+    h('div', { class: 'r' }, h('div', { class: 'num' }, SF.money(o.total)), SF.chip(o.status)))) : [h('div', { class: 'empty' }, h('b', {}, term ? 'Nothing found' : STEP === 'pay' ? 'Nobody to pay' : 'Nobody waiting'))]));
   await loadDetail();
 }
 
 async function loadDetail() {
   const box = document.getElementById('detail');
-  if (!current) return box.replaceChildren(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'Choose an order'), 'Pick one from the list.')));
+  if (!current) { drawn = ''; return box.replaceChildren(); }   // the list beside it already says nobody is waiting
   const o = await api('/api/orders/' + current);
   const st = await api('/api/config');
   SF.setOpenOrder(o.id);
+  const sig = JSON.stringify([o, method, st.packages, st.billing]);
+  if (sig === drawn && box.firstChild) return;
+  drawn = sig;
+  if (draft.order !== o.id) draft = { order: o.id, book: '', disc: null };
+  const act = document.activeElement, was = act && box.contains(act) ? { k: act.dataset.k, a: act.selectionStart, b: act.selectionEnd } : null;
   const v = { version: o.version };
   const editable = ['picked', 'billed'].includes(o.status);
   const lines = h('table', { class: 'lines' },
@@ -56,13 +66,15 @@ async function loadDetail() {
     o.tax ? h('tr', {}, h('td', { class: 'muted small' }, `${st.billing.tax_inclusive ? 'Includes ' : ''}${st.billing.tax_label} ${st.billing.tax_rate}%`), h('td', { class: 'muted small' }, SF.money(o.tax))) : null);
   const pkSel = h('select', { disabled: editable ? null : true, onchange: e => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, package_id: e.target.value })) },
     st.packages.map(p => h('option', { value: p.id, selected: p.id === o.package.id ? true : null }, `${p.name} · ${SF.money(p.price)}`)));
-  const disc = h('input', { type: 'number', min: 0, step: 1, value: o.discount || '', placeholder: '0', disabled: editable ? null : true,
-    onchange: e => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, discount: Number(e.target.value || 0) })) });
+  const disc = h('input', { type: 'number', min: 0, step: 1, value: draft.disc !== null ? draft.disc : (o.discount || ''), placeholder: '0', disabled: editable ? null : true, 'data-k': 'disc',
+    oninput: e => { draft.disc = e.target.value; },
+    onchange: e => { draft.disc = null; SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, discount: Number(e.target.value || 0) })); } });
   let action = null;
   if (o.status === 'picked') {
-    const book = h('input', { type: 'text', placeholder: 'Bill book number (blank = next number)', autocomplete: 'off', style: { textTransform: 'uppercase' } });
+    const book = h('input', { type: 'text', placeholder: 'Bill book number (blank = next number)', autocomplete: 'off', style: { textTransform: 'uppercase' }, value: draft.book, 'data-k': 'book',
+      oninput: e => { draft.book = e.target.value; } });
     action = h('div', { class: 'stack' }, book,
-      h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v, bill_no: book.value.trim() || undefined }), 'Bill made') }, 'Make bill'));
+      h('button', { class: 'btn primary big wide', onclick: () => SF.act(() => api(`/api/orders/${o.id}/bill`, { ...v, bill_no: book.value.trim() || undefined }).then((x) => { location.href = '/cashier?o=' + o.id; return x; }), 'Bill made') }, 'Make bill'));
   } else if (o.status === 'billed') {
     const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === method ? 'on' : '', onclick: () => { method = m; loadDetail(); } }, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1))));
     action = h('div', { class: 'stack' }, h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),
@@ -82,6 +94,10 @@ async function loadDetail() {
     h('div', { class: 'row wrap' },
       o.bill_pdf ? h('a', { class: 'btn flat sm', href: o.bill_pdf, target: '_blank' }, 'Open bill') : null,
       o.status !== 'void' ? h('button', { class: 'btn flat sm danger', onclick: () => voidDialog(o) }, 'Void') : h('span', { class: 'flag' }, `Void: ${o.void_reason}`))));
+  if (was && was.k) {
+    const el = box.querySelector(`[data-k="${was.k}"]`);
+    if (el && !el.disabled) { el.focus(); try { el.setSelectionRange(was.a, was.b); } catch (e) { const t = el.value; el.value = ''; el.value = t; } }   // a number box: caret to the end
+  }
 }
 
 function voidDialog(o) {

@@ -188,6 +188,18 @@ def engine_checks(face):
     check("studio look: the pink way (stand in): people on flat pink, Gemini's backdrop in, no pink or light rim left, people as shot, a picture that left pink refused",
           gb and gb.get('pinkOk') and gb['pinkLeft'] == 0 and gb['pinkLamp'] < 6 and gb['pinkBlack'] < 6 and gb['pinkRim'] < 8
           and gb['pinkPersonSame'] is True and gb['pinkRefused'] is True, gb or err)
+    check("studio look: the keep way (stand in): the clean cloth stays exactly as shot, the lamp and black studio go to Gemini, no step where they meet, no ring of Gemini's cloth round the people, people as shot",
+          gb and gb.get('keepOk') and gb['keepClothSame'] is True and gb['keepLamp'] < 6 and gb['keepBlack'] < 8
+          and gb['keepSeam'] is not None and gb['keepSeam'] < 3 and gb.get('keepNoRing') is True and gb['keepPersonSame'] is True, gb or err)
+    check("studio look: the keep way (stand in): a stool your agent names stays as shot (the line finder takes its legs for a stand's poles), a clean backdrop is not sent to Gemini",
+          gb and gb.get('propsLegJunk', 0) > 0.5 and gb.get('propsLegKept', 0) > 0.95 and gb.get('cleanNotSent') is True, gb or err)
+    check("studio look: the keep way (stand in): beside plain cloth Gemini's lighter clouds or a carpet it drew become the cloth's own light and grain, so does a narrow strip, on clouded cloth its clouds carry on, the fill meets the cloth at the cloth's own light, its grain no coarser than the camera's, the kept cloth untouched; pink Gemini left is asked for again, what it painted kept",
+          gb and gb.get('tameLift') is not None and abs(gb['tameLift']) < 4 and gb['tameClouds'] < 0.6 and gb['tameClothSame'] is True
+          and gb.get('tameGrain', 99) < 2 and gb.get('tamePlain', 99) < 1.5 and gb.get('tameCloudsKept', 0) > 0.5
+          and gb.get('tameNarrow', 99) < 6 and gb.get('tameSeam', 99) < 2 and gb.get('tameGrainCam', 99) < 2
+          and gb.get('refillOk') is True, gb or err)
+    check("studio look: the keep way (stand in): with your agent's answer a background light's glow on the cloth stays, black studio goes where it was boxed, a lamp at the edge still goes",
+          gb and gb.get('glowKept', 0) > 0.9 and gb.get('blackBoxed', 0) > 0.95 and gb.get('lampStill', 0) > 0.95, gb or err)
     gr, err = run('--gemini')
     check("studio look: Gemini's fill (stand ins) painted and checked, people and the rest as shot, a bad picture refused, off in tests",
           gr and gr['painted'] == 1 and ','.join(gr['gemSteps']) == 'find,check,check,check,find' and gr['gemFoot'] <= 2 and gr['gemFootBefore'] >= 15
@@ -336,6 +348,27 @@ def main():
         check('staff API refuses without PIN', app.get('/api/desk').status_code == 401)
         check('wrong PIN refused', app.post('/api/login', {'pin': '0000'}).status_code == 400)
         check('staff PIN signs in', app.post('/api/login', {'pin': '2468'}).ok)
+        # the admin portal (7 Dec 2026): Settings, End of day and staff open only after the admin password, even for the owner
+        check('admin portal: locked until the admin password, even for the owner', app.s.get(f'{app.base}/api/settings').status_code == 403
+              and app.s.get(f'{app.base}/settings', allow_redirects=False).headers.get('Location', '').startswith('/admin'))
+        check('admin portal: a wrong password is refused', app.post('/api/admin/unlock', {'password': '999999'}).status_code == 400)
+        check("admin portal: before a password is set, the owner's PIN opens it", app.post('/api/admin/unlock', {'password': '2468'}).ok
+              and app.s.get(f'{app.base}/api/settings').ok and app.j('/api/me')['admin'])
+        check('admin portal: a password of fewer than 6 characters is refused', app.post('/api/admin/password', {'password': 'abc'}).status_code == 400)
+        pw_set = app.post('/api/admin/password', {'password': 'studio-test-pw'})
+        app.post('/api/admin/lock', {})
+        check('admin portal: Lock closes it and signs this computer out', pw_set.ok and app.s.get(f'{app.base}/api/settings').status_code in (401, 403))
+        check("admin portal: once a password is set, the owner's PIN no longer opens it, the password does",
+              app.post('/api/admin/unlock', {'password': '2468'}).status_code == 400 and app.post('/api/admin/unlock', {'password': 'studio-test-pw'}).ok
+              and app.s.get(f'{app.base}/api/settings').ok)
+        # 7 Dec 2026: the job runners' look for work (every 0.7 s) raised the change number, so every screen drew itself
+        # again every 1.5 s and wiped a bill book number while the cashier typed it
+        app.j('/api/device/hello', {'page': '/cashier', 'order_id': None})
+        r0 = app.get('/api/rev').json()['rev']
+        time.sleep(3)
+        app.j('/api/device/hello', {'page': '/cashier', 'order_id': None})
+        r1 = app.get('/api/rev').json()['rev']
+        check('an idle studio does not tell the screens to draw again (looking for work and heartbeats are no change)', r1 == r0, f'{r0} -> {r1}')
         KEY['k'] = app.j('/api/me')['stations'][0]['screen'].split('k=')[1]
         check('customer screen needs its own address key', app.s.get(f'{app.base}/api/screen?s=1').status_code == 403
               and app.s.get(f'{app.base}/api/screen?s=1&k=wrong').status_code == 403)
@@ -355,7 +388,7 @@ def main():
         # 4 package, 5 bill, 6 pay
         import concurrent.futures as cf
         with cf.ThreadPoolExecutor(3) as ex:
-            outs = list(ex.map(lambda _: app.post('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic'}), range(3)))
+            outs = list(ex.map(lambda _: app.post('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic', 'bill': False}), range(3)))
         picked_orders = [x for x in app.j('/api/orders?view=cashier')['orders'] if x['session']['id'] == s['id']]
         check('a double tap makes one order', len(picked_orders) == 1, len(picked_orders))
         oid = picked_orders[0]['id']
@@ -468,7 +501,7 @@ def main():
         # passport
         s2, scr = new_customer(app, 'Arjun', '9123456789', '', ['IMG_0008.jpg'], hot)
         app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': scr['photos'][0]['id'], 'picked': True})
-        o2 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'passport'})['order_id']
+        o2 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'passport', 'bill': False})['order_id']
         app.j(f'/api/orders/{o2}/bill', {})
         app.j(f'/api/orders/{o2}/pay', {'method': 'cash'})
         app.wait(o2, ('review',), 300)
@@ -496,7 +529,7 @@ def main():
         s3, scr = new_customer(app, 'Meera', '', 'meera@test.local', ['IMG_0005.jpg', 'IMG_0006.jpg'], hot)
         for p in scr['photos']:
             app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': p['id'], 'picked': True})
-        o3 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'digital'})['order_id']
+        o3 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'digital', 'bill': False})['order_id']
         app.j(f'/api/orders/{o3}/bill', {})
         app.j(f'/api/orders/{o3}/pay', {'method': 'card'})
         o = app.wait(o3, ('review',), 300)
@@ -512,7 +545,7 @@ def main():
         # void with refund
         s4, scr = new_customer(app, 'Ravi', '9000000001', '', ['IMG_0003.jpg'], hot)
         app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': scr['photos'][0]['id'], 'picked': True})
-        o4 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic'})['order_id']
+        o4 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic', 'bill': False})['order_id']
         app.j(f'/api/orders/{o4}/bill', {})
         app.j(f'/api/orders/{o4}/pay', {'method': 'cash'})
         app.j(f'/api/orders/{o4}/void', {'reason': 'customer left', 'refund_amount': 499, 'refund_method': 'cash', 'manager_pin': '2468'})
@@ -546,6 +579,7 @@ def main():
         rep = app.j('/api/report')
         check('end of day totals', rep['orders'] == 4 and rep['refunds'] == 499 and rep['net'] == 600 + 150 + 299 + 499 - 499 + 50,
               f"orders {rep['orders']}, net {rep['net']}, by {rep['by_method']}")
+        customer_flow(app, hot)
         multi_person(app, hot, home)
         hc = app.j('/api/health')
         check('health page answers', len(hc['checks']) >= 7, [c['name'] for c in hc['checks'] if not c['ok']])
@@ -573,7 +607,7 @@ def main():
         for nm, ph in (('Bina', 'IMG_0004.jpg'), ('Chitra', 'IMG_0003.jpg'), ('Devi', 'IMG_0005.jpg')):
             sx, scr = new_customer(app, nm, '', '', [ph], hot)
             app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': scr['photos'][0]['id'], 'picked': True})
-            bills.append(app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic'})['order_id'])
+            bills.append(app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic', 'bill': False})['order_id'])
         r1 = app.post(f'/api/orders/{bills[0]}/bill', {'bill_no': 'mg 1126999'})
         r2 = app.post(f'/api/orders/{bills[1]}/bill', {'bill_no': 'MG1126999'})
         r3 = app.post(f'/api/orders/{bills[2]}/bill', {})
@@ -702,6 +736,60 @@ def support_chat(app, dk):
     check('the Support screen opens for staff', page.status_code == 200 and 'Your agent' in page.text, page.status_code)
 
 
+def customer_flow(app, hot):
+    """7 Dec 2026: the customer does the five steps on their own screen; staff only confirm the money with a PIN."""
+    k = KEY['k']
+    sp = lambda path, body: app.s.post(app.base + path, json=dict({'s': 1, 'k': k}, **body), timeout=60)
+    r = app.s.get(app.base + '/', allow_redirects=False)
+    check("the studio's own computer opens the customer's screen", r.status_code == 302 and r.headers.get('Location', '').startswith('/screen?s='), r.headers.get('Location'))
+    bad = sp('/api/screen/start', {'name': 'Kiran', 'phone': '123'})
+    check('step 1: a short WhatsApp number is refused with the reason', bad.status_code == 400 and 'WhatsApp' in bad.text, bad.text[:80])
+    ok = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554'})
+    check('step 1: the customer starts with their name and number', ok.ok and ok.json().get('token'), ok.text[:80])
+    data = open(os.path.join(FIX, 'IMG_0008.jpg'), 'rb').read()      # a file no other part of the test sends
+    up = lambda key: app.s.post(app.base + '/api/screen/upload', data=data, headers={'X-Station': '1', 'X-Screen-Key': key, 'X-File-Name': 'phone_photo.jpg', 'Content-Type': 'application/octet-stream'})
+    check('step 1: a wrong screen key cannot add photos', up('wrong').status_code == 403)
+    u1, u2 = up(k), up(k)
+    camera_write(os.path.join(FIX, 'IMG_0004.jpg'), os.path.join(hot, 'kiran_cam.jpg'))
+    t = time.time()
+    while time.time() - t < 40 and len(app.get(f'/api/screen?s=1&k={k}').json()['photos']) < 2:
+        time.sleep(0.5)
+    scr = app.get(f'/api/screen?s=1&k={k}').json()
+    check('step 1: a photo added on the screen and a camera photo both arrive, the same file once', u1.ok and u2.json().get('duplicate') and len(scr['photos']) == 2, len(scr['photos']))
+    link = sp('/api/screen/link', {'url': 'http://127.0.0.1:1/x.jpg'})
+    st = {}
+    if link.ok:
+        for _ in range(30):
+            st = app.get(f"/api/screen/link?s=1&k={k}&job={link.json()['job']}").json()
+            if st.get('state') in ('done', 'failed'):
+                break
+            time.sleep(0.3)
+    check('step 1: a link into the studio network is refused', st.get('state') == 'failed' and 'studio network' in st.get('message', ''), st)
+    for p in scr['photos']:
+        sp('/api/screen/pick', {'photo_id': p['id'], 'picked': True})
+    o = sp('/api/screen/order', {'package_id': 'classic'}).json()
+    od = app.order(o['order_id'])
+    check('steps 2 and 3: the package makes the bill at once, ready to pay', od['status'] == 'billed' and od['bill_no'], od['status'])
+    sp('/api/screen/back', {})
+    old = app.order(o['order_id'])
+    check('step 3: Change voids the unpaid bill (its number stays) and goes back to the packages', old['status'] == 'void' and old['bill_no'], old['status'])
+    o = sp('/api/screen/order', {'package_id': 'classic'}).json()
+    wrong = sp('/api/screen/paid', {'pin': '0000', 'method': 'cash'})
+    check('step 3: a wrong staff PIN cannot mark it paid', wrong.status_code == 400 and app.order(o['order_id'])['status'] == 'billed', wrong.text[:80])
+    paid = sp('/api/screen/paid', {'pin': '2468', 'method': 'cash'})
+    check('step 3: the staff PIN marks it paid and the agent starts', paid.ok and app.order(o['order_id'])['status'] in ('paid', 'editing', 'review', 'printing'), paid.text[:80])
+    od = app.wait(o['order_id'], ('review', 'printing', 'ready'), 300)
+    scr = app.get(f'/api/screen?s=1&k={k}').json()
+    check("step 4: the customer's screen shows their edited photos", len(scr['order'].get('edits') or []) == 2 and app.get(scr['order']['edits'][0]['url']).headers.get('Content-Type') == 'image/jpeg', scr['order'].get('edits'))
+    if od['status'] == 'review':
+        ap = sp('/api/screen/approve', {})
+        check('step 4: the customer can say Looks good', ap.ok, ap.text[:80])
+    od = app.wait(o['order_id'], ('ready',), 240)
+    done = sp('/api/screen/done', {})
+    od = app.order(o['order_id'])
+    check('step 5: Done hands it over and the screen is ready for the next customer', done.ok and od['status'] == 'given' and app.get(f'/api/screen?s=1&k={k}').json()['session'] is None, od['status'])
+
+
 def multi_person(app, hot, home):
     """Several people on several computers, all on the one hub."""
     def person(pin, computer):
@@ -716,6 +804,7 @@ def multi_person(app, hot, home):
         return r
 
     owner = app.s
+    owner.post(app.base + '/api/admin/unlock', json={'password': 'studio-test-pw'})      # the admin portal for adding people
     check('a manager needs a 6 digit PIN', owner.post(app.base + '/api/staff', json={'name': 'Sunil', 'roles': ['manager'], 'pin': '1234'}).status_code == 400)
     for name, roles, pin in [('Sunil', ['manager'], '654321'), ('Asha', ['cashier'], '1111'), ('Ravi', ['photographer'], '2222'), ('Meena', ['editor'], '3333')]:
         r = owner.post(app.base + '/api/staff', json={'name': name, 'roles': roles, 'pin': pin})
@@ -728,8 +817,12 @@ def multi_person(app, hot, home):
     check('each person signs in on their own computer', r1.ok and r2.ok and r3.ok and r1.json()['name'] == 'Asha')
     check('a photographer cannot open the cashier', j(ravi, '/api/orders?view=cashier').status_code == 403 and j(ravi, '/api/desk').ok)
     check('a cashier cannot open Settings or the Desk', j(asha, '/api/settings').status_code == 403 and j(asha, '/api/desk').status_code == 403)
+    j(asha, '/api/admin/unlock', {'password': 'studio-test-pw'})
+    check('with the admin password the cashier opens the admin portal, and still not the Desk', j(asha, '/api/settings').ok and j(asha, '/api/desk').status_code == 403)
+    pg = ravi.get(app.base + '/cashier', allow_redirects=False)
+    check('a page outside your role sends you to the start', pg.status_code == 302 and pg.headers.get('Location') == '/')
     pg = ravi.get(app.base + '/settings', allow_redirects=False)
-    check('a page outside your role sends you to Today', pg.status_code == 302 and pg.headers.get('Location') == '/')
+    check('an admin page sends you to the admin portal door', pg.status_code == 302 and pg.headers.get('Location', '').startswith('/admin'))
 
     # the photographer starts a customer and adds photos by hand (drag and drop)
     sess = j(ravi, '/api/sessions', {'station': 1, 'name': 'Kiran', 'phone': '9800011122', 'email': ''}).json()
@@ -769,7 +862,7 @@ def multi_person(app, hot, home):
     # the customer picks, the cashier bills and takes the money, the editor approves
     for p in scr['photos'][:2]:
         app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': p['id'], 'picked': True})
-    oid = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic'})['order_id']
+    oid = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'classic', 'bill': False})['order_id']
     o = app.order(oid)
     j(asha, '/api/device/hello', {'page': '/cashier', 'order_id': oid})
     o = app.order(oid)
@@ -789,6 +882,7 @@ def multi_person(app, hot, home):
     o = app.wait(oid, ('ready',), 120)
     check('who did what is on the order', o['billed_by'].startswith('Asha') and o['paid_by'].startswith('Asha') and o['approved_by'].startswith('Meena'),
           (o['billed_by'], o['paid_by'], o['approved_by']))
+    check('End of day is in the admin portal: locked without the password', j(ravi, '/api/report').status_code == 403)
     rep = j(asha, '/api/report').json()
     check('end of day shows takings per person', rep['by_staff'].get('Asha') == o['paid_amount'], rep['by_staff'])
     devs = app.j('/api/devices')['devices']

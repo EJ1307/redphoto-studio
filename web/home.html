@@ -4,57 +4,12 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RedPhoto Studio</title>
 <link rel="stylesheet" href="/static/css/app.css">
-<style>
-  .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-  .hero .big { font-size: 34px; font-weight: 400; letter-spacing: -0.03em; line-height: 1.1; margin-top: 4px; }
-  .flow { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-  .step { display: flex; flex-direction: column; padding: 16px 18px; min-height: 148px; transition: border-color .15s, box-shadow .15s; }
-  .step:hover { border-color: var(--line-2); box-shadow: var(--sh-2); }
-  .step .k { color: var(--text-3); font-size: var(--t-xs); font-weight: 500; }
-  .step h2 { margin: 8px 0 4px; }
-  .step p { color: var(--text-2); font-size: var(--t-sm); }
-  .step .n { margin-top: auto; padding-top: 12px; font-size: 26px; letter-spacing: -0.02em; }
-  .step .n span { font-size: var(--t-sm); color: var(--text-3); letter-spacing: 0; }
-  .step.claude { background: var(--claude-bg); border-color: var(--claude-line); }
-  .step.claude .k { color: var(--claude-ink); }
-  .step.hot .n { color: var(--brand); }
-  .checks .item { cursor: default; min-height: 44px; }
-</style>
 </head>
 <body>
-<main class="page">
-  <div class="head"><div><h1>Today</h1><p id="sub"></p></div></div>
-  <div class="hero"><div><div class="muted small">Taken today</div><div class="big num" id="taken">&nbsp;</div></div></div>
-  <section class="flow" id="flow"></section>
-  <section class="split" style="margin-top:24px">
-    <div class="card pad stack"><h2>Customer screens</h2><div id="screens" class="list"></div></div>
-    <div class="card pad stack"><h2>System check</h2><div id="checks" class="list checks"></div></div>
-  </section>
-</main>
-<script src="/static/js/common.js"></script>
 <script>
-const { h, api } = SF;
-(async () => {
-  const me = await SF.topbar('/');
-  document.getElementById('sub').textContent = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  document.getElementById('screens').replaceChildren(...me.stations.map(s => h('a', { class: 'item', href: s.screen, target: '_blank' },
-    h('div', { class: 'grow' }, h('div', { class: 't' }, s.name), h('div', { class: 's' }, 'Open this on the TV or tablet, then press F11')), h('span', { class: 'btn sm' }, 'Open'))));
-  if (!me.areas.has('report')) document.querySelector('.hero').classList.add('hide');
-  SF.watch(async () => {
-    const c = await api('/api/counts');
-    const steps = [
-      ['desk', '/desk', 'Steps 1 to 3', 'Desk', 'Start a customer, the camera fills their screen', c.customers, 'customers today'],
-      ['cashier', '/cashier', 'Steps 4 to 6', 'Cashier', 'Bill the package, take payment', c.cashier, 'waiting', c.cashier],
-      ['agent', '/agent', 'Steps 7 to 8', 'Agent', 'Your agent edits, you check, it prints', c.agent, 'need you', c.agent, 'claude'],
-      ['pickup', '/pickup', 'Steps 9 to 10', 'Pickup', 'WhatsApp and email, then hand over', c.pickup, 'ready', c.pickup],
-    ].filter(s => me.areas.has(s[0]));
-    document.getElementById('flow').replaceChildren(...steps.map(([, href, k, t, d, n, nl, hot, cls]) =>
-      h('a', { class: 'card step ' + (cls || '') + (hot ? ' hot' : ''), href }, h('div', { class: 'k' }, k), h('h2', {}, t), h('p', {}, d), h('div', { class: 'n num' }, n, h('span', {}, ' ' + nl)))));
-    if (me.areas.has('report')) document.getElementById('taken').textContent = SF.money((await api('/api/report')).net);
-  });
-  const hc = await api('/api/health');
-  document.getElementById('checks').replaceChildren(...hc.checks.map(c => h('div', { class: 'item' }, h('i', { class: 'dotok' + (c.ok ? '' : ' no') }), h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's', title: c.text }, c.text)))));
-})();
+// 7 Dec 2026: the studio's main computer opens the customer's own five steps (the server sends it there). Any other
+// computer that opens the studio's address is a staff computer: it goes to Admin.
+location.replace('/admin');
 </script>
 </body>
 </html>

@@ -47,7 +47,27 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
   refuses a picture with pink left away from the people, clamps a light rim beside the people (halo), and lifts
   edges darker than 0.85 of the backdrop beside the people (the studio's own edits keep the far backdrop about as
   bright; capped at 1.6x). A strip Gemini's frame misses that is under 2 percent wide is carried on from its own
-  edge (painting it with backdrop.fill took 9 minutes). The whole way: gemini.background sends the whole photo (2K
+  edge (painting it with backdrop.fill took 9 minutes). The keep way (6 Dec, the default, BG['method'] 'keep'; the
+  user: "learn to edit photos properly also make sure its perfect", judged on the Drive's Before and After pairs):
+  the studio's editors keep their own cloth, so gemini.keep_mask keeps the clean cloth joined to the people exactly as
+  shot and sends only the junk as pink: the boxes your agent lists in gemini.junk_boxes, the finder's gear and lines
+  (backdrop.find.thin), and anything brighter than the lit cloth beside the people that runs to the frame's edge or
+  has a hard outline. The finder's black studio and the off-colour rule count only when the agent cannot answer (326:
+  they took the unlit half of the cloth and a background light's blue glow, both kept by the studio). The agent's
+  keep boxes (chairs, stools, props) stay whatever the finders say (599's stool legs were taken for stand poles).
+  Nothing to take away: not sent (gemini.CLEAN), look.edit keeps the cloth as shot. KEEP_PROMPT asks Gemini to carry
+  the cloth on; pink it leaves is sent again with what it painted (gemini.refill). blend takes the camera's pixels
+  inside the kept cloth, seam_match carries their difference out across the seam, and tame brings Gemini's fill to
+  the cloth's own light and cloud strength, both measured on cloth only, never a kept chair (1092: lighter smoky
+  clouds where a softbox stood; 1051: a chair's red-brown leaked in as a block). Where the cloth round the pink is
+  plain (cloud strength under KEEP['flat']; 1226's clouded cloth is well above) and in every narrow strip of pink
+  (KEEP['thin']: a stand's leg, a floor's edge) tame gives the pink the cloth's own light, filled in from all round
+  (gemini._pushpull), and the camera's own grain instead of Gemini's picture (326: Gemini drew a carpet in a plain
+  near-black corner and a faint copy of a head's glow; 856: a faint copy of a red sari on the carpet), and
+  KEEP_PROMPT forbids new floors. Right beside the kept cloth the fill takes that cloth's own light, fading to the
+  broad light over KEEP['seam_carry'] (1226: a bar taken off the cloth left a straight line), and Gemini's grain is
+  never stronger than the camera's cloth nearby (gemini._fine_var). keep_weight never fades towards the people (326: Gemini's cloth showed
+  as a dark ring round a bald head). Then eyes.look cleans leftovers and soften_cloth runs. The whole way: gemini.background sends the whole photo (2K
   on a Pro model) with BG_PROMPT. Both then line Gemini's picture up with the camera's on the people (SIFT, similarity, scale 0.7 to 1.6, turn
   up to 3 degrees, 40 matches), takes only the backdrop from it (alpha 1 minus the blurred cut-out; the core of the
   people and every face's skin inside the cut-out are forced to the camera's own pixels and checked equal, else it
@@ -128,6 +148,41 @@ WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, pl
 - One hub, many computers: never trust the browser for roles; every route has its `area`. Orders carry `version`;
   screens send it back and stale changes are refused. Photos from the camera link go to the customer who was on the
   station at the shot time (station_log), else Unassigned.
+- The screens draw themselves again whenever the change number moves (`common.bump`, read through /api/rev every 1.5 s,
+  and every 20 s anyway). Only a real change may move it: `x()` skips it when no row changed, `tx` when the
+  transaction wrote nothing, and a heartbeat is a quiet write (`x(..., quiet=True)`). Found 7 Dec 2026 on the installed
+  2.4.0: the job runners' look for work moved it three times a second, every screen redrew every 1.5 s and a bill book
+  number typed slowly on the Cashier screen was wiped. A box that holds typed fields and is drawn again (the Cashier's
+  order) keeps what was typed and the cursor (`draft`, `data-k`) and is left alone when nothing in it changed (`drawn`).
+- The AI does the work, the staff only bring the photos (7 Dec 2026, the owner: "just the image will come, rest
+  everything should be done by the AI", "the inputs from their side will be very low", "make it big and easy to
+  understand"). A paid order is edited and prints by itself; it waits on the Agent screen only when your agent flagged
+  a photo (closed eyes, blur, a mark left, no face on a passport) or Settings asks a person to check every order
+  (editing.approve_before_print, now off by default). Screens show one big plain-words status and one big button for
+  the next step; hand tools sit behind "Fix this photo". Pickup is three numbered steps (printed, photos to their
+  phone, hand over). Type and buttons are big (app.css tokens); check 1920, 1440, 1280 and 1024 wide after changes.
+- The main screen is the five steps across the top (7 Dec 2026, the owner's sketch: "5 flows on top ... no side bar
+  ... no shitty sub heading no extra fluffy text"): 1 Pick photos (/desk), 2 Package (/cashier?step=package),
+  3 Pay (/cashier?step=pay), 4 Check the look (/agent), 5 Get photos (/pickup). The customer screen shows the same
+  five steps for that customer, with their edited photos coming in at step 4. No sidebar, no page sub headings.
+- The customer does the five steps themselves (7 Dec 2026, the owner, on the staff Desk: "what is a customer supposed
+  to do"; then chose "Customer does all 5 steps"): the studio's main computer opens `/` and is sent to the customer
+  screen (/screen, station 1; only requests from 127.0.0.1, other computers go to /admin). Step 1: name and WhatsApp
+  number (/api/screen/start), photos from the camera, from Add photos or drag and drop (/api/screen/upload, screen
+  key in X-Screen-Key) or from Paste a link (/api/screen/link, app/linkin.py: Google Drive folder or file, Dropbox,
+  Google Photos album, a direct photo or zip link; never a studio network address). Step 2 package; the order is
+  billed at once (bill False keeps the old staff Cashier path). Step 3 Pay: UPI QR, a staff PIN (cashier area) or the
+  admin password confirms the money (/api/screen/paid). Step 4 the edits fill in; Looks good only when the order waits
+  in review (/api/screen/approve). Step 5 Done marks a ready order given and clears the screen (/api/screen/done).
+  Change on step 3 voids the unpaid bill. The staff screens (Customers, Payments, Edits, Pickup, End of day, Settings,
+  Support) are the Admin tabs; the admin password alone opens Admin and signs the computer in as that PIN's person or
+  the owner, Lock signs it out again.
+- The admin portal (the owner: "on the right side, make the admin portal ... logged in using a password ... they can
+  access the admin portal using this only"): the Admin button top right opens /admin. Overview, End of day, Settings
+  and Support live there. The areas in staff.ADMIN_AREAS (settings, report, staff) need the admin password on top of
+  the person's role, for every role including the owner; it stays open on that computer for 30 minutes (cookie sfa,
+  staff.admin_ok) or until Lock. Until an admin password is set (Admin, Overview) an owner's or manager's PIN opens
+  it; once set, only the password does. Wrong tries count with wrong PINs.
 - Never send a print a second time without a person saying so. Never delete a bill; void it.
 - The customer screen must never show another customer's photos.
 - Retouch must never change who a person is: moles, birthmarks, freckles and scars stay unless the staff turn on dark

@@ -8,7 +8,9 @@
   .who h1 { font-size: var(--t-xl); }
   .actions { position: sticky; bottom: 16px; margin-top: 16px; display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: #1d1d1b; color: #fff; width: fit-content; box-shadow: var(--sh-pop); }
   .actions .btn { background: rgba(255,255,255,.1); color: #fff; border-color: transparent; box-shadow: none; } .actions .btn:hover { background: rgba(255,255,255,.2); }
-  .folder { font-size: var(--t-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder { display: flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--text-2); }
+  .folder .cam { width: 9px; height: 9px; border-radius: 50%; background: var(--text-4); flex: none; }
+  .folder .cam.on { background: var(--s-posted); box-shadow: 0 0 0 3px rgba(21, 128, 61, .15); }
   .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(37, 99, 235, .08); border: 3px dashed var(--brand); }
   .drop.on { display: grid; }
   .drop div { background: var(--panel); padding: 18px 24px; border-radius: 12px; box-shadow: var(--sh-pop); font-size: var(--t-md); font-weight: 500; }
@@ -32,7 +34,7 @@
         <label class="f"><span>Email</span><input type="email" name="email" autocomplete="off"></label>
         <button class="btn primary big wide">Start shooting</button>
       </form>
-      <div class="card pad stack"><h2>Recent customers</h2><div class="list" id="recent"></div></div>
+      <div class="card pad stack"><h2>Today</h2><div class="list" id="recent"></div></div>
     </div>
     <div class="stack" id="main"></div>
   </div>
@@ -82,6 +84,26 @@ window.addEventListener('dragleave', e => { depth = Math.max(0, depth - 1); if (
 window.addEventListener('drop', e => { e.preventDefault(); depth = 0; drop.classList.remove('on'); if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
 document.getElementById('pick').addEventListener('change', e => { uploadFiles(e.target.files); e.target.value = ''; });
 const addButton = (label = 'Add photos') => h('button', { class: 'btn sm', onclick: () => document.getElementById('pick').click() }, label);
+// photos behind a shared link (Google Drive, Dropbox, Google Photos, a direct link or a zip): app/linkin.py
+function linkButton() {
+  return h('button', { class: 'btn sm', onclick: () => {
+    const inp = h('input', { type: 'url', placeholder: 'Google Drive, Dropbox or Google Photos link' });
+    SF.dialog('Paste a link', inp, close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+      h('button', { class: 'btn primary', onclick: async () => {
+        const r = await SF.act(() => api('/api/link-import', { url: inp.value, station }));
+        close();
+        SF.toast('Getting the photos from the link');
+        for (;;) {
+          await new Promise(res => setTimeout(res, 1500));
+          const st = await api('/api/link-import?job=' + r.job).catch(() => null);
+          if (!st || st.state === 'done' || st.state === 'failed') {
+            if (st) SF.toast(st.state === 'done' ? `${st.added} photo${st.added === 1 ? '' : 's'} added${st.duplicate ? `, ${st.duplicate} already here` : ''}` : st.message, st.state !== 'done');
+            return;
+          }
+        }
+      } }, 'Get photos')]);
+  } }, 'Paste a link');
+}
 let station = Number(localStorage.getItem('sf-station') || 1), data = null, sel = new Set();
 
 document.getElementById('newf').addEventListener('submit', async e => {
@@ -104,9 +126,12 @@ function render() {
   const a = st.active;
   const main = document.getElementById('main');
   const kids = [];
-  const folder = h('div', { class: 'folder', title: st.hot_folder }, `Camera folder: ${st.hot_folder || 'not set'} · ${st.watch || 'starting'}${st.last_import ? ' · last photo ' + SF.ago(st.last_import) : ''}`);
+  // plain words for the staff; the folder's path is there on hover for whoever sets the camera up
+  const on = /watch/i.test(st.watch || '');
+  const folder = h('div', { class: 'folder', title: st.hot_folder || '' }, h('span', { class: 'cam' + (on ? ' on' : '') }),
+    !st.hot_folder ? 'No camera folder set (Settings, Cameras)' : on ? `Camera connected${st.last_import ? ', last photo came in ' + SF.ago(st.last_import) : ', waiting for the first photo'}` : `Camera: ${st.watch || 'starting'}`);
   if (!a) {
-    kids.push(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'No customer on this station'), 'Start the next customer on the left. Photos taken now wait below as unassigned.'), folder));
+    kids.push(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'Start a customer')), folder));
   } else {
     const photos = a.photo_list.filter(p => !p.hidden);
     const order = a.order;
@@ -118,18 +143,18 @@ function render() {
         order ? SF.chip(order.status) : SF.chip('picked', a.picked ? `${a.picked} picked on screen` : 'Choosing on screen'),
         h('span', { class: 'muted small' }, `${photos.length} photo${photos.length === 1 ? '' : 's'}`),
         h('span', { class: 'grow' }),
-        addButton(),
+        addButton(), linkButton(),
         h('button', { class: 'btn flat sm', onclick: () => editCustomer(a) }, 'Edit details'),
         h('button', { class: 'btn flat sm', onclick: async () => { await SF.act(() => api(`/api/stations/${station}/clear`, {}))} }, 'Clear screen')),
       folder));
-    kids.push(photoGrid(a.photo_list, 'This customer’s photos', 'Photos from the camera appear here and on the screen. You can also drag photos onto this page, or press Add photos.'));
+    kids.push(photoGrid(a.photo_list, 'Photos', 'Waiting for the camera'));
   }
   if (st.unassigned.length) kids.push(photoGrid(st.unassigned, `${st.unassigned.length} photo${st.unassigned.length > 1 ? 's' : ''} with no customer`, '', true));
   main.replaceChildren(...kids);
   document.getElementById('recent').replaceChildren(...(data.recent.length ? data.recent.slice(0, 15).map(s =>
     h('div', { class: 'item' + (a && a.id === s.id ? ' on' : ''), onclick: () => openRecent(s) },
       h('div', { class: 'grow' }, h('div', { class: 't' }, `${s.name}`), h('div', { class: 's' }, `No. ${s.token} · ${s.photos} photos · ${SF.ago(s.created_at)}`)),
-      s.order ? SF.chip(s.order.status) : null)) : [h('div', { class: 'empty' }, 'No customers yet today.')]));
+      s.order ? SF.chip(s.order.status) : null)) : [h('div', { class: 'empty' }, 'None yet')]));
 }
 
 function photoGrid(list, title, hint, unassigned) {

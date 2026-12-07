@@ -5,23 +5,62 @@
 <title>Agent</title>
 <link rel="stylesheet" href="/static/css/app.css">
 <style>
-  .src { font-size: 12px; color: #b4562f; font-weight: 500; }
-  .note { font-size: 13px; color: var(--muted); margin-top: 2px; min-height: 18px; }
-  .warnbox { padding: 16px 18px; border-radius: 12px; background: #fff; border: 1px solid var(--claude-line); }
-  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  .tl { font-size: 13px; color: var(--muted); margin-top: 8px; }
+  .warnbox { padding: 14px 16px; border-radius: 12px; background: #fff; border: 1px solid var(--claude-line); }
+  details summary { cursor: pointer; color: var(--text-3); font-size: var(--t-sm); }
+  .tl { font-size: var(--t-sm); color: var(--text-3); margin-top: 8px; }
   .tl div { padding: 3px 0; }
-  .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
-  .prints a { display: block; text-decoration: none; font-size: 12px; color: var(--muted); }
-  .modes { margin-top: 8px; display: flex; width: 100%; }
-  .modes { gap: 1px; }
-  .modes button { flex: 1 1 auto; min-width: 0; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
-  .psbox { margin-top: 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--claude-line); background: #fff; display: grid; gap: 8px; }
-  .psbox .row { gap: 6px; }
-  .working { opacity: .55; }
+  .prints { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-top: 10px; }
+  .prints a { display: block; text-decoration: none; font-size: var(--t-xs); color: var(--text-3); }
   .prints img { width: 100%; border-radius: 6px; border: 1px solid var(--claude-line); display: block; margin-bottom: 4px; background: #fff; }
+  /* one order: the photo big, the tools for that photo beside it, one button to finish */
+  .ohead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .ohead h2 { font-size: var(--t-lg); }
+  .say { font-size: var(--t-sm); color: var(--text-2); }
+  .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 14px; background: var(--claude-bg); border: 1px solid var(--claude-line); }
+  .banner .dot { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; background: var(--claude); box-shadow: 0 0 0 5px rgba(217, 119, 87, .18); }
+  .banner.busy .dot { animation: glow 1.4s ease-in-out infinite; }
+  .banner.needs { background: #fff6e5; border-color: #f3d9a4; } .banner.needs .dot { background: #d97706; box-shadow: 0 0 0 5px rgba(217, 119, 6, .18); }
+  .banner.good { background: var(--s-posted-bg); border-color: #bfe3c9; } .banner.good .dot { background: var(--s-posted); box-shadow: 0 0 0 5px rgba(21, 128, 61, .15); }
+  .banner .grow { min-width: 240px; }
+  .banner .big { font-size: var(--t-lg); font-weight: 500; color: var(--text); line-height: 1.25; }
+  .banner .sub { font-size: var(--t); color: var(--text-2); margin-top: 3px; }
+  @media (min-width: 1181px) { main .split { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr); } }
+  main .split.one { grid-template-columns: minmax(0, 1fr); }
+  main .split.one > .card:first-child { display: none; }
+  .check { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+  .viewer { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .pv { position: relative; height: clamp(400px, calc(100vh - 340px), 820px); border-radius: 12px; background: #efe9e3; display: grid; place-items: center; overflow: hidden; }
+  .pv > img { position: absolute; inset: 14px; width: calc(100% - 28px); height: calc(100% - 28px); object-fit: contain; display: block; }
+  .pv .top { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: center; pointer-events: none; }
+  .pv .top > * { pointer-events: auto; }
+  .pv .seg { background: rgba(255, 255, 255, .9); }
+  .pv .count { padding: 6px 12px; border-radius: 99px; background: rgba(29, 29, 27, .6); color: #fff; font-size: var(--t-sm); }
+  .pv .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 52px; height: 52px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); box-shadow: var(--sh-2); display: grid; place-items: center; padding: 0; color: var(--text); cursor: pointer; }
+  .pv .nav.l { left: 10px; } .pv .nav.r { right: 10px; }
+  .pv .wip { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 10px 18px; border-radius: 99px; background: rgba(29, 29, 27, .75); color: #fff; font-size: var(--t); white-space: nowrap; }
+  .pv.dim img { opacity: .5; }
+  .strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .strip button { position: relative; flex: 0 0 auto; width: 84px; height: 104px; padding: 0; border: 2px solid transparent; border-radius: 8px; background: #efe9e3; overflow: hidden; cursor: pointer; }
+  .strip button.on { border-color: var(--claude); }
+  .strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .strip .n { position: absolute; left: 6px; bottom: 4px; font-size: 13px; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+  .strip .warn { position: absolute; right: 6px; top: 6px; width: 13px; height: 13px; border-radius: 50%; background: #d97706; box-shadow: 0 0 0 2px #fff; }
+  .tools2 { border: 1px solid var(--claude-line); border-radius: 14px; background: #fff; padding: 18px; display: flex; flex-direction: column; gap: 16px; }
+  .tools2 h3 { font-size: var(--t-sm); font-weight: 500; color: var(--text-3); text-transform: none; margin-bottom: 6px; }
+  .tools2 .what { font-size: var(--t); color: var(--text-2); line-height: 1.5; }
+  .tools2 .src { font-size: var(--t-md); color: var(--text); font-weight: 500; margin-bottom: 4px; }
+  .tools2 .seg { display: flex; width: 100%; }
+  .tools2 .seg button { flex: 1; padding: 0 4px; }
+  .tools2 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .tools2 .grid2 .btn { width: 100%; justify-content: center; }
+  .warnline { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: #fff6e5; color: #92400e; font-size: var(--t); font-weight: 500; }
+  .warnline::before { content: ''; flex: 0 0 auto; width: 9px; height: 9px; margin-top: 7px; border-radius: 50%; background: #d97706; }
+  .psbox { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--claude-line); background: var(--claude-bg); display: grid; gap: 8px; }
+  .finish { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--claude-line); }
+  .finish .say { flex: 1; min-width: 200px; }
+  @media (max-width: 1100px) { .check { grid-template-columns: minmax(0, 1fr); } .pv { height: clamp(320px, 62vh, 640px); } }
   /* the retouch panel */
-  .rt { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+  .rt { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
   .rt .stage { position: relative; display: grid; place-items: center; padding: 20px; min-height: 0; background: #ecebe7; }
   .rt .stage img { max-width: 100%; max-height: calc(100vh - 110px); border-radius: 6px; box-shadow: var(--sh-2); display: block; }
   .rt .stage.brush img { cursor: crosshair; }
@@ -36,12 +75,15 @@
   .rt .sl output { font-size: var(--t-xs); color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
   .rt .sl input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--brand); margin: 0; height: 18px; }
   .rt .foot3 { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; flex-wrap: wrap; background: #fbfbfa; }
+  .rt .foot3 .grow { flex: 1 0 100%; height: 0; }
+  .rt .foot3 .grow + .btn { margin-left: auto; }
+  .rt .foot3 .btn.primary, .rt .foot3 .grow + .btn { height: 44px; padding: 0 20px; font-size: var(--t); }
   @media (max-width: 900px) { .rt { grid-template-columns: minmax(0, 1fr); grid-template-rows: 55vh 1fr; } }
 </style>
 </head>
 <body class="claude">
 <main class="page">
-  <div class="head"><div><h1><span class="agent-mark" id="mark"><i></i>Editing agent</span></h1><p class="muted">Your agent edits every paid order. You check, it prints and sends.</p></div></div>
+  <div class="head"><div><h1><span class="agent-mark" id="mark"><i></i>Editing agent</span></h1><p class="muted">Your agent edits every paid order and prints it by itself. It asks you only when it is not sure.</p></div></div>
   <div class="split">
     <div class="card pad stack"><div class="list" id="list"></div></div>
     <div id="detail"></div>
@@ -54,7 +96,7 @@ let current = null;
 const SRC = { claude: 'Edited by your agent', auto: 'Automatic edit', original: 'Original, only cropped', studio: 'The studio look', photoshop: 'The studio\u2019s own Photoshop edit' };
 const FLAG = { no_face: 'No face found for the passport crop', no_faces: 'No faces found', eyes_closed: 'Eyes may be closed', blurry: 'May be blurry', bad_crop: 'Crop cuts the person',
   red_eye: 'Red eye', check_backdrop: 'Check the backdrop: a big repair, or a mark your agent could not clear', other: 'Check this one' };
-const MODES = [['less', 'Less'], ['auto', 'Studio'], ['more', 'More'], ['original', 'Original']];
+const MODES = [['less', 'Lighter'], ['auto', 'Studio'], ['more', 'Stronger'], ['original', 'No edit']];
 
 function needsYou(o) { return o.status === 'review' || o.jobs.some(j => ['failed', 'waiting'].includes(j.status)) || (o.status === 'ready' && o.error); }
 
@@ -63,22 +105,67 @@ async function load() {
   const orders = r.orders.reverse();
   if (!orders.find(o => o.id === current)) current = (orders.find(needsYou) || orders[0] || {}).id || null;
   document.getElementById('mark').classList.toggle('busy', orders.some(o => o.status === 'editing'));
+  // nothing to show: one message, not two side by side
+  document.querySelector('main .split').classList.toggle('one', !orders.length);
   document.getElementById('list').replaceChildren(...(orders.length ? orders.map(o => h('div', { class: 'item' + (o.id === current ? ' on' : ''), onclick: () => { current = o.id; load(); } },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
-    h('div', { class: 'grow' }, h('div', { class: 't' }, o.session.name), h('div', { class: 's' }, `${o.bill_no} · ${o.n} photo${o.n === 1 ? '' : 's'} · ${o.package.name}`)),
-    h('div', { class: 'r' }, o.jobs.some(j => j.status === 'failed') ? SF.chip('failed', 'Needs you') : o.jobs.some(j => j.status === 'waiting') ? SF.chip('failed', 'Check printer') : SF.chip(o.status, o.status === 'ready' ? 'Not sent' : null))))
-    : [h('div', { class: 'empty' }, h('b', {}, 'All done'), 'Paid orders come here and get edited by themselves.')]));
+    h('div', { class: 'grow' }, h('div', { class: 't' }, o.session.name), h('div', { class: 's' }, `${o.n} photo${o.n === 1 ? '' : 's'} · ${o.bill_no}`),
+      h('div', { style: { marginTop: '6px' } }, o.jobs.some(j => j.status === 'failed') ? SF.chip('failed', 'Needs you') : o.jobs.some(j => j.status === 'waiting') ? SF.chip('failed', 'Check the printer') : SF.chip(o.status, { review: 'Needs a look', editing: 'Editing', paid: 'Editing', ready: 'Printed', printing: 'Printing' }[o.status] || null)))))
+    : []));
   await detail();
 }
 
+// what the person checking has chosen stays while the screen draws itself again
+let pick = { order: null, i: 0 }, view = 'edited', drawn = '', fixOpen = false;
+const two = (i) => String(i + 1).padStart(2, '0');
+const CHEV = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="PATH"/></svg>';
+
 async function detail() {
   const box = document.getElementById('detail');
-  if (!current) return box.replaceChildren(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'Nothing to check'), 'When an order is paid, your agent starts on it here.')));
+  if (!current) { drawn = ''; return box.replaceChildren(h('div', { class: 'card pad' }, h('div', { class: 'empty' }, h('b', {}, 'All done')))); }
   const o = await api('/api/orders/' + current);
   SF.setOpenOrder(o.id);
-  const kids = [o.open_elsewhere.length ? h('div', {}, h('span', { class: 'elsewhere' }, `Also open on ${o.open_elsewhere.join(', ')}`)) : null, h('div', { class: 'spread' },
-    h('div', {}, h('h2', {}, `${o.session.name} · ${o.bill_no}`), h('div', { class: 'muted small' }, `${o.package.name}: ${o.package.label}`)),
-    SF.chip(o.status))];
+  if (pick.order !== o.id || (o.status === 'review' && pick.status !== 'review')) {
+    const first = o.photos.findIndex(p => (o.edits.find(e => e.photo_id === p.id) || { flags: [] }).flags.length);
+    pick = { order: o.id, i: Math.max(0, first), status: o.status }; view = 'edited'; fixOpen = false;
+  }
+  pick.status = o.status;
+  pick.i = Math.min(pick.i, Math.max(0, o.photos.length - 1));
+  const sig = JSON.stringify([o, pick, view, fixOpen]);
+  if (sig === drawn && box.firstChild) return;
+  drawn = sig;
+  box.replaceChildren(h('div', { class: 'card pad stack' }, orderView(o)));
+}
+
+function orderView(o) {
+  const edits = Object.fromEntries(o.edits.map(e => [e.photo_id, e]));
+  const done = o.photos.filter(p => edits[p.id] && !edits[p.id].working).length;
+  const editing = ['paid', 'editing'].includes(o.status) || o.edits.some(e => e.working);
+  const review = o.status === 'review';
+  const flagged = o.photos.filter(p => edits[p.id] && edits[p.id].flags.some(f => f !== 'photoshop')).length;
+  const waitingPs = o.photos.filter(p => edits[p.id] && edits[p.id].flags.includes('photoshop')).length;
+  const printing = o.package.kind !== 'digital';
+  // one big line that says what is going on and whether anyone needs to do anything
+  const n = o.photos.length, them = n === 1 ? 'the photo' : `the ${n} photos`;
+  let tone = '', big, sub;
+  if (editing) { tone = 'busy'; big = `Your agent is editing ${them}`; sub = `${done} of ${n} done`; }
+  else if (review && waitingPs) { tone = 'needs'; big = `Waiting for the Photoshop edit`; sub = `Upload it on the photo marked below.`; }
+  else if (review && flagged) { tone = 'needs'; big = `Please look at ${flagged === 1 ? 'one photo' : `${flagged} photos`}`; sub = 'Marked in orange'; }
+  else if (review) { tone = 'needs'; big = `Check ${them}`; sub = ''; }
+  else if (['printing', 'sending'].includes(o.status)) { tone = 'busy'; big = printing ? 'Printing now' : 'Sending now'; sub = ''; }
+  else if (o.status === 'ready') { tone = 'good'; big = 'Printed'; sub = ''; }
+  else if (o.status === 'given') { tone = 'good'; big = 'Given to the customer'; sub = ''; }
+  else { big = o.status; sub = ''; }
+  const go = review ? h('button', { class: 'btn primary big', disabled: waitingPs || o.edits.some(e => e.working) ? true : null,
+    onclick: () => SF.act(() => api(`/api/orders/${o.id}/approve`, { version: o.version }), printing ? 'Printing' : 'Sending') },
+    printing ? 'Looks good, print' : 'Looks good, send') : null;
+  const say = h('div', { class: 'banner ' + tone }, h('i', { class: 'dot' }), h('div', { class: 'grow' }, h('div', { class: 'big' }, big), sub ? h('div', { class: 'sub' }, sub) : null), go);
+  const kids = [];
+  if (o.open_elsewhere.length) kids.push(h('div', {}, h('span', { class: 'elsewhere' }, `Also open on ${o.open_elsewhere.join(', ')}`)));
+  kids.push(h('div', { class: 'ohead' },
+    h('div', {}, h('h2', {}, o.session.name), h('div', { class: 'muted small' }, `${o.bill_no} · ${o.package.name}`))));
+  kids.push(say);
+
   const failed = o.jobs.find(j => j.status === 'failed'), waiting = o.jobs.find(j => j.status === 'waiting');
   if (waiting) kids.push(h('div', { class: 'warnbox stack' }, h('b', {}, 'Did the print come out?'), h('div', { class: 'muted small' }, waiting.error),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => SF.act(() => api(`/api/orders/${o.id}/confirm-prints`, { came_out: true }), 'Thanks, carrying on') }, 'Yes, it came out'),
@@ -86,53 +173,86 @@ async function detail() {
   if (failed) kids.push(h('div', { class: 'warnbox stack' }, h('b', {}, `The ${failed.kind} step stopped`), h('div', { class: 'muted small' }, failed.error),
     h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => SF.act(() => api(`/api/orders/${o.id}/retry`, {}), 'Trying again') }, 'Try again'), h('a', { class: 'btn flat', href: '/settings' }, 'Settings'))));
   if (o.status === 'ready' && o.error && !failed) kids.push(h('div', { class: 'warnbox' }, h('b', {}, 'Ready, but not everything was sent'), h('div', { class: 'muted small' }, o.error, ' You can send again from Pickup.')));
-  if (['paid', 'editing'].includes(o.status) && !o.edits.length) {
-    kids.push(h('div', { class: 'stack' }, h('div', { class: 'agent-mark busy' }, h('i'), `Your agent is editing ${o.n} photo${o.n === 1 ? '' : 's'}`),
-      h('div', { class: 'pair' }, o.photos.map(p => h('div', { class: 'edit' }, h('div', { class: 'img' }, h('img', { src: p.preview, alt: '', style: { opacity: .55 } })))))));
-  } else {
-    const edits = Object.fromEntries(o.edits.map(e => [e.photo_id, e]));
-    const canTouch = ['review'].includes(o.status);
-    kids.push(h('div', { class: 'pair' }, o.photos.map((p, i) => {
-      const e = edits[p.id];
-      if (!e) return h('div', { class: 'edit' }, h('div', { class: 'img' }, h('img', { src: p.preview, alt: '', style: { opacity: .5 } })), h('div', { class: 'meta' }, h('div', { class: 'src' }, 'Editing…')));
-      const tool = (a, label) => h('button', { class: 'btn sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/photo`, { photo_id: p.id, action: a })) }, label);
-      const retouchBtn = h('button', { class: 'btn sm', style: { fontWeight: 600 }, onclick: () => openRetouch(o, p, e) }, 'Retouch');
-      const ps = e.flags.includes('photoshop');
-      const tools = e.look
-        ? [retouchBtn, h('button', { class: 'btn sm', onclick: () => openLevel(o, p, e) }, 'Level'), tool('brighter', 'Brighter'), tool('darker', 'Darker'), ps ? null : tool('photoshop', 'Needs Photoshop')]
-        : [retouchBtn, tool('brighter', 'Brighter'), tool('darker', 'Darker'), tool('warmer', 'Warmer'), tool('cooler', 'Cooler'), tool('original', 'Original'), tool('redo', 'Redo')];
-      const modes = e.look && canTouch && !ps ? h('div', { class: 'seg modes' }, MODES.map(([a, label]) => h('button', {
-        class: e.mode === a ? 'on' : '', disabled: e.working, onclick: () => e.mode === a ? null : SF.act(() => api(`/api/orders/${o.id}/photo`, { photo_id: p.id, action: a }), 'Editing again') }, label))) : null;
-      const upload = h('input', { type: 'file', accept: 'image/jpeg', style: { display: 'none' }, onchange: async (ev) => {
-        const f = ev.target.files[0];
-        if (!f) return;
-        await SF.act(async () => {
-          const r = await fetch(`/api/orders/${o.id}/photoshop?photo_id=${p.id}`, { method: 'POST', body: f, headers: { 'Content-Type': 'image/jpeg' } });
-          const j = await r.json().catch(() => ({}));
-          if (!r.ok) throw new Error(j.error || 'The upload did not go through');
-        }, 'The studio\u2019s edit is in');
-      } });
-      const psBox = ps && canTouch ? h('div', { class: 'psbox' }, h('b', { class: 'small' }, 'Waiting for the Photoshop edit'),
-        h('div', { class: 'row' }, h('a', { class: 'btn sm', href: `/media/p/${p.id}/orig`, download: `${o.bill_no} ${String(i + 1).padStart(2, '0')} camera.jpg` }, 'Camera photo'),
-          h('button', { class: 'btn primary sm', onclick: () => upload.click() }, 'Upload the edit'), upload)) : null;
-      return h('div', { class: 'edit' + (e.working ? ' working' : '') },
-        h('div', { class: 'img', title: 'Hold the pointer here to see the original' }, h('img', { src: e.preview, alt: '' }), h('img', { class: 'before', src: p.preview, alt: '' }),
-          canTouch && !e.working ? h('div', { class: 'tools' }, tools) : null),
-        h('div', { class: 'meta' }, h('div', { class: 'spread' }, h('span', { class: 'src' }, (SRC[e.source.split(' ')[0]] || e.source) + (e.source.includes('staff') ? ', adjusted' : '')), h('span', { class: 'faint small num' }, String(i + 1).padStart(2, '0'))),
-          h('div', { class: 'note' }, e.note || ''),
-          modes, psBox,
-          e.flags.filter(f => f !== 'photoshop').map(f => h('div', { class: 'flag' }, FLAG[f] || f))));
-    })));
-    if (o.status === 'review') kids.push(h('div', { class: 'row' },
-      h('button', { class: 'btn primary big', onclick: () => SF.act(() => api(`/api/orders/${o.id}/approve`, { version: o.version }), o.package.kind === 'digital' ? 'Sending' : 'Printing') }, o.package.kind === 'digital' ? 'Approve and send' : 'Approve and print'),
-      h('span', { class: 'muted small' }, 'Hold the pointer on a photo to see the original.')));
+
+  if (o.photos.length) {
+    const p = o.photos[pick.i], e = edits[p.id];
+    kids.push(e ? h('div', { class: 'check' }, viewer(o, edits, p, e), photoTools(o, p, e, review)) : viewer(o, edits, p, e));
   }
-  if (o.prints.length) kids.push(h('div', { class: 'stack' }, h('h3', {}, 'Print files'),
-    h('div', { class: 'prints' }, o.prints.map(p => h('a', { href: p.url, target: '_blank' }, h('img', { src: p.url, alt: '', loading: 'lazy' }), `${p.size} × ${p.copies} · ${p.status === 'sent' ? 'sent' : p.status}`)))));
-  kids.push(h('details', {}, h('summary', {}, 'What happened'), h('div', { class: 'tl' }, o.events.map(ev => h('div', {}, `${SF.hm(ev.t)}  ${ev.text}`)))));
-  box.replaceChildren(h('div', { class: 'card pad stack' }, kids));
+  const more = [];
+  if (o.prints.length) more.push(h('div', { class: 'prints' }, o.prints.map(x => h('a', { href: x.url, target: '_blank' }, h('img', { src: x.url, alt: '', loading: 'lazy' }), `${x.size} × ${x.copies} · ${x.status === 'sent' ? 'done' : x.status}`))));
+  more.push(h('div', { class: 'tl' }, o.events.map(ev => h('div', {}, `${SF.hm(ev.t)}  ${ev.text}`))));
+  kids.push(h('details', {}, h('summary', {}, o.prints.length ? 'Print files and what happened' : 'What happened'), ...more));
+  return kids;
 }
 
+function viewer(o, edits, p, e) {
+  const n = o.photos.length;
+  const showOrig = view === 'original' || !e;
+  const img = h('img', { src: showOrig ? p.preview : e.preview, alt: '' });
+  const go = (d) => { pick.i = (pick.i + d + n) % n; detail(); };
+  const stage = h('div', { class: 'pv' + (!e || e.working ? ' dim' : '') }, img,
+    h('div', { class: 'top' },
+      e ? h('div', { class: 'seg' }, [['edited', 'Edited'], ['original', 'Camera']].map(([k, t]) => h('button', { class: view === k ? 'on' : '', onclick: () => { view = k; detail(); } }, t))) : h('span'),
+      h('div', { class: 'row', style: { gap: '6px' } },
+        e && !e.working ? h('a', { class: 'btn sm', href: e.full, target: '_blank' }, 'Full size') : null,
+        n > 1 ? h('span', { class: 'count' }, `${pick.i + 1} of ${n}`) : null)),
+    n > 1 ? h('button', { class: 'nav l', 'aria-label': 'Previous photo', onclick: () => go(-1), html: CHEV.replace('PATH', 'm15 18-6-6 6-6') }) : null,
+    n > 1 ? h('button', { class: 'nav r', 'aria-label': 'Next photo', onclick: () => go(1), html: CHEV.replace('PATH', 'm9 18 6-6-6-6') }) : null,
+    !e ? h('div', { class: 'wip' }, 'Waiting for your agent') : e.working ? h('div', { class: 'wip' }, 'Editing this photo again\u2026') : null);
+  const strip = n > 1 ? h('div', { class: 'strip' }, o.photos.map((x, i) => {
+    const ex = edits[x.id];
+    return h('button', { class: i === pick.i ? 'on' : '', 'aria-label': `Photo ${two(i)}`, onclick: () => { pick.i = i; detail(); } },
+      h('img', { src: ex ? ex.preview : x.thumb, alt: '', style: ex ? null : { opacity: .5 } }), h('span', { class: 'n' }, two(i)),
+      ex && ex.flags.some(f => f !== 'photoshop') ? h('i', { class: 'warn' }) : null);
+  })) : null;
+  return h('div', { class: 'viewer' }, stage, strip);
+}
+
+function photoTools(o, p, e, review) {
+  const i = o.photos.findIndex(x => x.id === p.id);
+  const ps = e.flags.includes('photoshop');
+  const can = review && !e.working;
+  const act = (a, ok) => SF.act(() => api(`/api/orders/${o.id}/photo`, { photo_id: p.id, action: a }), ok);
+  const kids = [h('div', {},
+    h('div', { class: 'src' }, `Photo ${two(i)}`),
+    fixOpen && e.note ? h('div', { class: 'what' }, e.note) : null)];
+  for (const f of e.flags.filter(f => f !== 'photoshop')) kids.push(h('div', { class: 'warnline' }, FLAG[f] || f));
+  if (ps) {
+    const upload = h('input', { type: 'file', accept: 'image/jpeg', style: { display: 'none' }, onchange: async (ev) => {
+      const f = ev.target.files[0];
+      if (!f) return;
+      await SF.act(async () => {
+        const r = await fetch(`/api/orders/${o.id}/photoshop?photo_id=${p.id}`, { method: 'POST', body: f, headers: { 'Content-Type': 'image/jpeg' } });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'The upload did not go through');
+      }, 'The studio\u2019s edit is in');
+    } });
+    kids.push(h('div', { class: 'psbox' }, h('b', { class: 'small' }, 'Waiting for the Photoshop edit'),
+      h('div', { class: 'small muted' }, 'Download the camera photo, edit it in Photoshop, upload the JPEG here.'),
+      h('div', { class: 'row' }, h('a', { class: 'btn sm', href: `/media/p/${p.id}/orig`, download: `${o.bill_no} ${two(i)} camera.jpg` }, 'Camera photo'),
+        h('button', { class: 'btn primary sm', disabled: can ? null : true, onclick: () => upload.click() }, 'Upload the edit'), upload)));
+  }
+  if (can && !ps && !fixOpen) kids.push(h('button', { class: 'btn big wide', onclick: () => { fixOpen = true; drawn = ''; detail(); } }, 'Fix this photo'));
+  if (can && !ps && fixOpen) {
+    if (e.look) kids.push(h('div', {}, h('h3', {}, 'How strong'),
+      h('div', { class: 'seg' }, MODES.map(([a, label]) => h('button', { class: e.mode === a ? 'on' : '', onclick: () => e.mode === a ? null : act(a, 'Editing again') }, label)))));
+    const btn = (label, fn) => h('button', { class: 'btn', onclick: fn }, label);
+    kids.push(h('div', {}, h('h3', {}, 'Fix by hand'), h('div', { class: 'grid2' },
+      btn('Brighter', () => act('brighter')), btn('Darker', () => act('darker')),
+      e.look ? btn('Straighten', () => openLevel(o, p, e)) : btn('Warmer', () => act('warmer')),
+      btn('Retouch', () => openRetouch(o, p, e)),
+      ...(e.look ? [] : [btn('Cooler', () => act('cooler')), btn('Redo', () => act('redo'))]))));
+    if (e.look) kids.push(h('button', { class: 'btn flat sm', style: { alignSelf: 'flex-start' }, onclick: () => act('photoshop', 'Held for Photoshop') }, 'Send this one to Photoshop instead'));
+    kids.push(h('button', { class: 'btn flat sm', style: { alignSelf: 'flex-start' }, onclick: () => { fixOpen = false; drawn = ''; detail(); } }, 'Close the tools'));
+  }
+  return h('div', { class: 'tools2' }, kids);
+}
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.target.closest('input, textarea, select') || document.querySelector('.rt, .dialog, dialog[open]')) return;
+  if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { pick.i += ev.key === 'ArrowRight' ? 1 : -1; const box = document.querySelector('.strip'); const n = box ? box.children.length : 1; pick.i = (pick.i + n) % n; detail(); }
+  if (ev.key === 'o' || ev.key === 'O') { view = view === 'original' ? 'edited' : 'original'; detail(); }
+});
 
 // ---------------------------------------------------------------- Level: turn a tilted photo straight
 function openLevel(o, p, e) {

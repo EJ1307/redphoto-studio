@@ -1,6 +1,7 @@
 'use strict';
 // RedPhoto Studio, the desktop app. It starts the studio's server on this computer (server.py, run by the Python
-// inside) and shows the staff screens in its own window; other computers and tablets on the studio network open the
+// inside) and shows the customer's own five steps in its own window (7 Dec 2026: no TV or tablet, this PC is the
+// customer's screen; the staff screens are behind Admin, top right); other computers on the studio network open the
 // address it shows (Help). Everything the server needs is inside (resources/bundle): the app, Python with its
 // packages, the cut-out model, PhotoCraft and Claude Code. The studio's records and photos live in DATA, which an
 // update or an uninstall never touches.
@@ -117,7 +118,7 @@ function firstPin() {
   if (!pin) return;
   fs.writeFileSync(seen, new Date().toISOString());
   ask({ type: 'info', title: NAME, message: `Welcome to ${NAME}`,
-    detail: `The owner's PIN is ${pin}.\n\nSign in with it, then change it in Settings and add the staff. Help, "Owner PIN (first start)" shows it again.` }).catch(() => {});
+    detail: `The owner's PIN is ${pin}.\n\nIt opens Admin (top right) the first time. Set an admin password there. Help, "Owner PIN (first start)" shows it again.` }).catch(() => {});
 }
 
 async function updatesDialog() {
@@ -142,8 +143,8 @@ function menu() {
   const help = [
     { label: 'Address for other computers', click: async () => {
       const a = addresses();
-      const r = await ask({ type: 'info', title: NAME, message: 'Other computers and tablets on the studio network',
-        detail: a.length ? `Open this address there:\n\n${a.join('\n')}\n\nThe customer screen links are in Settings, Connect a computer.` : 'This computer is not on a network now.',
+      const r = await ask({ type: 'info', title: NAME, message: 'Other computers on the studio network',
+        detail: a.length ? `Open this address there for Admin:\n\n${a.join('\n')}` : 'This computer is not on a network now.',
         buttons: a.length ? ['Copy the address', 'Close'] : ['Close'] });
       if (a.length && r === 0) clipboard.writeText(a[0]);
     } },

@@ -84,7 +84,7 @@ DEFAULTS = {
         {'id': 'digital', 'name': 'Digital only', 'kind': 'digital', 'price': 299, 'photos': 5, 'digital': True, 'extra_price': 50},
         {'id': 'passport', 'name': 'Passport photos', 'kind': 'passport', 'price': 150, 'photos': 1, 'spec': '35x45', 'sheet_size': '6x4', 'sheets': 1, 'white_background': False, 'digital': True, 'extra_price': 100},
     ],
-    'editing': {'look': 'studio', 'file_names': 'bill', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': True, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
+    'editing': {'look': 'studio', 'file_names': 'bill', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': False, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
     'printing': {'mode': 'spooler', 'printer': '', 'hot_folder': '', 'dpi': 300, 'borderless': True, 'paper_names': {}, 'print_to_file_dir': ''},
     'email': {'enabled': False, 'host': 'smtp.gmail.com', 'port': 587, 'security': 'starttls', 'user': '', 'from_email': '', 'from_name': '', 'max_mb': 20},
     'whatsapp': {'mode': 'assisted', 'country_code': '91', 'phone_number_id': '', 'template': 'photos_ready', 'language': 'en', 'api_base': 'https://graph.facebook.com/v23.0', 'dry_run': True},
@@ -286,11 +286,13 @@ def q1(sql, args=()):
     return r[0] if r else None
 
 
-def x(sql, args=()):
-    """One write. Returns lastrowid."""
+def x(sql, args=(), quiet=False):
+    """One write. Returns lastrowid. The screens are told (bump) only when a row really changed, and never for a
+    quiet write (a computer's heartbeat): every bump makes every open screen load and draw itself again."""
     with _db_lock:
         cur = conn().execute(sql, args)
-        bump()
+        if not quiet and cur.rowcount != 0:
+            bump()
         return cur.lastrowid
 
 
@@ -301,6 +303,7 @@ class tx:
         try:
             self.c = conn()
             self.c.execute('BEGIN IMMEDIATE')
+            self.n = self.c.total_changes
         except Exception:
             _db_lock.release()
             raise
@@ -312,8 +315,13 @@ class tx:
                 self.c.execute('ROLLBACK')
             else:
                 try:
+                    changed = self.c.total_changes != self.n
                     self.c.execute('COMMIT')
-                    bump()
+                    # a transaction that wrote nothing (the job runners look for work every 0.7 s) is no change:
+                    # telling the screens made each of them draw itself again every 1.5 s, which wiped what the
+                    # cashier was typing (bill book number, discount), 7 Dec 2026
+                    if changed:
+                        bump()
                 except Exception:
                     try:
                         self.c.execute('ROLLBACK')

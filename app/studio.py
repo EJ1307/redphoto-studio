@@ -79,6 +79,8 @@ def note(info):
     bd = info.get('backdrop') or {}
     if bd.get('gemini'):
         bits += ', background changed by Gemini'
+    elif bd.get('kept'):
+        bits += ', the backdrop was clean: kept as shot'
     elif isinstance(info.get('gemini_bg'), dict) and info['gemini_bg'].get('skipped'):
         bits += ', Gemini not used (' + str(info['gemini_bg']['skipped'])[:60] + ')'
     if bd.get('room'):

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  /* the admin portal's door and its overview (7 Dec 2026: "admin portal ... logged in using a password") */
+  .door { min-height: calc(100vh - 160px); display: grid; place-items: center; }
+  .door .card { width: min(440px, 100%); padding: 32px; display: flex; flex-direction: column; gap: 16px; }
+  .door .lock { width: 56px; height: 56px; border-radius: 16px; background: #1d1d1b; color: #fff; display: grid; place-items: center; }
+  .door .lock svg { width: 26px; height: 26px; }
+  .door h1 { font-size: var(--t-xl); }
+  .door input { height: 52px; font-size: var(--t-md); }
+  .door .err { color: var(--s-failed); font-size: var(--t-sm); min-height: 20px; }
+  .hint { color: var(--text-3); font-size: var(--t-sm); }
+  .money { font-size: 44px; font-weight: 400; letter-spacing: -0.03em; line-height: 1.1; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+  .checks .item { cursor: default; min-height: 50px; }
+  .dotok { width: 10px; height: 10px; border-radius: 50%; background: var(--s-posted); flex: none; }
+  .dotok.no { background: var(--s-failed); }
+</style>
+</head>
+<body>
+<main class="page"><div id="root"></div></main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+const next = new URLSearchParams(location.search).get('next');
+
+function door(me) {
+  const pw = h('input', { type: 'password', id: 'apw', autocomplete: 'current-password', placeholder: 'Admin password' });
+  const err = h('div', { class: 'err' });
+  const go = async () => {
+    err.textContent = '';
+    try { await api('/api/admin/unlock', { password: pw.value }); location.href = next && next.startsWith('/') ? next : '/admin'; }
+    catch (e) { err.textContent = e.message; pw.select(); }
+  };
+  pw.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  const lock = h('div', { class: 'lock' }); lock.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+  document.getElementById('root').replaceChildren(h('div', { class: 'door' }, h('div', { class: 'card' },
+    lock, h('h1', {}, 'Admin'), pw, err,
+    h('button', { class: 'btn primary big wide', onclick: go }, 'Open'),
+    me.admin_password === false ? h('div', { class: 'hint' }, 'No admin password set yet: use the owner’s PIN, then set one inside.') : null)));
+  setTimeout(() => pw.focus(), 50);
+}
+
+async function overview(me) {
+  const [rep, hc] = await Promise.all([api('/api/report').catch(() => ({ net: 0 })), api('/api/health')]);
+  const pw1 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'New admin password (6 or more)' });
+  const pw2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Type it again' });
+  const setPw = async () => {
+    if (pw1.value !== pw2.value) return SF.toast('The two passwords are not the same', true);
+    await SF.act(() => api('/api/admin/password', { password: pw1.value }), 'Admin password saved');
+    pw1.value = pw2.value = '';
+  };
+  document.getElementById('root').replaceChildren(h('div', { class: 'stack' },
+    h('div', { class: 'card pad' }, h('div', { class: 'muted small' }, 'Taken today'), h('div', { class: 'money num' }, SF.money(rep.net))),
+    me.upd,
+    h('div', { class: 'grid2' }, h('div', { class: 'stack' },
+      h('div', { class: 'card pad stack' }, h('h2', {}, 'This computer'),
+        h('div', { class: 'row' }, h('span', { class: 'grow' }, me.device.name || 'No name yet'), h('button', { class: 'btn sm', onclick: () => SF.nameComputer(me, false) }, 'Change'))),
+      h('div', { class: 'card pad stack' }, h('h2', {}, 'Admin password'), pw1, pw2, h('div', {}, h('button', { class: 'btn primary', onclick: setPw }, me.admin_password ? 'Change password' : 'Set password')))),
+      h('div', { class: 'card pad stack' }, h('h2', {}, 'System check'),
+        h('div', { class: 'list checks' }, hc.checks.map(c => h('div', { class: 'item' }, h('i', { class: 'dotok' + (c.ok ? '' : ' no') }),
+          h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's' }, c.text)))))))));
+}
+
+(async () => {
+  // the door needs nobody signed in: the admin password alone opens the portal (7 Dec 2026)
+  let me = null;
+  try { me = await SF.api('/api/me'); } catch (e) { me = null; }
+  if (!me || !me.admin) {
+    document.body.prepend(h('header', { class: 'topbar admin' }, h('a', { class: 'brand', href: '/' }, SF.wordmark(), h('span', { class: 'atag' }, 'Admin')), h('span'),
+      h('div', { class: 'tb-right' }, h('a', { class: 'btn primary', href: '/' }, 'Back to studio'))));
+    return door(me || { admin_password: true });
+  }
+  me = await SF.topbar('/admin');
+  await overview(me);
+})();
+</script>
+</body>
+</html>

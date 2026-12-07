@@ -138,10 +138,25 @@ def edit(im, face_list, package_kind, mode='auto', holes=None):
             a2, gi = gemini.background(a, gperson, face_list)
         except gemini.GeminiError as e:
             a2, gi = None, str(e)
-        if a2 is not None:
-            a, person = a2, gperson
-            info['backdrop'] = {'gemini': True}
-            info['gemini_bg'] = gi
+        kept = a2 is None and gi == gemini.CLEAN                   # the keep way found nothing to send: the cloth
+        if a2 is not None or kept:                                 # stays as shot, stool and all (599)
+            if kept:
+                person = gperson
+                info['backdrop'] = {'kept': True}
+                info['gemini_bg'] = {'skipped': gi}
+            else:
+                a, person = a2, gperson
+                info['backdrop'] = {'gemini': True}
+                info['gemini_bg'] = gi
+            if kept or gi.get('keep'):                             # the keep way: the studio's own cloth is still
+                if eyes.ready():                                   # there, so what is left on it (a stand's foot
+                    a, info['eyes'] = eyes.look(a, person)         # on the floor, specks) is found and cleaned
+                    ov = getattr(eyes.look, 'override', None)      # like any backdrop, and its crunch turned down
+                    if ov is not None and ov.shape == person.shape:
+                        person = np.where(ov, 0.0, person)
+                elif eyes.CFG.get('specks', True):
+                    a, info['eyes'] = eyes.heal(a, person)
+                a, info['backdrop']['softened'] = eyes.soften_cloth(a, person)
             dx = backdrop.centre_shift(person, face_list) if LOOK.get('centre', True) else 0
             moved = backdrop.shift(a, person, dx) if dx else None
             if moved is not None:                                  # centred like their editors, on Gemini's backdrop
@@ -151,7 +166,7 @@ def edit(im, face_list, package_kind, mode='auto', holes=None):
                 info['centred'] = int(dx)
         else:
             info['gemini_bg'] = {'skipped': gi}
-    if kind != 'passport' and not in_room and not (info.get('backdrop') or {}).get('gemini'):
+    if kind != 'passport' and not in_room and not any((info.get('backdrop') or {}).get(k) for k in ('gemini', 'kept')):
         box = backdrop.reframe(a, person, face_list) if LOOK.get('reframe', True) else None
         if box:                                                    # the studio's crop first, like their editors
             x0, y0, x1, y1 = box

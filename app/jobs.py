@@ -189,10 +189,17 @@ def do_edit(job):
     o = _order(o['id'])
     if o['status'] != 'editing':
         return
-    if st['editing'].get('approve_before_print', True):
+    # 7 Dec 2026, the owner: "just the image will come, rest everything should be done by the AI", "the inputs from
+    # their side will be very low". So the order prints by itself; it waits for a person only when the studio asked
+    # for a check on every order, or your agent saw a problem (closed eyes, blur, a mark left), or a passport has no face.
+    held = [e for e in q('SELECT flags FROM edits WHERE order_id=?', (o['id'],)) if [f for f in jl(e['flags'], []) if f != 'photoshop']]
+    if st['editing'].get('approve_before_print', False) or held:
         set_order(o['id'], status='review')
+        if held and not st['editing'].get('approve_before_print', False):
+            event('agent', f'{len(held)} photo(s) need a look before printing', o['id'])
     else:
         approve(o['id'])
+        event('agent', 'nothing to worry about: printing by itself', o['id'])
 
 
 LOOK_NEUTRAL = dict(NEUTRAL, sharpen=0.0)        # the studio look has its own sharpening

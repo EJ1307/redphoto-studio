@@ -247,8 +247,433 @@ Keep the framing exactly the same: do not zoom in or out, do not crop, do not mo
 BG.update({'pink_cut': 0.5, 'pink_left': 0.002, 'pink_near': 0.008, 'thin_gap': 0.02, 'halo': 0.012, 'halo_tol': 6.0, 'far_min': 0.85, 'far_blur': 0.06, 'far_gain': 1.6, 'pink_ghost_near': 0.06})
 
 
+# the keep way (6 Dec 2026, the user: "learn to edit photos properly ... make sure it's perfect"): the pink way threw
+# the studio's real cloth away and Gemini invented a new one, too bright and too cloudy beside their own edits (1116,
+# 1226). Now the clean cloth joined to the people stays exactly as shot and only the junk around it (lamps, walls,
+# curtains, black studio, stands) goes pink, so Gemini carries the real cloth on, in its own colours and darkness.
+BG['method'] = 'keep'
+KEEP = {'work': 1000, 'bright': 6.0, 'ab': 7.0, 'mad': 4.0, 'margin': 0.008, 'seed': 0.015, 'ring': (0.01, 0.05),
+        'hole': 0.015, 'feather': 0.008, 'least': 0.004, 'box_max': 0.3,
+        'seam_blur': 0.02, 'seam_reach': 0.05, 'off_min': 0.02, 'bright_min': 0.002, 'edge_keep': 0.004,
+        'tame': 0.03, 'tame_amp': 1.0, 'seam_carry': 0.015, 'shade': (0.03, 4.0), 'flat': (4.0, 8.0), 'thin': (0.02, 0.035), 'bright_sharp': 3.0,
+        'edge_reach': 0.006}
+KEEP_PROMPT = """This is a photo from a portrait studio. Everything that is flat pink is empty: lamps, walls, curtains and studio gear were taken away there.
+Fill all of the pink by carrying on the studio's own backdrop that is visible around the people: the same painted cloth, in the same colours, with the same soft clouds and the same darkness, falling off gently towards the edges and corners the way it does around the people. Only where a floor or carpet is already seen beside the pink, carry that same floor on; where cloth is around the pink, the cloth goes right on to the picture's edge, with no new floor, carpet, rug or step. Leave no pink anywhere: not along the edges or in the corners of the picture, not between arms, legs, hair and fingers.
+Keep everything that is not pink exactly as it is: the people, their faces, hair, clothes and hands, the seat, and the backdrop around them. Never draw any part of a person into the pink. Add nothing new: no lamp, light stand, umbrella, curtain, wall, door, window, furniture, object, text or logo, and no glow or light around the people.
+Keep the framing exactly the same: do not zoom in or out, do not crop, do not move anyone, no border. The picture must line up with the original."""
+
+
+CLEAN = 'the backdrop is clean as shot'
+
+
+def method():
+    return CFG.get('bg_method') or BG['method']
+
+
 def pink():
-    return (CFG.get('bg_method') or BG['method']) == 'pink'
+    """Gemini gets flat pink to fill (the pink way and the keep way)."""
+    return method() in ('pink', 'keep')
+
+
+JUNK = """Image 1 is a photo from a portrait studio ({W} x {H} pixels, shown smaller). Images 2 to 5 are close-ups of its four
+quarters: top left, top right, bottom left, bottom right. Use the close-ups to see dark things on the dark backdrop.
+The studio's retoucher makes the whole background one painted backdrop cloth, with the floor carpet under the people.
+List every thing in the background that is NOT that painted cloth or the carpet, so it can be painted over:
+- lamps, softboxes, umbrellas and reflectors (also black ones and their lit edges), light stands, poles, booms, stand
+  feet and bases, rails, clamps, hooks, cables, tape
+- walls, doors, windows, curtains, black studio panels or flags, the top or side edge of the backdrop cloth and
+  anything beyond it, the bare floor beyond the carpet
+- anything lying on the floor or on the cloth
+Never list: the people and anything they wear or hold, the chair, stool or bench they sit on, the painted clouds,
+folds and colour changes of the backdrop cloth itself, the carpet's own texture, the soft shadows around feet.
+For each one: image is the image you mark it in (1 to 5), box is a box around the whole thing in that image's pixels
+[x0, y0, x1, y1] (rather a little too big than too small), what is what it is, kind is "object", surface is what lies
+under it. An empty list is right when the whole background is already cloth and carpet.
+Under keep, list each chair, stool, bench, table or other prop the people sit on, lean on or stand at, with a box
+around all of it down to the floor (legs, rungs and feet too): these stay exactly as shot. Empty when there is none."""
+
+JUNK_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['items', 'keep'], 'properties': {
+    'items': None, 'keep': {'type': 'array', 'items': {
+        'type': 'object', 'additionalProperties': False, 'required': ['what', 'image', 'box'],
+        'properties': {'what': {'type': 'string'}, 'image': {'type': 'integer'},
+                       'box': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 4, 'maxItems': 4}}}}}}
+
+
+def junk_boxes(rgb):
+    """Your agent boxes everything behind the people that is not backdrop cloth or carpet (a black softbox on the dark
+    cloth, a stand's foot on the carpet: things colour alone does not tell), and the seats and props that stay (a
+    stool's legs look like a stand's poles to the line finder: 599). Cached per photo beside the eyes cache.
+    Returns (boxes in rgb's pixels [x0, y0, x1, y1, what, 'junk' or 'keep'], cost); None when the agent is not here or
+    cannot answer (then the finder's own black studio counts)."""
+    from . import eyes
+    if not eyes.ready():
+        return None, 0.0
+    H, W = rgb.shape[:2]
+    cp = eyes._cache('junk2-' + eyes._key(rgb))
+    if cp and os.path.exists(cp):
+        try:
+            return json.load(open(cp, encoding='utf-8'))['boxes'], 0.0
+        except Exception:
+            pass
+    vs = eyes.views(Image.fromarray(rgb))
+    schema = json.loads(json.dumps(JUNK_SCHEMA))
+    schema['properties']['items'] = eyes.FIND_SCHEMA['properties']['items']
+    try:
+        ans, cost = eyes._ask('junk', [v for v, _ in vs], JUNK.format(W=W, H=H), schema, eyes.CFG['find'])
+    except Exception:
+        return None, 0.0
+    boxes = []
+    for kind, key in (('junk', 'items'), ('keep', 'keep')):
+        for it in ans.get(key) or []:
+            try:
+                i = min(max(int(it['image']), 1), len(vs)) - 1
+                v, (x0, y0, x1, y1) = vs[i]
+                sx, sy = (x1 - x0) / v.width, (y1 - y0) / v.height
+                b = [float(c) for c in it['box']]
+                boxes.append([int(np.clip(x0 + min(b[0], b[2]) * sx, 0, W)), int(np.clip(y0 + min(b[1], b[3]) * sy, 0, H)),
+                              int(np.clip(x0 + max(b[0], b[2]) * sx, 0, W)), int(np.clip(y0 + max(b[1], b[3]) * sy, 0, H)),
+                              str(it.get('what', ''))[:80], kind])
+            except (KeyError, TypeError, ValueError):
+                continue
+    if cp:
+        try:
+            os.makedirs(os.path.dirname(cp), exist_ok=True)
+            json.dump({'boxes': boxes}, open(cp + '.tmp', 'w', encoding='utf-8'))
+            os.replace(cp + '.tmp', cp)
+        except Exception:
+            pass
+    return boxes, cost
+
+
+def keep_mask(rgb, person, boxes=None):
+    """The keep way: the clean studio cloth joined to the people, kept as shot. Junk is what backdrop.find calls gaps
+    and gear (black studio, stands, lines), anything brighter than the lit cloth beside the people (walls, lamps,
+    softboxes, umbrellas) and anything off the cloth's own colour (curtains); a margin round it goes too. Small holes
+    inside the cloth (a rust cloud, a speck) stay cloth; the cloth in the junk's shadow goes with it (KEEP['shade']).
+    Returns (keep at KEEP work size, bool; info)."""
+    H, W = rgb.shape[:2]
+    S = max(H, W)
+    s = KEEP['work'] / S
+    w, h = max(8, round(W * s)), max(8, round(H * s))
+    sm = cv2.resize(rgb, (w, h), interpolation=cv2.INTER_AREA)
+    ps = cv2.resize(np.clip(person, 0, 1).astype(np.float32), (w, h), interpolation=cv2.INTER_AREA)
+    junk, _ = backdrop.find(sm, ps)
+    thin = backdrop.find.thin
+    agent = boxes is not None
+    if agent and thin is not None and thin.shape == junk.shape:
+        # your agent answered: black studio is what it boxed. The finder's black studio also takes cloth that is only
+        # unlit (326: the dark left half of a lit backdrop, which the studio kept), so on its own it keeps only gear
+        # and lines; inside a box too big to clear whole it still says which part is junk
+        big = np.zeros((h, w), bool)
+        for b in boxes:
+            if len(b) > 5 and b[5] == 'keep':
+                continue
+            x0, y0, x1, y1 = [int(round(c * s)) for c in b[:4]]
+            if (x1 - x0) * (y1 - y0) > KEEP['box_max'] * w * h:
+                big[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+        junk = thin | (junk & big)
+    props = np.zeros((h, w), bool)              # the seats and props the agent named stay as shot: the finders take a
+    for b in boxes or ():                       # stool's legs for a stand's poles
+        if len(b) > 5 and b[5] == 'keep':
+            x0, y0, x1, y1 = [int(round(c * s)) for c in b[:4]]
+            props[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = True
+    boxes = [b for b in boxes or () if not (len(b) > 5 and b[5] == 'keep')]
+    lab = cv2.GaussianBlur(cv2.cvtColor(sm.astype(np.float32) / 255.0, cv2.COLOR_RGB2LAB), (0, 0), 2.0)
+    L, A, B_ = lab[..., 0], lab[..., 1], lab[..., 2]
+    out = ps < 0.05
+    dist = cv2.distanceTransform(out.astype(np.uint8), cv2.DIST_L2, 5) / KEEP['work']
+    ring = (dist > KEEP['ring'][0]) & (dist < KEEP['ring'][1]) & ~junk
+    if ring.sum() < 200:
+        ring = (dist > KEEP['ring'][0]) & (dist < 0.1)
+    if ring.sum() < 50:
+        return np.zeros((h, w), bool), {'why': 'no cloth beside the people'}
+    Lr = float(np.percentile(L[ring], 97))
+    aR, bR = float(np.median(A[ring])), float(np.median(B_[ring]))
+    mA, mB = float(np.median(np.abs(A[ring] - aR))), float(np.median(np.abs(B_[ring] - bR)))
+    bright = L > Lr + KEEP['bright']
+    off = (np.abs(A - aR) > max(KEEP['ab'], KEEP['mad'] * mA)) | (np.abs(B_ - bR) > max(KEEP['ab'], KEEP['mad'] * mB))
+    # off colour counts only as a big piece (a curtain): small ones are the cloth's own rust clouds (1116: Gemini left
+    # such pink spots as they were, and its whole picture was refused)
+    n, ids, st, _ = cv2.connectedComponentsWithStats((off & out).astype(np.uint8), 8)
+    big = np.zeros(n, bool)
+    big[1:] = st[1:, 4] >= KEEP['off_min'] * w * h
+    off = big[ids]
+    if agent:                                   # your agent boxes curtains itself; colour alone also takes a background
+        off[:] = False                          # light's blue glow on the cloth (326), which the studio keeps
+    # a small light spot inside the cloth is a highlight in its clouds or a speck the leftover finder heals later; a
+    # lamp, a wall or a softbox is big or runs to the frame's edge. Away from the edge it also has a hard outline: a
+    # background light's glow on the cloth fades in, and the studio keeps it (326: a blue glow behind the heads)
+    n, ids, st, _ = cv2.connectedComponentsWithStats((bright & out).astype(np.uint8), 8)
+    big = np.zeros(n, bool)
+    gy, gx = np.gradient(L)
+    gm = np.hypot(gx, gy)
+    del gx, gy
+    clear = out & (dist > KEEP['margin'])                # away from the people's own sharp outline
+    for i in range(1, n):
+        x, y, ww, hh, a = st[i]
+        if x == 0 or y == 0 or x + ww >= w or y + hh >= h:
+            big[i] = True
+            continue
+        if a < KEEP['bright_min'] * w * h:
+            continue
+        x0, y0, x1, y1 = max(0, x - 4), max(0, y - 4), min(w, x + ww + 4), min(h, y + hh + 4)
+        comp = ids[y0:y1, x0:x1] == i
+        rim = (cv2.dilate(comp.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & ~comp & clear[y0:y1, x0:x1]
+        big[i] = rim.sum() < 20 or float(np.median(gm[y0:y1, x0:x1][rim])) > KEEP['bright_sharp']
+    bright = big[ids]
+    bad = (junk | bright | off) & out
+    r = max(3, int(KEEP['margin'] * KEEP['work'])) | 1
+    bad = cv2.dilate(bad.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))) > 0
+    bad &= ~props                               # a brown chair is off colour, a white one bright: they stay
+    keep = cv2.morphologyEx((out & ~bad).astype(np.uint8), cv2.MORPH_OPEN,
+                            cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    n, ids, st, _ = cv2.connectedComponentsWithStats(keep, 8)
+    good = np.zeros(n, bool)
+    good[np.unique(ids[(dist < KEEP['seed']) & (keep > 0)])] = True
+    good[0] = False
+    keep = good[ids]
+    holes = (~keep & out).astype(np.uint8)
+    n, ids, st, _ = cv2.connectedComponentsWithStats(holes, 4)
+    for i in range(1, n):
+        x, y, ww, hh, a = st[i]
+        if a > KEEP['hole'] * w * h or x == 0 or y == 0 or x + ww >= w or y + hh >= h:
+            continue
+        comp = ids == i
+        if not (bright & comp).any():
+            keep |= comp
+    used = []
+    for b in boxes or ():                       # what the agent boxed goes, whatever its colour; a box over a big
+        x0, y0, x1, y1 = [int(round(c * s)) for c in b[:4]]          # part of the frame (the floor all round the
+        if (x1 - x0) * (y1 - y0) > KEEP['box_max'] * w * h:            # carpet) would take the carpet under their
+            continue                                                   # feet too: colour decides there
+        keep[max(0, y0):max(0, y1), max(0, x0):max(0, x1)] = False
+        used.append(b)
+    if used:                                    # pieces cut off from the people by a box go too (a rail between two)
+        n, ids, st, _ = cv2.connectedComponentsWithStats(keep.astype(np.uint8), 8)
+        good = np.zeros(n, bool)
+        good[np.unique(ids[(dist < KEEP['seed']) & keep])] = True
+        good[0] = False
+        keep = good[ids]
+    boxes = used
+    # cloth in the shadow of what goes (a strip under a bar, the dark cloth beside a curtain) goes with it: kept, it
+    # stays as a dark band or box where nothing casts it any more (1226: a line where a bar had been; 159: a dark box
+    # beside a curtain). It is cloth right beside the junk, darker than the cloth's own light further from the junk.
+    reach, dark = KEEP['shade']
+    junk_ = out & ~keep
+    shade = 0.0
+    if junk_.any() and keep.any():
+        dj = cv2.distanceTransform((~junk_).astype(np.uint8), cv2.DIST_L2, 5) / KEEP['work']
+        far = keep & (dj > reach)
+        if far.sum() > 200:
+            cand = keep & (dj < reach) & (L < _carry(L, far, reach * KEEP['work']) - dark)
+            n, ids, st, _ = cv2.connectedComponentsWithStats(cand.astype(np.uint8), 8)
+            touch = np.zeros(n, bool)
+            touch[np.unique(ids[cv2.dilate(junk_.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0])] = True
+            touch[0] = False
+            sh = touch[ids]
+            if sh.any():
+                shade = round(float(sh.sum() / max(1, keep.sum())), 4)
+                keep &= ~sh
+                n, ids, st, _ = cv2.connectedComponentsWithStats(keep.astype(np.uint8), 8)
+                good = np.zeros(n, bool)
+                good[np.unique(ids[(dist < KEEP['seed']) & keep])] = True
+                good[0] = False
+                keep = good[ids]
+    kept = round(float(keep.sum() / max(1, out.sum())), 3)
+    junk_share = round(float((out & ~keep).mean()), 4)
+    # the people's soft edge against kept cloth is the camera's own too: hair over its own cloth stays exactly as shot
+    # (326: Gemini's cloth showed through a head's soft edge as a faint ring). Beside junk it still takes Gemini's.
+    sg = max(2.0, KEEP['edge_reach'] * KEEP['work'])
+    kf = cv2.GaussianBlur(keep.astype(np.float32), (0, 0), sg)
+    jf = cv2.GaussianBlur((out & ~keep).astype(np.float32), (0, 0), sg)
+    keep = keep | ((ps >= 0.05) & (ps < 0.99) & (kf > jf) & (kf > 0.01))
+    return keep, {'kept': kept, 'shade': shade,
+                  'junk': junk_share, 'boxes': [b[4] if len(b) > 4 else '' for b in boxes or ()],
+                  'props': round(float(props.mean()), 4), '_props': props}
+
+
+def seam_match(cam, Gf, keep, pp, S):
+    """Where Gemini's carried-on cloth meets the kept cloth, its light is brought to the camera's own light there (a
+    soft difference of the two, carried out from the seam and fading away from it), so no straight step shows where
+    one ends (1051: a softbox's place came out a little darker than the cloth beside it). cam, Gf float32 HxWx3."""
+    H, W = pp.shape
+    sz = (max(8, W // 8), max(8, H // 8))
+    km = (cv2.resize(((keep > 0.5) & (pp < 0.02)).astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0.99)
+    if km.sum() < 50:
+        return Gf
+    ms = km.astype(np.float32)
+    d = cv2.resize(cam, sz, interpolation=cv2.INTER_AREA) - cv2.resize(Gf, sz, interpolation=cv2.INTER_AREA)
+    sig = max(2.0, KEEP['seam_blur'] * S / 8)
+    num = cv2.GaussianBlur(d * ms[..., None], (0, 0), sig)
+    den = cv2.GaussianBlur(ms, (0, 0), sig)
+    delta = num / np.maximum(den, 1e-3)[..., None]
+    far = cv2.distanceTransform((~km).astype(np.uint8), cv2.DIST_L2, 3)
+    w = np.exp(-far / max(1.0, KEEP['seam_reach'] * S / 8)) * np.clip(den / 0.05, 0, 1)
+    return Gf + cv2.resize((delta * w[..., None]).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+
+
+def _carry(v, m, sig):
+    """v (HxW or HxWxC) measured where m is true, smoothed (sigma sig) and carried on over the rest (inpainted at a
+    quarter size)."""
+    flat = v.ndim == 2
+    v3 = v[..., None] if flat else v
+    mf = m.astype(np.float32)
+    den = cv2.GaussianBlur(mf, (0, 0), sig)
+    est = np.dstack([cv2.GaussianBlur(np.ascontiguousarray(v3[..., c]) * mf, (0, 0), sig) for c in range(v3.shape[2])])
+    est = est / np.maximum(den, 1e-4)[..., None]
+    hole = den < 0.05
+    if hole.any():
+        h, w = m.shape
+        q = (max(4, w // 4), max(4, h // 4))
+        hq = (cv2.resize(hole.astype(np.uint8), q, interpolation=cv2.INTER_NEAREST) > 0).astype(np.uint8)
+        if not hq.all():
+            eq = [cv2.resize(np.ascontiguousarray(est[..., c]), q, interpolation=cv2.INTER_AREA) for c in range(est.shape[2])]
+            up = np.dstack([cv2.resize(cv2.inpaint(e, hq, 3, cv2.INPAINT_TELEA), (w, h), interpolation=cv2.INTER_LINEAR)
+                            for e in eq])
+            a = np.clip(den / 0.05, 0, 1)[..., None]
+            est = est * a + up * (1 - a)
+    return est[..., 0] if flat else est
+
+
+def _pushpull(v, m):
+    """v (h x w x c) known where m, filled smoothly over the rest from every side (push-pull: averaged down to a few
+    pixels, then each level takes its own data where it has some and the coarser fill where it has none). Where m is
+    true v stays exactly."""
+    ps, ws = [v * m[..., None]], [m.astype(np.float32)]
+    while min(ws[-1].shape) > 2:
+        h, w = ws[-1].shape
+        sz = (max(1, (w + 1) // 2), max(1, (h + 1) // 2))
+        ps.append(cv2.resize(ps[-1], sz, interpolation=cv2.INTER_AREA).reshape(sz[1], sz[0], -1))
+        ws.append(cv2.resize(ws[-1], sz, interpolation=cv2.INTER_AREA))
+    est = ps[-1] / np.maximum(ws[-1], 1e-6)[..., None]
+    if not (ws[-1] > 0).any():
+        return v
+    est[ws[-1] <= 0] = (ps[-1].sum((0, 1)) / ws[-1].sum())
+    for p_, w_ in zip(ps[-2::-1], ws[-2::-1]):
+        h, w = w_.shape
+        upv = cv2.resize(est, (w, h), interpolation=cv2.INTER_LINEAR).reshape(h, w, -1)
+        a = np.clip(w_ * 2.0, 0, 1)[..., None]
+        est = a * (p_ / np.maximum(w_, 1e-6)[..., None]) + (1 - a) * upv
+    return est.reshape(v.shape)
+
+
+def _fine_var(v, sz):
+    """v (HxWx3) its detail finer than sz (what up(down(v)) loses), squared and summed over the channels, at sz."""
+    H, W = v.shape[:2]
+    acc = np.zeros((sz[1], sz[0]), np.float32)
+    for ch in range(v.shape[2]):
+        x = np.ascontiguousarray(v[..., ch])
+        x = x - cv2.resize(cv2.resize(x, sz, interpolation=cv2.INTER_AREA), (W, H), interpolation=cv2.INTER_LINEAR)
+        x *= x
+        acc += cv2.resize(x, sz, interpolation=cv2.INTER_AREA)
+    return acc
+
+
+def tame(cam, Gf, keep, pp, S, cloth=None):
+    """Gemini's carried-on cloth at the camera cloth's own light and cloud strength (1092: where a softbox stood
+    beside plain dark cloth it drew lighter smoky clouds, a faint patch the studio's editors would never leave). Its
+    broad light is replaced by the kept cloth's, carried in from all round, and its clouds are turned down where they
+    are stronger than the camera's cloth has nearby; where its light comes down, its grain comes down with it. Where
+    the cloth round the pink is plain (no clouds to carry on), Gemini's picture is not needed: the pink gets the
+    cloth's own light carried in and the camera's own grain (326: Gemini drew a carpet in a corner of plain near-black
+    cloth; brought down to the cloth's light, its pattern and edge still showed as a box), and so does every narrow
+    strip of pink (KEEP['thin']). Right at the kept cloth the fill takes the cloth's own light there, fading to the
+    broad light over KEEP['seam_carry'] (1226: a bar was taken off the cloth; the broad light above it was lighter
+    than the cloth just under it, a straight line where the bar had been), and Gemini's grain is never stronger than
+    the camera's on the cloth nearby (its upscaled grain showed as a coarse speckle over smooth cloth).
+    cam, Gf float32 HxWx3.
+    tame.flat: the share of the fill that got the plain way."""
+    H, W = pp.shape
+    f = 8
+    sz = (max(8, W // f), max(8, H // f))
+    cl = keep if cloth is None else cloth
+    km = cv2.resize(((cl > 0.5) & (pp < 0.02)).astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0.99
+    fill = cv2.resize(((keep < 0.5) & (pp < 0.02)).astype(np.float32), sz, interpolation=cv2.INTER_AREA)
+    fm = fill > 0.5
+    if km.sum() < 200 or fm.sum() < 20:
+        return Gf
+    c = cv2.resize(cam, sz, interpolation=cv2.INTER_AREA)
+    g = _carry(cv2.resize(Gf, sz, interpolation=cv2.INTER_AREA), fm, 1.0)   # its backdrop only, never its people
+    sig = max(2.0, KEEP['tame'] * S / f)
+    cb = _carry(c, km, sig)                                  # the camera cloth's broad light, everywhere
+    gb = _carry(g, fm, sig)                                  # Gemini's own, measured on its fill only
+    cd, gd = c - cb, g - gb
+    camp = np.sqrt(np.maximum(_carry((cd * cd).sum(2), km, sig * 2), 0))
+    gamp = np.sqrt(np.maximum(_carry((gd * gd).sum(2), fm, sig * 2), 0))
+    k = np.clip(KEEP['tame_amp'] * camp / np.maximum(gamp, 1e-3), 0, 1)[..., None]
+    # beside the kept cloth, its own light there (its clouds smoothed on in), fading to the broad light further in;
+    # Gemini's clouds take over as it fades
+    dk = np.maximum(cv2.distanceTransform((~km).astype(np.uint8), cv2.DIST_L2, 3) - 1.0, 0) * f   # the cell on the seam
+    dec = np.exp(-dk / max(4.0 * f, KEEP['seam_carry'] * S))[..., None]           # a few cells at least
+    target = _carry(c, km, 1.5) * dec + (cb + gd * k) * (1.0 - dec)
+    del dk, dec
+    r = np.clip((cb.mean(2) + 2.0) / np.maximum(gb.mean(2) + 2.0, 1e-3), 0, 1)
+    gs = (np.sqrt(np.maximum(_carry(_fine_var(cam, sz), km, sig), 0) + 0.25)
+          / np.sqrt(np.maximum(_carry(_fine_var(Gf, sz), fm, sig), 0) + 0.25))
+    r = np.minimum(r, np.clip(gs, 0, 1))                     # no coarser grain than the camera's cloth has
+    # in full over the fill and out over the kept cloth's soft edge (where the camera's is over it, and the people over
+    # that): a softer weight left a thin rim of Gemini's own light along every seam
+    rr = 2 * int(3.0 * KEEP['feather'] * S / f + 2) + 1
+    reach = cv2.dilate(fm.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (rr, rr))) > 0
+    wgt = cv2.GaussianBlur(reach.astype(np.float32), (0, 0), 1.5)
+    wgt[fm] = 1.0
+    up = lambda v: cv2.resize(v.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+    out = Gf - up(cv2.resize(Gf, sz, interpolation=cv2.INTER_AREA))      # its grain, finer than 1/8 size
+    out *= up((r - 1.0) * wgt)[..., None]
+    out += Gf
+    # the fill's pixels are moved by the fill's own difference and the kept cloth's by the cloth's: one difference for
+    # a cell across the seam left the fill's edge half moved
+    dF = (target - g) * wgt[..., None]
+    gq = cv2.resize(Gf, sz, interpolation=cv2.INTER_AREA)
+    dK = (_carry(c, km, 1.0) - _carry(gq, km, 1.0)) * wgt[..., None]
+    del gq, target
+    kf = keep < 0.5
+    for ch in range(3):
+        out[..., ch] += np.where(kf, up(dF[..., ch]), up(dK[..., ch]))
+    del kf, dF, dK
+    lo, hi = KEEP['flat']
+    wf = np.clip((hi - camp) / max(hi - lo, 1e-3), 0, 1)
+    # a narrow pink strip (a stand's leg, a floor's edge) gets the plain way too, whatever the cloth: there is little
+    # to carry on, and Gemini drew a faint copy of a red sari into one on 856's grey carpet
+    fu = fm.astype(np.uint8)
+    dist = cv2.distanceTransform(np.pad(fu, 1), cv2.DIST_L2, 3)[1:-1, 1:-1] * f      # the frame's edge is an edge
+    nl, lab = cv2.connectedComponents(fu)
+    thick = np.zeros(nl, np.float32)
+    np.maximum.at(thick, lab.ravel(), dist.ravel())
+    tl, th = KEEP['thin'][0] * S, KEEP['thin'][1] * S
+    wt = np.clip((th - thick[lab]) / max(th - tl, 1e-3), 0, 1) * fm
+    wf = np.maximum(wf, cv2.dilate(wt.astype(np.float32), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (rr, rr))))
+    wf *= reach
+    tame.flat = round(float(wf[fm].mean()), 3)
+    tame.camp = [round(float(np.percentile(camp[fm], q)), 2) for q in (10, 50, 90)]
+    if wf.max() > 0.01:
+        base = _pushpull(c, km)                                       # the cloth's light flowing in from all round
+        Lc = cam.mean(2)
+        Lc -= cv2.GaussianBlur(Lc, (0, 0), 1.0)
+        gv = _carry(cv2.resize(Lc * Lc, sz, interpolation=cv2.INTER_AREA), km, sig)   # the camera's grain, nearby
+        del Lc
+        n = cv2.GaussianBlur(np.random.default_rng(7).standard_normal((H, W), dtype=np.float32), (0, 0), 0.7)
+        n *= 1.0 / max(float((n - cv2.GaussianBlur(n, (0, 0), 1.0)).std()), 1e-3)
+        n *= up(np.sqrt(np.maximum(gv, 0)))
+        F = up(base) + n[..., None]
+        del n
+        F -= out
+        F *= up(wf)[..., None]
+        out += F
+    return out
+
+
+def keep_weight(keep, W, H, S, person=None):
+    """The kept cloth at full size with a soft edge (where Gemini's carried-on cloth meets it). person (0 to 1, full
+    size): the cloth fades only towards the junk; against the people it stays the camera's right to their edge, or
+    Gemini's own cloth shows as a ring round a head (326)."""
+    if person is not None:
+        keep = keep | (cv2.resize(np.clip(person, 0, 1).astype(np.float32), (keep.shape[1], keep.shape[0]),
+                                  interpolation=cv2.INTER_AREA) >= 0.99)
+    k = keep.astype(np.float32)
+    k = cv2.GaussianBlur(k, (0, 0), max(1.0, KEEP['feather'] * KEEP['work']))
+    k = np.clip(2.0 * k - 1.0, 0, 1)            # the fade lies inside the kept cloth (Gemini drew it too), never
+    return cv2.resize(k, (W, H), interpolation=cv2.INTER_LINEAR)   # out over the junk
 BG_CHECK = """Image 1 is a photo from a portrait studio as it was shot. Image 2 is the same photo after its background was changed;
 the people in it are the same pixels as in image 1. Judge only the background of image 2, not the people.
 It is clean only if everything behind and around the people is one studio backdrop (painted cloth, and the floor or carpet
@@ -272,6 +697,36 @@ def bg_on():
     return ready() and CFG.get('background', True)
 
 
+def send_picture(rgb, person, small):
+    """What Gemini is sent (small: the photo at its size): the pink way's people on flat pink, or the keep way's people
+    and clean cloth with only the junk pink. Returns (picture, words, keep weight at full size or None, keep info, cost);
+    picture None (words: why) when the keep way finds the backdrop clean as shot."""
+    H, W = rgb.shape[:2]
+    cost, kw, kinfo = 0.0, None, None
+    if not pink():
+        return small, BG_PROMPT, None, None, 0.0
+    words = PINK_PROMPT
+    sa = np.asarray(small).copy()
+    ps = cv2.resize(np.clip(person, 0, 1).astype(np.float32), small.size, interpolation=cv2.INTER_AREA)
+    empty = ps < BG['pink_cut']
+    if method() == 'keep':                      # the keep way: the studio's clean cloth stays, only junk goes pink
+        boxes, cost = junk_boxes(rgb)
+        km, kinfo = keep_mask(rgb, person, boxes)
+        props = kinfo.pop('_props', np.zeros(km.shape, bool))
+        if km.any():
+            if kinfo['junk'] < KEEP['least']:
+                return None, CLEAN, None, kinfo, cost
+            ks = cv2.resize(km.astype(np.float32), small.size, interpolation=cv2.INTER_LINEAR) > 0.5
+            r = max(3, int(KEEP['edge_keep'] * max(small.size))) | 1     # the people's soft edge beside kept cloth
+            ks |= (cv2.dilate(ks.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (r, r))) > 0) & empty
+            empty &= ~ks                                                  # stays too: hair against its own cloth
+            kw = (keep_weight(km, W, H, max(H, W), person),   # the light is measured on the cloth without its props
+                  cv2.resize((km & ~props).astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR))
+            words = KEEP_PROMPT
+    sa[empty] = PINK
+    return Image.fromarray(sa), words, kw, kinfo, cost
+
+
 def background(rgb, person, face_list=None):
     """Gemini changes the background of rgb (uint8, whole photo); person: 0 to 1 (the people, kept as shot).
     Returns (picture, info) or (None, why). Raises GeminiError when Gemini cannot be reached."""
@@ -284,18 +739,21 @@ def background(rgb, person, face_list=None):
     small = Image.fromarray(rgb).resize((max(8, round(W * s)), max(8, round(H * s))), Image.LANCZOS)
     aspect = min(ASPECTS, key=lambda k: abs(math.log(ASPECTS[k] / (W / H))))
     pink_ = pink()
-    if pink_:                                   # the people as shot, everything else flat pink
-        sa = np.asarray(small).copy()
-        ps = cv2.resize(np.clip(person, 0, 1).astype(np.float32), small.size, interpolation=cv2.INTER_AREA)
-        sa[ps < BG['pink_cut']] = PINK
-        small = Image.fromarray(sa)
-    why, cost, best = 'no try', 0.0, None
+    small, words, kw, kinfo, cost = send_picture(rgb, person, small)
+    if small is None:
+        return None, words
+    why, best = 'no try', None
+    send = small
     for t in range(BG['tries']):
-        g = call(small, PINK_PROMPT if pink_ else BG_PROMPT, BG['size_pro'] if pro else None, aspect)
+        g = call(send, words, BG['size_pro'] if pro else None, aspect)
         cost += CFG['cost_pro'] if pro else CFG['cost']
-        out, info = composite(rgb, person, small, g, face_list, pink_)
+        out, info = composite(rgb, person, send, g, face_list, pink_, kw)
+        if out is not None and kinfo:
+            info['keep'] = kinfo
         if out is None:
             why = info
+            if pink_ and str(info).startswith('Gemini left pink'):
+                send = refill(send, g)
             continue
         verdict, note, c2 = bg_check(rgb, out, face_list)
         cost += c2
@@ -312,6 +770,20 @@ def background(rgb, person, face_list=None):
                      'checked': 'a small flaw: ' + note})
         return out, info
     return None, why
+
+
+def refill(sent, g):
+    """Gemini painted part of the pink and left the rest as it was (a strip along the frame's edge, a corner: 1092,
+    822). The next try sends what it painted, with only the pink it left, so it is asked again for just that."""
+    sa = np.asarray(sent.convert('RGB')).copy()
+    ga = np.asarray(g.convert('RGB').resize(sent.size, Image.LANCZOS)).astype(np.int16)
+    was = (sa == np.array(PINK, np.uint8)).all(-1)
+    mn = np.minimum(ga[..., 0], ga[..., 2])
+    left = cv2.dilate((((mn - ga[..., 1]) > 60) & (mn > 100)).astype(np.uint8),
+                      cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+    sa[was & ~left] = ga[was & ~left].astype(np.uint8)
+    sa[was & left] = PINK
+    return Image.fromarray(sa)
 
 
 def bg_check(before, after, face_list=None):
@@ -372,7 +844,7 @@ def smooth_bg(img, m, S):
     return cv2.resize(num / np.maximum(den, 1e-4), (W, H), interpolation=cv2.INTER_LINEAR)
 
 
-def composite(rgb, person, small, g, face_list=None, pink=False):
+def composite(rgb, person, small, g, face_list=None, pink=False, keep=None):
     """Gemini's picture g lined up with the photo on the people (SIFT, a similarity), then only the background taken
     from it (blend): the people (person, soft edge) stay exactly as shot. pink: it was sent the people on flat pink.
     Returns (picture, info) or (None, why)."""
@@ -421,7 +893,10 @@ def composite(rgb, person, small, g, face_list=None, pink=False):
     Fq /= GHOST_Q
     gpq = cv2.warpAffine(gp.astype(np.float32), Fq, (max(8, W // GHOST_Q), max(8, H // GHOST_Q)), flags=cv2.INTER_LINEAR)
     del gp
-    out, info = blend(rgb, person, G, reach, face_list, gpq, pink)
+    cloth = None
+    if isinstance(keep, tuple):
+        keep, cloth = keep
+    out, info = blend(rgb, person, G, reach, face_list, gpq, pink, keep, cloth)
     if out is None:
         return None, info
     info.update({'scale': round(scale, 3), 'turn': round(angle, 2), 'matched': int(inl.sum())})
@@ -431,9 +906,10 @@ def composite(rgb, person, small, g, face_list=None, pink=False):
 GHOST_Q = 4
 
 
-def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
+def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False, keep=None, cloth=None):
     """The new backdrop G (uint8, the photo's size, lined up; reach: where it has picture) behind the people as shot.
-    gpq: the new picture's own people at 1/GHOST_Q (None: it has none). Returns (picture, info) or (None, why)."""
+    gpq: the new picture's own people at 1/GHOST_Q (None: it has none). keep: the keep way's cloth kept as shot (0 to 1,
+    full size). Returns (picture, info) or (None, why)."""
     H, W = rgb.shape[:2]
     pp = np.clip(person, 0, 1).astype(np.float32)
     S = max(H, W)
@@ -492,7 +968,7 @@ def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
         # people is about as bright as beside them (1226: theirs 47 far, 56 near; Gemini's fall-off made ours 15)
         lo = BG['far_min'] * float(np.median(out.mean(2)[ring]))
         bgk = (pp < 0.02) & reach
-        if lo > 2 and bgk.sum() > 5000:
+        if keep is None and lo > 2 and bgk.sum() > 5000:          # the keep way carries the real fall-off on
             sz = (max(8, W // 16), max(8, H // 16))
             ms = (cv2.resize(bgk.astype(np.float32), sz, interpolation=cv2.INTER_AREA) > 0.999).astype(np.float32)
             sig = max(2.0, S / 16 * BG['far_blur'])
@@ -528,6 +1004,14 @@ def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
             rng = np.random.default_rng(7)
             Gf = Gf + rng.normal(0, np.sqrt(max(0.0, so * so - sg * sg)), (H, W, 1)).astype(np.float32)
     del bgm
+    if keep is not None:                                     # the keep way: the studio's own cloth, as shot
+        cl = keep if cloth is None else np.minimum(keep, cloth)  # light is measured on cloth, never on a kept chair
+        Gf = seam_match(out, Gf, cl, pp, S)
+        Gf = tame(out, Gf, keep, pp, S, cl)
+        del cl
+        kk = keep[..., None]
+        Gf = Gf * (1.0 - kk) + out * kk
+        del kk
     # Gemini's own people: where its picture has a person and ours has backdrop close by (an ear or a curl it drew a
     # little bigger or moved), its person would show as a ghost beside ours. Thin pieces near our people are found
     # with its own cut-out and given our backdrop instead; a thick piece (a chair it kept) is left. The pink way: it
@@ -557,6 +1041,8 @@ def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
     del known
     if ghost.any():
         gw = cv2.GaussianBlur(cv2.resize(ghost, (W, H), interpolation=cv2.INTER_LINEAR), (0, 0), 6.0)[..., None]
+        if keep is not None:
+            gw = gw * (1.0 - keep[..., None])
         if pink:                                             # its own backdrop round it, with the camera's grain
             Gf += ((Gs + np.random.default_rng(11).normal(0, so, (H, W, 1)).astype(np.float32)) - Gf) * gw
         else:
@@ -571,6 +1057,8 @@ def blend(rgb, person, G, reach, face_list=None, gpq=None, pink=False):
     out = np.clip(out + 0.5, 0, 255).astype(np.uint8)
     out[~reach] = rgb[~reach]
     edge = ~reach & (pp < 0.5)
+    if keep is not None:                                     # the kept cloth is the camera's own there too
+        edge &= keep < 0.5
     if edge.any():                                          # where Gemini's frame does not reach: carried on
         out = backdrop.fill(out, edge, pp)
         out[core] = rgb[core]

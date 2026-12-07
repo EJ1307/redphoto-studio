@@ -27,8 +27,9 @@ from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB
 
 PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'agent.html',
          '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html',
-         '/support': 'support.html'}
-OPEN_PAGES = {'/screen', '/login'}
+         '/support': 'support.html', '/admin': 'admin.html'}
+ADMIN_PAGES = {'/settings', '/report', '/support'}      # the admin portal: open only after the admin password
+OPEN_PAGES = {'/screen', '/login', '/admin'}
 ROUTES = []
 _fails = {'n': 0, 'until': 0.0}
 WATCHER = None          # set by server.py, for the health page
@@ -49,7 +50,7 @@ def route(method, pattern, auth=True, area=None, raw=False):
 
 def need(h, *areas_):
     """Refuses unless the signed in person has one of these areas."""
-    mine = staff.areas(h.staff() or {})
+    mine = staff.screen_areas(h.staff(), h.admin())
     if not any(a in mine for a in areas_):
         raise PermissionError('your role cannot do this; ask the owner or a manager')
 
@@ -203,9 +204,57 @@ def api_rev(h, m, b, qs):
 def api_me(h, m, b, qs):
     st = settings()
     me, dev = h.staff(), h.device()
-    return {'ok': True, 'studio': st['studio']['name'], 'currency': st['studio']['currency'],
-            'staff': staff.staff_json(me), 'device': {'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])},
+    sj = staff.staff_json(me)
+    sj['areas'] = sorted(staff.screen_areas(me, h.admin()))
+    return {'ok': True, 'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'admin': h.admin(),
+            'admin_password': staff.admin_password_set(), 'can_admin': bool(set(staff.roles_of(me)) & {'owner', 'manager'}),
+            'staff': sj, 'device': {'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])},
             'stations': [{'id': s['id'], 'name': s['name'], 'screen': f"/screen?s={s['id']}&k={screen_key(s['id'])}"} for s in st['stations']]}
+
+
+@route('POST', '/api/admin/unlock', auth=False)
+def api_admin_unlock(h, m, b, qs):
+    """Opens the admin portal on this computer for staff.ADMIN_MINUTES. Wrong passwords count with wrong PINs."""
+    wait = _fails['until'] - time.time()
+    if wait > 0:
+        raise ValueError(f'too many wrong tries, wait {int(wait) + 1} seconds')
+    if not staff.admin_password_ok(b.get('password')):
+        _fails['n'] += 1
+        if _fails['n'] >= 5:
+            _fails['until'] = time.time() + min(3600, 30 * 2 ** (_fails['n'] - 5))
+        event('admin', 'wrong admin password')
+        raise ValueError('wrong password')
+    _fails['n'], _fails['until'] = 0, 0.0
+    # 7 Dec 2026: the studio's main screen is the customer's own five steps, with nobody signed in. The admin
+    # password alone opens the portal: it signs this computer in as the person whose PIN it was, else the owner.
+    hs = []
+    person, device = h.staff(), h.device()
+    if not person:
+        device, token = staff.device_for(h._cookie('sfd'), h.client_address[0], h.headers.get('User-Agent'))
+        person = staff.find_by_pin(str(b.get('password') or '')) if str(b.get('password') or '').isdigit() else None
+        person = person or q1("SELECT * FROM staff WHERE active=1 AND roles LIKE '%owner%' ORDER BY id LIMIT 1")
+        if not person:
+            raise ValueError('no owner yet')
+        staff.current.staff, staff.current.device = person, device
+        hs = _cookie_headers(person, device, token if token != h._cookie('sfd') else None)
+    event('admin', 'admin portal opened')
+    hs.append(('Set-Cookie', f'sfa={staff.make_admin(device["id"])}; Path=/; HttpOnly; SameSite=Strict; Max-Age={staff.ADMIN_MINUTES * 60}'))
+    return Raw(json.dumps({'ok': True}).encode(), 'application/json', hs)
+
+
+@route('POST', '/api/admin/lock', auth=False)
+def api_admin_lock(h, m, b, qs):
+    """Closes the admin portal and signs this computer out: the studio is back on the customer's screen."""
+    return Raw(b'{"ok": true}', 'application/json', [('Set-Cookie', 'sfa=; Path=/; Max-Age=0; SameSite=Strict'),
+                                                      ('Set-Cookie', 'sf=; Path=/; Max-Age=0; SameSite=Strict')])
+
+
+@route('POST', '/api/admin/password', area='settings')
+def api_admin_password(h, m, b, qs):
+    staff.set_admin_password(b.get('password'))
+    event('admin', 'admin password changed')
+    # the portal stays open on this computer: a fresh cookie newer than the change
+    return Raw(b'{"ok": true}', 'application/json', [('Set-Cookie', f'sfa={staff.make_admin(h.device()["id"])}; Path=/; HttpOnly; SameSite=Strict; Max-Age={staff.ADMIN_MINUTES * 60}')])
 
 
 @route('POST', '/api/device/hello')
@@ -306,11 +355,11 @@ def api_config(h, m, b, qs):
 @route('GET', '/api/counts')
 def api_counts(h, m, b, qs):
     """The red numbers in the sidebar: what waits for a person on each screen."""
-    c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
+    c = q1("SELECT SUM(status IN ('picked','billed')) cashier, SUM(status='picked') package, SUM(status='billed') pay, SUM(status='review') review, SUM(status='ready') pickup FROM orders")
     stuck = q1("SELECT COUNT(DISTINCT order_id) n FROM jobs WHERE status IN ('failed','waiting')")['n']
     cust = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (today_s(),))['n']
     from . import support
-    return {'cashier': c['cashier'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
+    return {'cashier': c['cashier'] or 0, 'package': c['package'] or 0, 'pay': c['pay'] or 0, 'agent': (c['review'] or 0) + (stuck or 0), 'pickup': c['pickup'] or 0, 'customers': cust,
             'support': support.unread(), 'desk': desk_view()}
 
 
@@ -376,6 +425,11 @@ def api_screen(h, m, b, qs):
             out['order'] = {'id': o['id'], 'status': o['status'], 'bill_no': o['bill_no'], 'total': o['total'], 'n': len(jl(o['photo_ids'], [])),
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
+            # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
+            busy = jobs._busy(o['id'])
+            out['order']['edits'] = [{'photo_id': e['photo_id'], 'url': f"/media/s/{sid}/{e['photo_id']}/edit?k={screen_key(sid)}&v={e['version']}"}
+                                     for e in q('SELECT photo_id, version, preview FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],))
+                                     if e['preview'] and e['photo_id'] not in busy]
     return out
 
 
@@ -428,6 +482,9 @@ def api_screen_order(h, m, b, qs):
         oid = cur.lastrowid
         c.execute("UPDATE sessions SET status='ordered' WHERE id=?", (s['id'],))
     event('order', f"{len(ids)} photo(s), {pkg['name']}", oid, s['id'])
+    # 7 Dec 2026: the customer does the five steps on this screen, so the bill is made at once (step 3, Pay)
+    if b.get('bill', True):
+        billing.make_bill(oid)
     return {'ok': True, 'order_id': oid}
 
 
@@ -435,11 +492,177 @@ def api_screen_order(h, m, b, qs):
 def api_screen_back(h, m, b, qs):
     s = _station_session(_screen_station(b))
     if s:
-        o = _screen_can_choose(s)
-        if o:
-            x("DELETE FROM orders WHERE id=? AND status='picked'", (o['id'],))
+        o = _latest_order(s['id'])
+        if o and o['status'] == 'billed' and not o['paid_at']:      # not paid yet: the bill goes as void, never deleted
+            billing.void(o['id'], 'the customer changed their choice', 0, '')
+        elif o:
+            o = _screen_can_choose(s)
+            if o:
+                x("DELETE FROM orders WHERE id=? AND status='picked'", (o['id'],))
         x("UPDATE sessions SET status='choosing' WHERE id=?", (s['id'],))
     return {'ok': True}
+
+
+# ---------------------------------------------------------------- the customer's own five steps (7 Dec 2026)
+# The owner: the customer does all five steps on one big screen; staff only confirm a cash payment with their PIN.
+
+@route('POST', '/api/screen/start', auth=False)
+def api_screen_start(h, m, b, qs):
+    """Step 1: the customer types their name and WhatsApp number; the camera's next photos are theirs."""
+    sid = _screen_station(b)
+    name = (b.get('name') or '').strip()[:80]
+    phone = re.sub(r'[^0-9+ ]', '', b.get('phone') or '').strip()[:20]
+    if not name:
+        raise ValueError('type your name')
+    if len(re.sub(r'\D', '', phone)) < 10:
+        raise ValueError('type your WhatsApp number')
+    with tx() as c:
+        token = next_counter(c, f'token:{today_s()}')
+        cur = c.execute("INSERT INTO sessions(station, name, phone, email, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?)",
+                        (sid, name, phone, (b.get('email') or '').strip()[:120], token, 'shooting', now_s(), 'the customer'))
+        new = cur.lastrowid
+    watcher.switch_station(sid, new)
+    event('customer', f'a customer started on station {sid} (number {token})', session_id=new)
+    return {'ok': True, 'id': new, 'token': token}
+
+
+def _screen_target(sid):
+    s = _station_session(sid)
+    if not s:
+        raise ValueError('start first: type your name and number')
+    o = _latest_order(s['id'])
+    if o and o['status'] != 'picked':
+        raise ValueError('your photos are already chosen')
+    return s
+
+
+@route('POST', '/api/screen/upload', auth=False, raw=True)
+def api_screen_upload(h, m, b, qs):
+    """Step 1: photos the customer adds from a phone or a USB stick (choose them or drag them in)."""
+    sid = int(h.headers.get('X-Station') or 0)
+    if not screen_key_ok(sid, h.headers.get('X-Screen-Key') or ''):
+        raise PermissionError('not this screen')
+    s = _screen_target(sid)
+    path, sha, folder = _receive(h, sid, urllib.parse.unquote(h.headers.get('X-File-Name') or ''))
+    try:
+        dup = q1('SELECT id FROM photos WHERE sha=? AND session_id=?', (sha, s['id']))
+        if dup:
+            return {'ok': True, 'duplicate': True, 'photo_id': dup['id']}
+        pid = watcher.import_photo(sid, path, f'up|{sha}|{s["id"]}', s['id'], sha=sha, via='added on the screen')
+        return {'ok': True, 'photo_id': pid}
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _link_adder(sid, session_id, via):
+    def add(path):
+        sha = hashlib.sha256()
+        with open(path, 'rb') as f:
+            for chunk in iter(lambda: f.read(1 << 20), b''):
+                sha.update(chunk)
+        sha = sha.hexdigest()
+        if q1('SELECT id FROM photos WHERE sha=? AND COALESCE(session_id, 0)=?', (sha, session_id or 0)):
+            return 'duplicate'
+        watcher.import_photo(sid, path, f'url|{sha}|{session_id or 0}', session_id, sha=sha, via=via)
+        return 'added'
+    return add
+
+
+@route('POST', '/api/screen/link', auth=False)
+def api_screen_link(h, m, b, qs):
+    """Step 1: photos behind a shared link (Google Drive, Dropbox, Google Photos, a direct link or a zip)."""
+    from . import linkin
+    sid = _screen_station(b)
+    s = _screen_target(sid)
+    url = (b.get('url') or '').strip()
+    if not url:
+        raise ValueError('paste the link')
+    job = linkin.start(url, _link_adder(sid, s['id'], 'from a link'))
+    event('upload', 'photos from a link', session_id=s['id'])
+    return {'ok': True, 'job': job}
+
+
+@route('GET', '/api/screen/link', auth=False)
+def api_screen_link_state(h, m, b, qs):
+    from . import linkin
+    _screen_station(qs)
+    st = linkin.JOBS.get((qs.get('job') or [''])[0])
+    if not st:
+        raise ValueError('no such download')
+    return {k: v for k, v in st.items() if k != 'finished'}
+
+
+@route('POST', '/api/screen/paid', auth=False)
+def api_screen_paid(h, m, b, qs):
+    """Step 3: a person of the studio confirms the money came in, with their own PIN (or the admin password)."""
+    sid = _screen_station(b)
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if not o or o['status'] != 'billed':
+        raise ValueError('nothing to pay')
+    wait = _fails['until'] - time.time()
+    if wait > 0:
+        raise ValueError(f'too many wrong tries, wait {int(wait) + 1} seconds')
+    who = staff.find_by_pin(str(b.get('pin') or ''))
+    if who and 'cashier' not in staff.areas(who):
+        who = None
+    if not who and not staff.admin_password_ok(b.get('pin')):
+        _fails['n'] += 1
+        if _fails['n'] >= 5:
+            _fails['until'] = time.time() + min(3600, 30 * 2 ** (_fails['n'] - 5))
+        raise ValueError('wrong PIN')
+    _fails['n'], _fails['until'] = 0, 0.0
+    staff.current.staff = who
+    billing.pay(o['id'], b.get('method') or 'cash')
+    jobs.on_paid(o['id'])
+    return {'ok': True}
+
+
+@route('POST', '/api/screen/approve', auth=False)
+def api_screen_approve(h, m, b, qs):
+    """Step 4: the customer says the edits look good (asked only when your agent was not sure)."""
+    sid = _screen_station(b)
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if not o or o['status'] != 'review':
+        raise ValueError('nothing to check')
+    jobs.approve(o['id'])
+    event('approve', 'the customer said the edits look good', o['id'])
+    return {'ok': True}
+
+
+@route('POST', '/api/screen/done', auth=False)
+def api_screen_done(h, m, b, qs):
+    """Step 5: the customer has their prints; the screen is ready for the next customer."""
+    sid = _screen_station(b)
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if o and o['status'] == 'ready':
+        jobs.set_order(o['id'], status='given', given_at=now_s(), given_by='the customer')
+        x("UPDATE sessions SET status='closed', closed_at=? WHERE id=?", (now_s(), o['session_id']))
+        event('given', 'given to the customer', o['id'])
+    watcher.switch_station(sid, None)
+    return {'ok': True}
+
+
+@route('POST', '/api/link-import', area='desk')
+def api_link_import(h, m, b, qs):
+    """Admin, Customers: photos behind a shared link for the customer on a station (or Unassigned)."""
+    from . import linkin
+    sid = int(b.get('station') or 1)
+    if not station_by_id(sid):
+        raise ValueError('no such station')
+    sess = watcher.active_session(sid)
+    return {'ok': True, 'job': linkin.start((b.get('url') or '').strip(), _link_adder(sid, sess, 'from a link'))}
+
+
+@route('GET', '/api/link-import')
+def api_link_import_state(h, m, b, qs):
+    from . import linkin
+    st = linkin.JOBS.get((qs.get('job') or [''])[0])
+    if not st:
+        raise ValueError('no such download')
+    return {k: v for k, v in st.items() if k != 'finished'}
 
 
 @route('GET', r'/api/screen/upi\.png', auth=False)
@@ -450,6 +673,20 @@ def api_screen_upi(h, m, b, qs):
     if not png:
         raise FileNotFoundError('no UPI code')
     return Raw(png, 'image/png', {'Cache-Control': 'no-store'})
+
+
+@route('GET', r'/media/s/(\d+)/(\d+)/edit', auth=False)
+def media_screen_edit(h, m, b, qs):
+    """The edited photo, for the customer's own screen only: their photo, their latest order."""
+    sid = int(m.group(1))
+    if not screen_key_ok(sid, (qs.get('k') or [''])[0]):
+        raise PermissionError('not this screen')
+    s, p = _screen_photo(sid, int(m.group(2)))
+    o = _latest_order(s['id'])
+    e = q1('SELECT preview FROM edits WHERE order_id=? AND photo_id=?', (o['id'], p['id'])) if o else None
+    if not e or not e['preview']:
+        raise FileNotFoundError('not edited yet')
+    return FileResp(e['preview'], 'image/jpeg', cache=600)
 
 
 @route('GET', r'/media/s/(\d+)/(\d+)/(thumb|preview)', auth=False)
@@ -1335,7 +1572,8 @@ def api_desktop_state(h, m, b, qs):
     new = b if isinstance(b, dict) else {}
     old = DESK['state']
     DESK['state'] = new
-    if (old.get('update') or {}).get('state') != (new.get('update') or {}).get('state'):
+    seen = lambda s: {k: v for k, v in (s.get('update') or {}).items() if k != 'checked'}   # the step, the version, the download's percent
+    if seen(old) != seen(new):
         from .common import bump
         bump()
     return {'ok': True}
@@ -1413,6 +1651,12 @@ class Handler(BaseHTTPRequestHandler):
             self._dev = staff.device_for(self._cookie('sfd'), create=False)[0]
         return self._dev
 
+    def admin(self):
+        """The admin portal is open on this computer (admin password given in the last half hour)."""
+        if not hasattr(self, '_adm'):
+            self._adm = bool(self.staff()) and staff.admin_ok(self._cookie('sfa'), self.device())
+        return self._adm
+
     def staff(self):
         if not hasattr(self, '_who'):
             self._who = staff.check_cookie(self._cookie('sf'), self.device())
@@ -1472,7 +1716,7 @@ class Handler(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         path = u.path.rstrip('/') or '/'
         qs = urllib.parse.parse_qs(u.query)
-        for k in ('_dev', '_who', '_read'):              # one connection can carry several requests
+        for k in ('_dev', '_who', '_read', '_adm'):              # one connection can carry several requests
             self.__dict__.pop(k, None)
         staff.current.staff = staff.current.device = None
         try:
@@ -1481,9 +1725,23 @@ class Handler(BaseHTTPRequestHandler):
                 if origin and origin != 'null' and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'):
                     return self.send_json({'error': 'not from this studio'}, 403)
             staff.current.staff, staff.current.device = self.staff(), self.device()
+            if method == 'GET' and path == '/' and self.client_address[0] in ('127.0.0.1', '::1'):
+                # the studio's main computer opens the customer's own five steps (7 Dec 2026); others go to Admin
+                sid = (settings()['stations'] or [{'id': 1}])[0]['id']
+                self.send_response(302)
+                self.send_header('Location', f'/screen?s={sid}&k={screen_key(sid)}')
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+                return
             if method == 'GET' and path in PAGES:
                 area = PAGE_AREAS.get(path)
-                if path not in OPEN_PAGES and self.staff() and area and area not in staff.areas(self.staff()):
+                if path in ADMIN_PAGES and self.staff() and not self.admin():
+                    self.send_response(302)
+                    self.send_header('Location', '/admin?next=' + urllib.parse.quote(path))
+                    self.send_header('Content-Length', '0')
+                    self.end_headers()
+                    return
+                if path not in OPEN_PAGES and self.staff() and area and area not in staff.screen_areas(self.staff(), self.admin()):
                     self.send_response(302)
                     self.send_header('Location', '/')
                     self.send_header('Content-Length', '0')
@@ -1514,7 +1772,9 @@ class Handler(BaseHTTPRequestHandler):
                     continue
                 if auth and not self.staff():
                     return self.send_json({'error': 'sign in with your staff PIN'}, 401)
-                if area and area not in staff.areas(self.staff() or {}):
+                if area in staff.ADMIN_AREAS and not self.admin():
+                    return self.send_json({'error': 'the admin portal is locked', 'admin': True}, 403)
+                if area and area not in staff.screen_areas(self.staff(), self.admin()):
                     return self.send_json({'error': 'your role cannot open this; ask the owner or a manager'}, 403)
                 body = {}
                 if method == 'POST' and not raw:

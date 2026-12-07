@@ -385,6 +385,118 @@ def gemini_bg_check():
                 'pinkRim': round(float((o2[rimz] - clean[rimz]).mean()), 2),
                 'pinkPersonSame': bool((out2[core] == shot[core]).all()),
                 'pinkRefused': bad is None and str(why).startswith('Gemini left pink')})
+    # the keep way (6 Dec 2026): the clean cloth joined to the person stays exactly as shot, only the lamp and the black
+    # studio go pink for Gemini; its picture is a little lighter on one side than the cloth (a slope), and where its
+    # cloth meets the kept cloth no step may show
+    km, kinfo = gemini.keep_mask(shot, person)
+    kw = gemini.keep_weight(km, Ww, Hh, max(Hh, Ww), person)
+    sk = np.asarray(small).copy()
+    ks = cv2.resize(km.astype(np.float32), small.size, interpolation=cv2.INTER_LINEAR) > 0.5
+    sk[(cv2.resize(person, small.size, interpolation=cv2.INTER_AREA) < gemini.BG['pink_cut']) & ~ks] = gemini.PINK
+    small_keep = Image.fromarray(sk)
+    def stand_in_keep(im, words):
+        a = np.asarray(stand_in_pink(im, words)).astype(np.float32)
+        a = a + 12.0 * (np.arange(a.shape[1], dtype=np.float32) / a.shape[1])[None, :, None]
+        return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    out3, info3 = gemini.composite(shot, person, small_keep, stand_in_keep(small_keep, gemini.KEEP_PROMPT), None, True, kw)
+    if out3 is None:
+        res.update({'keepOk': False, 'keepWhy': info3})
+        return res
+    o3 = out3.astype(np.float32)
+    deep = (kw > 0.999) & (person < 0.02)
+    edge = (kw > 0.02) & (kw < 0.98)
+    ins = cv2.dilate(edge.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & (kw >= 0.98) & (person < 0.02)
+    outs = cv2.dilate(edge.astype(np.uint8), np.ones((15, 15), np.uint8)).astype(bool) & (kw <= 0.02) & (person < 0.02) & (xx > 130)
+    res.update({'keepOk': True, 'keepShare': kinfo.get('kept'),
+                'keepClothSame': bool(deep.sum() > 10000 and (out3[deep] == shot[deep]).all()),
+                'keepLamp': round(float(np.abs(o3[:300, 950:] - clean[:300, 950:]).mean()), 2),
+                'keepBlack': round(float(np.abs(o3[:, :110] - clean[:, :110]).mean()), 2),
+                'keepSeam': round(abs(float(o3[ins].mean() - o3[outs].mean())), 2) if ins.any() and outs.any() else None,
+                'keepPersonSame': bool((out3[core] == shot[core]).all())})
+    # right outside the people, where the cloth is kept, it is the camera's to their edge: no ring of Gemini's cloth
+    # round a head (326)
+    near = cv2.dilate((person > 0.5).astype(np.uint8), np.ones((31, 31), np.uint8)).astype(bool) & (person < 0.02)
+    near &= cv2.erode((kw > 0.5).astype(np.uint8), np.ones((61, 61), np.uint8)).astype(bool)
+    res['keepNoRing'] = bool(near.sum() > 500 and (out3[near] == shot[near]).all())
+    # seats and props your agent names stay as shot (599: the line finder took a stool's legs for a stand's poles and
+    # Gemini drew a different stool); and a backdrop with nothing to take away is not sent at all
+    leg = shot.copy()
+    leg[1100:, 246:254] = 14                                 # down to the frame's edge, like 599's
+    legm = np.zeros((Hh, Ww), bool)
+    legm[1150:1650, 246:254] = True
+    full = lambda m: cv2.resize(m.astype(np.uint8), (Ww, Hh), interpolation=cv2.INTER_NEAREST).astype(bool)
+    k0, _ = gemini.keep_mask(leg, person)
+    k1, _ = gemini.keep_mask(leg, person, [[190, 1050, 320, 1750, 'a stool', 'keep']])
+    res.update({'propsLegJunk': round(float(1 - full(k0)[legm].mean()), 2), 'propsLegKept': round(float(full(k1)[legm].mean()), 2)})
+    plain = clean.astype(np.uint8)
+    pic, words, *_ = gemini.send_picture(plain, person, Image.fromarray(plain).resize(small.size, Image.LANCZOS))
+    res['cleanNotSent'] = pic is None and words == gemini.CLEAN
+    # your agent answered: black studio is what it boxed, and a background light's soft blue glow on the cloth stays
+    # (326: the finder took the unlit half of the cloth for black studio, the colour rule took the glow)
+    glow = shot.astype(np.float32)
+    gb_ = np.exp(-(((xx - 600) / 260) ** 2 + ((yy - 330) / 200) ** 2))[..., None]
+    glow = np.clip(glow + gb_ * np.float32([30, 45, 90]), 0, 255).astype(np.uint8)
+    gz = (gb_[..., 0] > 0.3) & (person < 0.01)
+    kg, _ = gemini.keep_mask(glow, person, [])
+    kb, _ = gemini.keep_mask(shot, person, [[0, 0, 110, Hh, 'black studio', 'junk']])
+    res.update({'glowKept': round(float(full(kg)[gz].mean()), 2), 'blackBoxed': round(float(1 - full(kb)[:, :100].mean()), 2),
+                'lampStill': round(float(1 - full(kg)[:280, 970:].mean()), 2)})
+    # Gemini's fill beside plain dark cloth: lighter smoky clouds (1092) come down to the cloth's own light and clouds
+    th, tw = 1200, 800
+    tpp = np.zeros((th, tw), np.float32)
+    tpp[400:, 250:550] = 1
+    tk = np.ones((th, tw), np.float32)
+    tk[:300, 550:] = 0
+    tcam = np.full((th, tw, 3), 20, np.float32) + rng.normal(0, 1.0, (th, tw, 1)).astype(np.float32)
+    tg = tcam.copy()
+    tg[:300, 550:] += 25 * (np.sin(np.arange(250, dtype=np.float32)[None, :, None] / 9) + 1)
+    to = gemini.tame(tcam, tg, tk, tpp, max(th, tw))
+    res.update({'tameLift': round(float(to[:300, 550:].mean() - tcam[300:, :250].mean()), 2),
+                'tameClouds': round(float(to[:300, 550:].std() / tg[:300, 550:].std()), 2),
+                'tameClothSame': bool(np.abs(to[400:, :200] - tcam[400:, :200]).max() < 0.5)})
+    # a light mottled floor Gemini drew on near-black cloth (326's corner): its grain comes down with its light
+    mcam = np.full((th, tw, 3), 5, np.float32) + rng.normal(0, 0.5, (th, tw, 1)).astype(np.float32)
+    mg = mcam.copy()
+    mg[:300, 550:] = 60 + rng.normal(0, 6, (300, tw - 550, 1)).astype(np.float32)
+    mo = gemini.tame(mcam, mg, tk, tpp, max(th, tw))
+    fine = lambda a: float((a - cv2.GaussianBlur(a, (0, 0), 1))[20:280, 580:780].std())
+    res['tameGrain'] = round(fine(mo) / fine(mcam), 2)
+    res['tamePlain'] = round(float(cv2.GaussianBlur(mo.mean(2), (0, 0), 3)[20:280, 580:780].std()), 2)
+    # but on clouded cloth (as strong as 1226's) Gemini's clouds carry on (only plain cloth gets the plain way)
+    ccam = np.full((th, tw, 3), 40, np.float32) + 16 * np.sin(yy[:th, :tw] / 40 + xx[:th, :tw] / 55)[..., None].astype(np.float32)
+    cg = ccam.copy()
+    cg[:300, 550:] = 40 + 16 * np.sin(yy[:300, 550:tw] / 37 + xx[:300, 550:tw] / 60)[..., None].astype(np.float32)
+    co = gemini.tame(ccam, cg, tk, tpp, max(th, tw))
+    res['tameCloudsKept'] = round(float(co[20:280, 580:780].std() / cg[20:280, 580:780].std()), 2)
+    # a narrow strip (a stand's leg) on clouded cloth gets the cloth carried in, not Gemini's faint copy of a sari (856)
+    nk = np.ones((th, tw), np.float32)
+    nk[:300, 600:640] = 0
+    ng = ccam.copy()
+    ng[:300, 600:640, 0] += 60
+    no = gemini.tame(ccam, ng, nk, tpp, max(th, tw))
+    res['tameNarrow'] = round(float(np.abs(no[20:280, 610:630, 0] - ccam[20:280, 610:630, 0]).mean()), 2)
+    # a bar taken off the cloth left its shadow on the cloth under it: the fill meets that cloth at its own light there,
+    # not the broad light (1226: a straight line where the bar had been)
+    scam = np.full((th, tw, 3), 40, np.float32) + rng.normal(0, 1.0, (th, tw, 1)).astype(np.float32)
+    scam[300:340] -= 10
+    sg = scam.copy()
+    sg[:300, 550:] = 45 + rng.normal(0, 1.0, (300, tw - 550, 1)).astype(np.float32)
+    so = gemini.tame(scam, sg, tk, tpp, max(th, tw))
+    res['tameSeam'] = round(float(abs(so[294:300, 600:750].mean() - scam[300:306, 600:750].mean())), 2)   # a step
+    # Gemini's grain at the cloth's own light but far coarser than the camera's: it comes down to the camera's
+    gcam = np.full((th, tw, 3), 40, np.float32) + rng.normal(0, 0.5, (th, tw, 1)).astype(np.float32)
+    gg = gcam.copy()
+    gg[:300, 550:] = 40 + rng.normal(0, 6, (300, tw - 550, 1)).astype(np.float32)
+    go = gemini.tame(gcam, gg, tk, tpp, max(th, tw))
+    res['tameGrainCam'] = round(fine(go) / fine(gcam), 2)
+    # Gemini filled one pink corner and left the other: the next try keeps what it painted and asks only for the rest
+    sent = np.full((200, 300, 3), 40, np.uint8)
+    sent[:60, :80] = gemini.PINK
+    sent[:60, 220:] = gemini.PINK
+    got = sent.copy()
+    got[:60, :80] = 45
+    re_ = np.asarray(gemini.refill(Image.fromarray(sent), Image.fromarray(got)))
+    res['refillOk'] = bool((re_[:50, :70] == 45).all() and (re_[:60, 220:] == gemini.PINK).all() and (re_[100:] == 40).all())
     return res
 
 
