@@ -16,7 +16,7 @@ import traceback
 from PIL import Image
 
 from . import agent, delivery, imaging, printing, studio
-from .common import (event, jl, log, now, now_s, q, q1, session_dir, settings, tx, x)
+from .common import (PASSPORT_SPECS, event, jl, log, now, now_s, q, q1, session_dir, settings, tx, x)
 from .billing import bill_path
 
 import datetime as dt
@@ -136,9 +136,18 @@ def _render_edit(o, p, recipe, faces_list, source, flags, note, auto=None):
 
 
 def do_edit(job):
+    """15 Dec 2026: the studio's own editors edit every photo. The paid order's photos go to the shared folder's
+    2 To edit; app/editors.py takes the finished files from 3 Edited and the customer compares and presses Proceed."""
     o = _order(job['order_id'])
     if o['status'] in ('void', 'given'):
         return
+    from . import editors
+    editors.hand_over(o)
+    return
+
+
+def _old_ai_edit(job):                            # the automatic edit, out of use (archive/ai-editing)
+    o = _order(job['order_id'])
     st = settings()
     ids = jl(o['photo_ids'], [])
     todo = []
@@ -363,6 +372,17 @@ def edit_photo(order_id, photo_id, action, custom=None):
 
 # ---------------------------------------------------------------- print
 
+def _fit(im, aspect):
+    """The middle of a picture at width / height = aspect (an editor's passport photo is cut already; this only
+    trims what does not fit the stamp's shape)."""
+    w, h = im.size
+    if w / h > aspect:
+        nw = int(round(h * aspect))
+        return im.crop(((w - nw) // 2, 0, (w - nw) // 2 + nw, h))
+    nh = int(round(w / aspect))
+    return im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
+
+
 def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
     """Makes the print files (once) and their rows."""
     st = settings()
@@ -391,6 +411,13 @@ def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
             out = studio.print_file(im, size, dpi, faces, ea.get('people'))
             name = f"{bill}{tag}_{idx:02d}of{n:02d}_{size}.jpg"
             cp = copies or int(pkg.get('copies') or 1)
+        elif pkg.get('kind') == 'passport' and e['source'] == 'editor':   # the editor's passport photo, as made
+            size = pkg.get('sheet_size', '6x4')
+            wmm, hmm, _ = PASSPORT_SPECS.get(pkg.get('spec') or '35x45', PASSPORT_SPECS['35x45'])
+            one = _fit(im, wmm / hmm)
+            out, _ = imaging.passport_sheet(one, pkg.get('spec', '35x45'), size, dpi, f"{bill}   {s.get('name') or ''}   {idx:02d}")
+            name = f"{bill}{tag}_{idx:02d}_passport_{size}.jpg"
+            cp = copies or int(pkg.get('sheets') or 1)
         elif pkg.get('kind') == 'passport':
             size = pkg.get('sheet_size', '6x4')
             one = imaging.passport_crop(im, pkg.get('spec', '35x45'), faces, bool(pkg.get('white_background')))
@@ -431,6 +458,8 @@ def do_print(job):
     if missing:
         _print_rows_for(o, pkg, missing, copies, rid)
         rows = q(f'SELECT * FROM prints WHERE order_id=? AND {cond} ORDER BY id', args)
+        from . import editors
+        editors.print_copy(o, [r['file'] for r in rows])          # 4 Print, for the person at the printer
     if any(r['status'] == 'unknown' for r in rows):
         raise Waiting('the power or the program stopped while a print was going out: check the printer, then say if it came out')
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -537,6 +566,14 @@ def export_files(o):
             shutil.copyfile(e['edited'], dest + '.part')
             os.replace(dest + '.part', dest)
         out.append(dest)
+        if pkg.get('kind') == 'passport' and e['source'] == 'editor':   # the files offices ask for, from the editor's photo
+            im = None
+            for nm, (ww, hh) in (('35x45', (413, 531)), ('2x2in', (600, 600)), ('30x40', (354, 472))):
+                f = os.path.join(folder, f"{stem}{sep}{nm}.jpg")
+                if not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(e['edited']):
+                    im = im or Image.open(e['edited']).convert('RGB')
+                    imaging.save_jpeg(_fit(im, ww / hh).resize((ww, hh), Image.LANCZOS), f, quality=95, dpi=300)
+                out.append(f)
     return folder, out
 
 
@@ -553,6 +590,13 @@ def do_deliver(job, only=None):
     st = settings()
     pkg = jl(o['package'], {})
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    if only is None:
+        try:                                          # 5 Bank: the customer's details and finished photos
+            from . import editors
+            editors.bank_save(o)
+        except Exception as e:
+            log.error('bank: %s', e)
+            event('bank', f'not saved in the bank: {e}', o['id'])
     folder, files = export_files(o) if pkg.get('digital', True) else (None, [])
     errors = []
     have = {d['channel']: d for d in q('SELECT * FROM deliveries WHERE order_id=?', (o['id'],))}

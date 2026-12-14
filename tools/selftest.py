@@ -211,6 +211,45 @@ def edit_of(o, pid):
     return [e for e in o['edits'] if e['photo_id'] == pid][0]
 
 
+MANUAL = set()          # orders the test edits by hand (the stand-in editor leaves them alone)
+SAVED = set()           # orders the stand-in editor has saved
+
+
+def editor_save(folder_from, folder_to, names=None, brighter=1.08):
+    """What Paramount's editor does: opens the bill's photos from 2 To edit, saves the finished ones into 3 Edited."""
+    from PIL import Image, ImageEnhance
+    os.makedirs(folder_to, exist_ok=True)
+    done = []
+    for n in sorted(os.listdir(folder_from)):
+        if not n.lower().endswith(('.jpg', '.jpeg', '.png')) or (names and n not in names):
+            continue
+        im = ImageEnhance.Brightness(Image.open(os.path.join(folder_from, n)).convert('RGB')).enhance(brighter)
+        tmp = os.path.join(folder_to, n + '.tmp.part')
+        im.save(tmp, 'JPEG', quality=92)
+        os.replace(tmp, os.path.join(folder_to, os.path.splitext(n)[0] + '.jpg'))
+        done.append(n)
+    return done
+
+
+def stand_in_editor(app):
+    """Every paid order the test does not edit itself gets the editor's files, as the studio's editors would."""
+    import requests
+
+    def loop():
+        s = requests.Session()
+        s.cookies.update(app.s.cookies)
+        while True:
+            try:
+                for o in s.get(app.base + '/api/editing', timeout=20).json().get('orders', []):
+                    if o['status'] == 'editing' and o['id'] not in MANUAL and os.path.isdir(o['to_edit']) and o['id'] not in SAVED:
+                        SAVED.add(o['id'])              # once, like a real editor (a file saved again and again is never taken)
+                        editor_save(o['to_edit'], o['edited'])
+            except Exception:
+                pass
+            time.sleep(1.0)
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def wait_free(app, oid, pid, secs=240):
     """Waits until the studio look has finished redoing one photo."""
     t = time.time()
@@ -370,6 +409,7 @@ def main():
         r1 = app.get('/api/rev').json()['rev']
         check('an idle studio does not tell the screens to draw again (looking for work and heartbeats are no change)', r1 == r0, f'{r0} -> {r1}')
         KEY['k'] = app.j('/api/me')['stations'][0]['screen'].split('k=')[1]
+        stand_in_editor(app)
         check('customer screen needs its own address key', app.s.get(f'{app.base}/api/screen?s=1').status_code == 403
               and app.s.get(f'{app.base}/api/screen?s=1&k=wrong').status_code == 403)
         check('static files cannot leave the web folder', all(app.s.get(app.base + u).status_code == 404 for u in
@@ -404,54 +444,49 @@ def main():
         check('5 bill PDF made', app.get(f'/files/bill/{oid}').headers.get('Content-Type') == 'application/pdf')
         scr = app.get(f"/api/screen?s=1&k={KEY['k']}").json()
         check('6 screen shows the UPI code', scr['order']['upi'] and app.get(f"/api/screen/upi.png?s=1&k={KEY['k']}").content[:4] == b'\x89PNG')
+        MANUAL.add(oid)                              # this order the test edits by hand, step by step
         app.j(f'/api/orders/{oid}/pay', {'method': 'upi'})
 
-        # 7 agent edits
-        o = app.wait(oid, ('review',), 300)
-        check('7 agent edited every photo', o['status'] == 'review' and len(o['edits']) == 3, o['status'])
-        check('7 edits made in the studio look', all(e['look'] and e['source'] == 'studio' and e['mode'] == 'auto' for e in o['edits']),
-              [(e['source'], e['mode']) for e in o['edits']])
-        check('7 the studio look says what it did', all(e['note'] for e in o['edits']), [e['note'] for e in o['edits']])
-        check('7 agent warnings reach the staff', any('eyes_closed' in e['flags'] for e in o['edits']))
-        v0 = [e for e in o['edits'] if e['photo_id'] == ids[0]][0]['preview']
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[0], 'action': 'brighter'})
+        # 7 the studio's editor (15 Dec 2026: Paramount's own editors edit every photo, through the shared folders)
+        o = app.wait(oid, ('editing',), 60)
+        ed = [x for x in app.j('/api/editing')['orders'] if x['id'] == oid]
+        tofolder = ed[0]['to_edit'] if ed else ''
+        t = time.time()
+        while tofolder and time.time() - t < 30 and not os.path.exists(os.path.join(tofolder, 'ORDER.txt')):
+            time.sleep(0.3)
+        got = sorted(f for f in os.listdir(tofolder)) if tofolder and os.path.isdir(tofolder) else []
+        check('7 the paid photos wait in 2 To edit, in a folder named after the bill and the customer, with the order note',
+              ed and bill in tofolder and 'Priya' in tofolder and '2 To edit' in tofolder and len([f for f in got if f != 'ORDER.txt']) == 3 and 'ORDER.txt' in got, got)
+        note = open(os.path.join(tofolder, 'ORDER.txt'), encoding='utf-8').read() if 'ORDER.txt' in got else ''
+        check('7 the order note says the customer, the package and where to save', 'Priya' in note and 'Classic' in note and '3 Edited' in note, note[:120])
+        firsts = sorted(f for f in got if f != 'ORDER.txt')
+        editor_save(tofolder, ed[0]['edited'], firsts[:2])
+        time.sleep(6)
         o = app.order(oid)
-        v1 = [e for e in o['edits'] if e['photo_id'] == ids[0]][0]
-        check('7 staff can nudge one photo', v1['preview'] != v0 and v1['recipe']['exposure'] > 0, v1['source'])
-        check('7 edited photo is served', app.get(v1['preview']).headers.get('Content-Type') == 'image/jpeg')
-        pv = app.post(f'/api/orders/{oid}/preview', {'photo_id': ids[1], 'recipe': {'blemish': 0.8, 'under_eye': 0.3, 'teeth': 0.4}})
-        check('7 retouch panel shows a live preview', pv.ok and pv.content[:2] == bytes([0xff, 0xd8]), pv.status_code)
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[1], 'action': 'set', 'recipe': {'blemish': 0.8, 'redness': 0.3, 'under_eye': 0.3,
-                                                                                         'spots': [[0.5, 0.3, 0.01], [0.45, 0.35, 0.008]]}})
-        o = app.order(oid)
-        e2 = [e for e in o['edits'] if e['photo_id'] == ids[1]][0]
-        check('7 retouch is saved with the spot brush', e2['recipe'].get('blemish') == 0.8 and len(e2['recipe'].get('spots', [])) == 2 and 'staff' in e2['source'],
-              e2['source'])
-
-        # the studio look per photo: Less runs it again lighter, Studio look goes back; Needs Photoshop waits for the
-        # studio's own edit, which is used as it is and kept for the learner
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'less'})
-        e3 = wait_free(app, oid, ids[2])
-        check('7 Less runs the studio look again, lighter', e3['mode'] == 'less' and 'lighter look' in (e3['note'] or ''), (e3['mode'], e3['note']))
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'auto'})
-        e3 = wait_free(app, oid, ids[2])
-        check('7 Studio look puts it back', e3['mode'] == 'auto' and 'lighter' not in (e3['note'] or ''), (e3['mode'], e3['note']))
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'level', 'recipe': {'degrees': 3}})
-        e3 = wait_free(app, oid, ids[2])
-        check('7 Level turns the photo and keeps the look', e3['level'] == 3 and 'levelled 3' in (e3['note'] or '') and e3['mode'] == 'auto', (e3['level'], e3['note']))
-        app.j(f'/api/orders/{oid}/photo', {'photo_id': ids[2], 'action': 'photoshop'})
+        check('7 two of three edited: the order still waits for the editor', o['status'] == 'editing'
+              and len([e for e in o['edits'] if e['preview']]) == 2, (o['status'], len([e for e in o['edits'] if e['preview']])))
+        scr = app.get(f"/api/screen?s=1&k={KEY['k']}").json()
+        check("7 the customer's screen shows each edited photo as soon as it is saved", len(scr['order']['edits']) == 2, len(scr['order']['edits']))
         r = app.post(f'/api/orders/{oid}/approve', {})
-        check('7 nothing prints while a photo waits for Photoshop', r.status_code == 400 and 'Photoshop' in r.text, r.text[:100])
-        cam = app.get(f'/media/p/{ids[2]}/orig').content
-        from PIL import Image, ImageEnhance
+        check('7 nothing goes on while a photo waits for the editor', r.status_code == 400, r.text[:100])
+        editor_save(tofolder, ed[0]['edited'], firsts[2:], brighter=1.15)
+        o = app.wait(oid, ('review',), 60)
+        check("7 all edited: the customer compares before and after", o['status'] == 'review' and all(e['source'] == 'editor' and e['preview'] for e in o['edits']),
+              [(e['source'], bool(e['preview'])) for e in o['edits']])
+        v1 = o['edits'][0]
+        check('7 edited photo is served', app.get(v1['preview']).headers.get('Content-Type') == 'image/jpeg')
+        from PIL import Image
         import io as _io
-        bio = _io.BytesIO()
-        ImageEnhance.Brightness(Image.open(_io.BytesIO(cam)).convert('RGB')).enhance(1.08).save(bio, 'JPEG', quality=92)
-        r = app.s.post(f'{app.base}/api/orders/{oid}/photoshop?photo_id={ids[2]}', data=bio.getvalue(), headers={'Content-Type': 'image/jpeg'})
-        e3 = edit_of(app.order(oid), ids[2])
-        pairs = [f for f in os.listdir(os.path.join(home, 'learning', 'pairs'))] if os.path.isdir(os.path.join(home, 'learning', 'pairs')) else []
-        check("7 the studio's Photoshop edit is used and kept for the learner", r.ok and e3['source'] == 'photoshop' and 'photoshop' not in e3['flags']
-              and any(f.endswith('.json') for f in pairs), (r.text[:100], e3['source'], pairs[:3]))
+        before = [e['preview'] for e in o['edits']]
+        time.sleep(1.5)
+        editor_save(tofolder, ed[0]['edited'], firsts[:1], brighter=0.9)
+        t = time.time()
+        while time.time() - t < 20 and [e['preview'] for e in app.order(oid)['edits']] == before and \
+                app.order(oid)['edits'][0]['version'] == o['edits'][0]['version']:
+            time.sleep(0.5)
+        o2_ = app.order(oid)
+        check("7 the editor saves a photo again before Proceed: the new one replaces it", o2_['status'] == 'review'
+              and max(e['version'] for e in o2_['edits']) > max(e['version'] for e in o['edits']), [e['version'] for e in o2_['edits']])
         lg = Image.new('RGBA', (300, 120), (0, 0, 0, 0))
         lg.paste((220, 20, 30, 255), (0, 0, 300, 120))
         bio = _io.BytesIO()
@@ -467,12 +502,14 @@ def main():
         if use_pdf:
             pdfs = [f for f in os.listdir(pdf_dir) if f.startswith(bill)] if os.path.isdir(pdf_dir) else []
             check('8 the Windows spooler printed 3 pages', len(pdfs) == 3, pdfs)
-        pf = [p for p in o['prints'] if p['photo_id'] == ids[0]]
-        if pf:
-            im = Image.open(os.path.join(home, 'sessions', str(s['id']), 'print', pf[0]['file'])).convert('RGB')
-            W, H = im.size
-            px = im.getpixel((int(W - min(W, H) * 0.08), int(H - min(W, H) * 0.06)))
-            check('8 the studio logo sits bottom right on the print', px[0] > 150 and px[1] < 90 and px[2] < 90, px)
+        bills = [d for d in os.listdir(os.path.join(home, 'Studio folders', '4 Print')) if d.startswith(bill)]
+        pfiles = os.listdir(os.path.join(home, 'Studio folders', '4 Print', bills[0])) if bills else []
+        check('8 the print files are in 4 Print, in the bill\'s folder, for the person at the printer', len(pfiles) == 3, pfiles)
+        bank = [d for d in os.listdir(os.path.join(home, 'Studio folders', '5 Bank')) if d.startswith('919876543210') or d.startswith('9876543210')]
+        card = open(os.path.join(home, 'Studio folders', '5 Bank', bank[0], 'customer.txt'), encoding='utf-8').read() if bank else ''
+        visit = [dp for dp, _, fs in os.walk(os.path.join(home, 'Studio folders', '5 Bank', bank[0])) if bill in dp] if bank else []
+        check('9 the bank has the customer: their details and the finished photos of this visit', bank and 'Priya' in card and 'priya@test.local' in card
+              and bill in card and visit and len([f for f in os.listdir(visit[0]) if f.endswith('.jpg')]) == 3, (bank, card[:100]))
         check('9 email sent with photos and bill', len(MAILS) == 1 and _attachments(MAILS[0]) == (3, 1), _attachments(MAILS[0]) if MAILS else 'no mail')
         media = [w for w in WA if w['path'].endswith('/media')]
         msgs = [w for w in WA if w['path'].endswith('/messages')]
@@ -517,27 +554,19 @@ def main():
         dfiles = [os.path.join(dp, f) for dp, _, fs in os.walk(exp) for f in fs if re.search(r'_(35x45|2x2in|30x40)\.jpg$', f)]
         sizes = sorted(Image.open(f).size for f in dfiles)
         white = all(min(Image.open(f).convert('RGB').getpixel((4, 4))) >= 248 for f in dfiles)
-        check("passport: the three digital files offices ask for, on white", sizes == sorted([(413, 531), (600, 600), (354, 472)]) and white, (sizes, white))
+        check("passport: the three digital files offices ask for, made from the editor's photo", sizes == sorted([(413, 531), (600, 600), (354, 472)]), sizes)
         if sheet:
             px = Image.open(os.path.join(home, 'sessions', str(s2['id']), 'print', sheet[0]['file'])).convert('RGB').getpixel((1760, 1170))
             check('no logo on passport sheets', min(px) > 200, px)
 
-        # Claude out of plan: automatic edit carries on (the simple edit style, which stays in for studios that want it)
-        app.j('/api/settings', {'editing': {'look': 'simple'}})
-        with open(os.path.join(home, 'fake-mode.txt'), 'w') as f:
-            f.write('limit')
+        # a digital only order: edited, sent, never printed
         s3, scr = new_customer(app, 'Meera', '', 'meera@test.local', ['IMG_0005.jpg', 'IMG_0006.jpg'], hot)
         for p in scr['photos']:
             app.j('/api/screen/pick', {'s': 1, 'k': KEY['k'], 'photo_id': p['id'], 'picked': True})
         o3 = app.j('/api/screen/order', {'s': 1, 'k': KEY['k'], 'package_id': 'digital', 'bill': False})['order_id']
         app.j(f'/api/orders/{o3}/bill', {})
         app.j(f'/api/orders/{o3}/pay', {'method': 'card'})
-        o = app.wait(o3, ('review',), 300)
-        check('Claude at its limit: automatic edit used', o['status'] == 'review' and all(e['source'] == 'auto' for e in o['edits']))
-        check('Claude limit noted, no retries until reset', os.path.exists(os.path.join(home, 'claude-limit.json')))
-        os.remove(os.path.join(home, 'fake-mode.txt'))
-        os.remove(os.path.join(home, 'claude-limit.json'))
-        app.j('/api/settings', {'editing': {'look': 'studio'}})
+        app.wait(o3, ('review',), 120)
         app.j(f'/api/orders/{o3}/approve', {})
         o = app.wait(o3, ('ready',), 120)
         check('digital only order skips the printer', o['status'] == 'ready' and not o['prints'] and len(MAILS) == 2)
@@ -588,19 +617,6 @@ def main():
 
         # Gemini, connected once in Settings (a stand in for Google): wrong key and a key without billing are told why,
         # a good key picks the Pro picture model, the key never goes back to a browser, Disconnect forgets it
-        bad1 = app.post('/api/settings/gemini', {'key': 'AIzaWrongWrongWrongWrong123'})
-        bad2 = app.post('/api/settings/gemini', {'key': GEM_NOBILL})
-        good = app.post('/api/settings/gemini', {'key': GEM_GOOD})
-        view = app.get('/api/settings').text
-        g = good.json()['look']['gemini'] if good.ok else {}
-        check('Gemini: a wrong key and a key without billing are refused with the reason', bad1.status_code == 400 and 'did not accept' in bad1.text
-              and bad2.status_code == 400 and 'billing' in bad2.text, (bad1.text[:80], bad2.text[:80]))
-        check('Gemini: a good key connects the Pro picture model, the key is never sent back', good.ok and g.get('connected')
-              and g.get('model') == 'gemini-3-pro-image-preview' and GEM_GOOD not in view and g.get('tail') == GEM_GOOD[-4:], (good.text[:120], g))
-        off = app.post('/api/settings/gemini/off', {})
-        check('Gemini: Disconnect forgets the key', off.ok and not off.json()['look']['gemini']['connected']
-              and 'geminiKey' not in json.load(open(os.path.join(home, 'secrets.json'), encoding='utf-8')))
-
         # bill numbers: the bill book's own number (once only), and the month-year style (MG1126117)
         app.j('/api/settings', {'billing': {'prefix': 'MG', 'format': 'month-year'}})
         bills = []
@@ -666,7 +682,6 @@ def main():
         smtp.shutdown()
         wa.shutdown()
         gem.shutdown()
-    engine_checks(os.path.join(FIX, 'IMG_0001.jpg'))
     bad = [r for r in RESULTS if not r[1]]
     print(f"\n{len(RESULTS) - len(bad)} of {len(RESULTS)} checks passed{'' if not bad else ': FAIL'}")
     if not a.keep and not bad:

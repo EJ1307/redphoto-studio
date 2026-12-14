@@ -8,3 +8,4 @@ desktop/dist/
 desktop/*.log
 desktop/node_modules/
 desktop/icon.png
+archive/ai-editing/engine/vendor/

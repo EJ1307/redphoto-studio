@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Editing</title>
+<link rel="stylesheet" href="/static/css/app.css">
+<style>
+  /* 15 Dec 2026: Paramount's editors edit every photo in Photoshop. One row per bill: where to open the photos,
+     where to save them, how many are done. The customer's screen moves on by itself. */
+  .jobs { display: flex; flex-direction: column; gap: 12px; }
+  .job { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 16px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); }
+  .job img { width: 96px; height: 120px; object-fit: cover; border-radius: 10px; background: var(--sunken); display: block; }
+  .job .t { font-size: 20px; font-weight: 500; }
+  .job .s { font-size: var(--t); color: var(--text-2); margin-top: 4px; }
+  .job .paths { display: grid; gap: 6px; margin-top: 10px; }
+  .job .path { display: flex; align-items: center; gap: 10px; font-size: var(--t-sm); color: var(--text-2); min-width: 0; }
+  .job .path b { font-weight: 500; color: var(--text); white-space: nowrap; }
+  .job .path code { font-family: var(--font); background: var(--sunken); padding: 4px 8px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .job .r { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+  .job .n { font-size: 30px; font-weight: 400; letter-spacing: -0.02em; }
+  .job .n span { font-size: var(--t); color: var(--text-3); }
+  .root { padding: 14px 18px; border-radius: 12px; background: var(--brand-soft); font-size: var(--t); color: var(--text-2); margin-bottom: 16px; }
+  .root b { color: var(--text); font-weight: 500; }
+  @media (max-width: 900px) { .job { grid-template-columns: 72px minmax(0, 1fr); } .job img { width: 72px; height: 90px; } .job .r { grid-column: 2; align-items: flex-start; } }
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="head"><div><h1>Editing</h1><p class="muted">Open the bill's folder in <b>2 To edit</b>, edit, and save into the same bill's folder in <b>3 Edited</b>. The customer sees it at once.</p></div></div>
+  <div id="root"></div>
+  <div class="jobs" id="jobs"></div>
+</main>
+<script src="/static/js/common.js"></script>
+<script>
+const { h, api } = SF;
+const copy = async (text) => { try { await navigator.clipboard.writeText(text); SF.toast('Folder copied: paste it in File Explorer'); } catch (e) { SF.toast(text); } };
+const pathRow = (label, p, kind, o) => h('div', { class: 'path' }, h('b', {}, label), h('code', { title: p }, p),
+  h('button', { class: 'btn sm flat', onclick: () => copy(p) }, 'Copy'),
+  location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? h('button', { class: 'btn sm flat', onclick: () => SF.act(() => api('/api/editing/open', { order_id: o.id, kind })) }, 'Open') : null);
+
+async function load() {
+  const d = await api('/api/editing');
+  document.getElementById('root').replaceChildren(h('div', { class: 'root' },
+    h('div', {}, 'Open the photos from ', h('b', {}, '2 To edit'), ', edit, and save into the same bill\u2019s folder in ', h('b', {}, '3 Edited'), '. The customer sees it at once.'),
+    h('div', { class: 'small', style: { marginTop: '6px' } }, 'Studio folders: ', h('b', {}, d.root), d.network ? h('span', {}, '   \u00b7   from other computers: ', h('b', {}, d.network)) : null)));
+  document.getElementById('jobs').replaceChildren(...(d.orders.length ? d.orders.map(o => h('div', { class: 'job' },
+    o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
+    h('div', { style: { minWidth: 0 } },
+      h('div', { class: 't' }, `${o.name}  ·  ${o.bill}`),
+      h('div', { class: 's' }, [o.package, o.waiting ? `paid ${SF.ago(o.paid_at)}` : ''].filter(Boolean).join('  ·  ')),
+      h('div', { class: 'paths' }, pathRow('Open from', o.to_edit, 'edit', o), pathRow('Save into', o.edited, 'edited', o))),
+    h('div', { class: 'r' },
+      h('div', { class: 'n num' }, `${o.done} `, h('span', {}, `of ${o.n} edited`)),
+      o.status === 'review' ? h('span', { class: 'chip ok' }, 'Customer is checking') : h('span', { class: 'chip warn' }, 'With the editor')))) :
+    [h('div', { class: 'empty' }, h('b', {}, 'Nothing to edit'), h('div', { class: 'muted' }, 'Paid orders come here by themselves.'))]));
+}
+(async () => { await SF.topbar('/agent'); SF.watch(load); })();
+</script>
+</body>
+</html>

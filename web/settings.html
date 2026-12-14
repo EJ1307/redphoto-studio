@@ -87,19 +87,12 @@ function render() {
         h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
         st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
-    sec('Editing agent', st.editing.look === 'studio'
-      ? 'The studio look: the colour and retouch learned from your own editors, the backdrop cleaned (stands, flags, cables, the floor\u2019s end), the people centred. Your agent looks every photo over for what is left and checks each repair. Staff can choose Less, More or Original per photo, or send one to Photoshop.'
-      : 'Every photo gets a gentle automatic edit. The agent then looks at it and fine tunes it. If the agent is busy or off, the automatic edit is used.',
-      h('div', { class: 'fields' }, inp('editing.look', 'Edit style', 'select', { options: [['studio', 'The studio look (learned from your editors)'], ['simple', 'Simple automatic edit']] }),
-        inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] })),
-      inp('editing.ai', st.editing.look === 'studio' ? 'Let the agent check the backdrop, closed eyes and blur' : 'Let the agent fine tune edits', 'check'),
-      inp('editing.approve_before_print', 'A person checks every order before it prints (off: orders print by themselves and wait only when your agent sees a problem)', 'check'),
-      h('div', { class: 'fields' }, inp('editing.model', 'Agent model', 'select', { options: [['sonnet', 'Sonnet (balanced)'], ['haiku', 'Haiku (fastest)'], ['opus', 'Opus (most careful)']] }),
-        inp('editing.timeout', 'Wait for the agent at most (seconds)', 'number'), inp('editing.skin_smooth_max', 'Most skin smoothing (0 to 0.4)', 'number', { step: 0.05 }),
-        inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number')),
-      inp('screen.consent_text', 'Line on the customer screen')),
-    geminiSec(),
-    learnSec(),
+    sec('Studio folders', 'The shared folder every computer in the studio uses. Share it on the studio network from this computer (File Explorer: right click, Give access to). Inside: 1 Camera, 2 To edit, 3 Edited, 4 Print, 5 Bank.',
+      inp('folders.root', 'Shared folder (blank: C:\\Paramount Studios)'),
+      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => SF.act(async () => { collect(); await save(true); const r = await api('/api/folders/check', {}); SF.dialog('Studio folders', h('div', { class: 'stack' }, h('div', {}, r.root), ...r.folders.map(f => h('div', { class: 'muted' }, '\u2713 ' + f))), close => [h('button', { class: 'btn primary', onclick: close }, 'Done')]); }) }, 'Make and check the folders'))),
+    sec('Editing', 'Your editors edit every photo: a paid order\u2019s photos go to 2 To edit, the editor saves into 3 Edited, and the customer sees it beside the original and presses Proceed.',
+      h('div', { class: 'fields' }, inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] }),
+        inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number'))),
     sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on.',
       h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
         inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
@@ -135,13 +128,13 @@ function render() {
 function supportSec() {
   const d = st.support || {};
   const u = d.update || {};
-  if (!d.desktop) return sec('Updates', '', h('div', { class: 'muted' }, 'Updates come through the RedPhoto Studio desktop app. This copy was started without it.'));
+  if (!d.desktop) return sec('Updates', '', h('div', { class: 'muted' }, 'Updates come through the Paramount Studios desktop app. This copy was started without it.'));
   const t = d.tracker || {};
   const line = {
-    ready: `Version ${u.version} is downloaded. It goes in when RedPhoto Studio next opens, or press Restart to update.`,
+    ready: `Version ${u.version} is downloaded. It goes in when Paramount Studios next opens, or press Restart to update.`,
     downloading: `Downloading version ${u.version}${u.progress ? `, ${u.progress}%` : ''}.`,
     waiting: `Version ${u.version} goes in as soon as the printing in progress is done.`,
-    installing: `Updating to version ${u.version}. RedPhoto Studio opens again by itself in 2 to 4 minutes.`,
+    installing: `Updating to version ${u.version}. Paramount Studios opens again by itself in 2 to 4 minutes.`,
     checking: 'Looking for an update now.',
     error: `Could not update: ${u.error || 'no answer'}. Press Look for updates to try again.`,
   }[u.state] || (u.checked ? `This is the newest version (looked ${SF.ago(u.checked)}).` : 'Looks for updates every hour.');
@@ -149,9 +142,9 @@ function supportSec() {
   return sec('Updates and support', 'Updates download by themselves and go in when the app next opens, at a quiet moment in the evening, or when you press Restart to update.',
     h('div', {}, h('b', { style: { fontWeight: 500 } }, `Version ${d.version || ''}`), h('div', { class: 'muted' }, line)),
     h('div', { class: 'row', style: { gap: '8px' } },
-      u.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => ask('restart-update', 'Restarting to update. RedPhoto Studio opens again by itself in 2 to 4 minutes.') }, 'Restart to update')
+      u.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => ask('restart-update', 'Restarting to update. Paramount Studios opens again by itself in 2 to 4 minutes.') }, 'Restart to update')
         : h('button', { class: 'btn', onclick: () => ask('check', 'Looking for an update') }, 'Look for updates')),
-    h('div', { class: 'faint small' }, 'This computer sends Red Dot Consultancy, who made RedPhoto Studio, a short report every minute: the version, the day’s numbers, the system check, what was done (without customer names) and error lines, so problems are seen and fixed early. Never photos, customer names, phone numbers, email addresses or keys.'
+    h('div', { class: 'faint small' }, 'This computer sends Red Dot Consultancy, who made Paramount Studios, a short report every minute: the version, the day’s numbers, the system check, what was done (without customer names) and error lines, so problems are seen and fixed early. Never photos, customer names, phone numbers, email addresses or keys.'
       + (t.at ? ` Last report: ${SF.ago(t.at)}${t.ok === false ? ` (not sent: ${t.error || 'no internet'})` : ''}.` : '')));
 }
 
@@ -238,7 +231,7 @@ async function save() {
   collect();
   const secrets = {};
   for (const k of ['email_password', 'whatsapp_token']) { const el = document.getElementById(k); if (el && el.value) secrets[k] = el.value; }
-  const body = { studio: st.studio, billing: st.billing, editing: st.editing, printing: st.printing, email: st.email, whatsapp: st.whatsapp, screen: st.screen,
+  const body = { studio: st.studio, billing: st.billing, editing: st.editing, printing: st.printing, email: st.email, whatsapp: st.whatsapp, screen: st.screen, folders: st.folders,
     retention_days: st.retention_days, packages: st.packages, stations: st.stations, secrets };
   await api('/api/settings', body);
   st = await api('/api/settings');
@@ -272,7 +265,7 @@ function personDialog(p, roles) {
     } }, 'Save')]);
 }
 
-const JOBS = [['screen', 'Customer screen'], ['cashier', 'Cashier'], ['desk', 'Photos (adds the photos)'], ['', 'Admin only']];
+const JOBS = [['screen', 'Customer screen'], ['cashier', 'Cashier'], ['desk', 'Photos (adds the photos)'], ['agent', 'Editor'], ['pickup', 'Printing and pickup'], ['', 'Admin only']];
 function deviceDialog(d) {
   const body = h('div', { class: 'stack' },
     h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'dn2', value: d.name.startsWith('New computer') || d.name === 'Not named yet' ? '' : d.name, placeholder: 'Cashier counter, Photos desk, Customer screen' })),

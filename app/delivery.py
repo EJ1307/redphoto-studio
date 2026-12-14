@@ -44,8 +44,8 @@ def normalise_phone(phone, cc=None):
 
 def message_text(order, session):
     st = settings()
-    return (f"Hi {session.get('name') or 'there'}, your photos from {st['studio']['name']} are ready. "
-            f"Bill {order['bill_no']}. Thank you for coming in!")
+    return (f"Hi {session.get('name') or 'there'}, here are your photos. Bill {order['bill_no']}. "
+            f"Thank you for choosing {st['studio']['name']}!")
 
 
 def wa_link(order, session):

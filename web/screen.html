@@ -36,14 +36,14 @@
     background: rgba(255, 255, 255, .95); backdrop-filter: blur(10px); border-top: 1px solid var(--line); z-index: 4; }
   .bar .n { font-size: 20px; font-weight: 500; }
   .bar .n span { color: var(--text-3); font-size: 16px; font-weight: 400; }
-  .sbtn { height: 58px; padding: 0 30px; border-radius: 12px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-size: 18px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(20, 50, 150, .25); white-space: nowrap; }
+  .sbtn { height: 58px; padding: 0 30px; border-radius: 12px; border: 1px solid var(--brand); background: var(--brand); color: #fff; font-size: 18px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(120, 45, 15, .25); white-space: nowrap; }
   .sbtn:hover { background: var(--brand-2); }
   .sbtn[disabled] { opacity: .35; }
   .sbtn.ghost { background: var(--panel); color: var(--text); border-color: var(--line-2); box-shadow: var(--sh-1); }
   .sbtn.ghost:hover { background: var(--hover); }
   .sbtn.sm { height: 48px; padding: 0 20px; font-size: 16px; }
   .center { min-height: calc(100vh - 110px); display: grid; place-items: center; text-align: center; padding: 32px; }
-  .center h1 { font-size: 46px; font-weight: 500; letter-spacing: -0.03em; }
+  .center h1 { font-size: 46px; font-weight: 500; letter-spacing: -0.03em; text-wrap: balance; }
   .center p { color: var(--text-2); font-size: 20px; margin: 12px 0 0; }
   .center .big { font-size: 92px; font-weight: 400; letter-spacing: -0.04em; margin: 10px 0 6px; }
   .start { width: min(520px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: left; }
@@ -58,9 +58,15 @@
   .getting { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 12px; background: var(--brand-soft); color: var(--text); margin-bottom: 18px; font-size: 17px; }
   .getting .track { flex: 1; height: 6px; background: #fff; border-radius: 6px; overflow: hidden; }
   .getting .track i { display: block; height: 100%; background: var(--brand); transition: width .3s; }
-  .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(37, 99, 235, .08); border: 4px dashed var(--brand); }
+  .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(210, 84, 31, .08); border: 4px dashed var(--brand); }
   .drop.on { display: grid; }
   .drop div { background: var(--panel); padding: 22px 30px; border-radius: 14px; box-shadow: var(--sh-pop); font-size: 22px; font-weight: 500; }
+  .cmp { display: flex; flex-direction: column; gap: 26px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+  .pair figure { margin: 0; position: relative; background: var(--sunken); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  .pair img { width: 100%; max-height: 72vh; object-fit: contain; display: block; background: #fff; }
+  .pair figcaption { position: absolute; left: 14px; top: 14px; padding: 6px 14px; border-radius: 99px; background: rgba(29, 29, 27, .72); color: #fff; font-size: 15px; }
+  .pair figcaption.after { background: var(--brand); }
   .ask { padding: 18px 22px; border-radius: 14px; background: #fff6e5; border: 1px solid #f3d9a4; display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
   .ask .grow { min-width: 240px; font-size: 20px; font-weight: 500; }
   /* viewer */
@@ -101,7 +107,7 @@ const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get
 let state = null, view = 'photos', chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
 const shown = new Set();
 const app = document.getElementById('app');
-const STEPS = ['Pick photos', 'Package', 'Pay', 'Check the look', 'Get photos'];
+const STEPS = ['Your photos', 'Frame', 'Pay', 'Editing', 'Done'];
 
 async function load() {
   let next;
@@ -167,21 +173,20 @@ function renderBody(now) {
 // ---------------------------------------------------------------- step 1
 let welcomeEl = null;
 function welcome() {
-  if (state.photos_pc) return h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, 'Welcome'),
-    h('p', { style: { fontSize: '20px' } }, 'Your photos come up here as soon as they are taken. Then you pick the ones you like.')));
   if (welcomeEl && document.body.contains(welcomeEl)) return welcomeEl;      // keep what is being typed
   const name = h('input', { type: 'text', placeholder: 'Your name', autocomplete: 'off' });
   const phone = h('input', { type: 'tel', placeholder: 'WhatsApp number', autocomplete: 'off', inputmode: 'tel' });
   const email = h('input', { type: 'email', placeholder: 'Email (optional)', autocomplete: 'off', inputmode: 'email' });
+  const idno = h('input', { type: 'text', placeholder: 'ID number (optional)', autocomplete: 'off' });
   const err = h('div', { class: 'err' });
   const go = async () => {
     err.textContent = '';
-    try { await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value }); view = 'photos'; welcomeEl = null; await refresh(); }
+    try { await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value, id_no: idno.value }); view = 'photos'; welcomeEl = null; await refresh(); }
     catch (e) { err.textContent = e.message; }
   };
-  email.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+  idno.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   setTimeout(() => name.focus(), 50);
-  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, 'Welcome'), name, phone, email, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
+  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, `Welcome to ${state.studio}`), name, phone, email, idno, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
   return welcomeEl;
 }
 
@@ -344,23 +349,37 @@ function paidDialog(o) {
 
 // ---------------------------------------------------------------- step 4
 function look(o) {
+  // 15 Dec 2026: the studio's editor edits every photo; each one shows here beside the original as soon as it is
+  // saved into 3 Edited, and the customer presses Proceed (it is sent to their WhatsApp and printed)
   const done = Object.fromEntries((o.edits || []).map(e => [e.photo_id, e.url]));
   const mine = picked().length ? picked() : state.photos;
   const ready = mine.filter(p => done[p.id]).length;
-  const head = o.status === 'review'
-    ? h('div', { class: 'ask' }, h('div', { class: 'grow' }, 'Do your photos look good?'), h('button', { class: 'sbtn', onclick: async () => { await post('/api/screen/approve', {}); await refresh(); } }, 'Looks good, print'))
-    : h('div', { class: 'hello' }, h('h1', {}, o.status === 'printing' ? 'Printing your photos' : ready < mine.length ? `Editing your photos · ${ready} of ${mine.length}` : 'Your photos'));
+  if (o.status === 'review') {
+    return h('div', {},
+      h('div', { class: 'wrap' },
+        h('div', { class: 'hello' }, h('h1', {}, 'Your edited photos'), h('span', { class: 'muted', style: { fontSize: '18px' } }, 'Before and after')),
+        h('div', { class: 'cmp' }, mine.map(p => h('div', { class: 'pair' },
+          h('figure', {}, h('img', { src: p.preview || p.thumb, alt: '' }), h('figcaption', {}, 'Before')),
+          h('figure', {}, h('img', { src: done[p.id] || p.thumb, alt: '' }), h('figcaption', { class: 'after' }, 'After')))))),
+      h('div', { class: 'bar' },
+        h('div', { class: 'n', style: { fontWeight: 400, fontSize: '18px' } }, 'Proceed sends them to your WhatsApp'),
+        h('button', { class: 'sbtn', onclick: async e => { e.currentTarget.disabled = true; try { await post('/api/screen/approve', {}); } catch (x) { } await refresh(); } }, 'Proceed')));
+  }
+  const head = ['printing', 'sending'].includes(o.status)
+    ? h('div', { class: 'hello' }, h('h1', {}, 'Sending your photos'))
+    : h('div', { class: 'hello' }, h('h1', {}, 'Our editor is working on your photos'),
+        h('span', { class: 'muted', style: { fontSize: '18px' } }, `${ready} of ${mine.length} ready`));
   return h('div', { class: 'wrap' }, head,
     h('div', { class: 'look' }, mine.map(p => h('div', { class: 'tile' + (done[p.id] ? '' : ' wip') },
-      h('img', { src: done[p.id] || p.thumb, alt: '' }), done[p.id] ? null : h('span', { class: 'wipl' }, 'Editing')))));
+      h('img', { src: done[p.id] || p.thumb, alt: '' }), done[p.id] ? null : h('span', { class: 'wipl' }, 'With the editor')))));
 }
 
 // ---------------------------------------------------------------- step 5
 function ready(o) {
   const done = o.status === 'ready' || o.status === 'given';
   return h('div', { class: 'center' }, h('div', {},
-    h('h1', {}, done ? 'Your photos are ready' : 'Almost ready'),
-    h('p', {}, done ? 'Prints at the counter, photos on your WhatsApp' : 'Sending your photos'),
+    h('h1', {}, done ? 'Thank you!' : 'Almost ready'),
+    h('p', {}, done ? `Your photos come to your WhatsApp. Thank you for choosing ${state.studio}.` : 'Sending your photos'),
     h('div', { class: 'row2' },
       h('button', { class: 'sbtn ghost', onclick: e => downloadAll(e.currentTarget) }, 'Download all'),
       h('button', { class: 'sbtn ghost', onclick: () => SF.dialog('Print your photos?', h('p', { class: 'muted', style: { margin: 0 } }, `All ${o.n} photo${o.n === 1 ? '' : 's'} go to the studio's printer.`), close => [

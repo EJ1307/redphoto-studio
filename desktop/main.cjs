@@ -14,6 +14,7 @@ const os = require('os');
 const path = require('path');
 
 const NAME = 'RedPhoto Studio';
+const SHOW = 'Paramount Studios';      // what people see (15 Dec 2026); NAME stays for the app's folders and updates
 app.setName(NAME);
 // a test copy keeps its own app folder (tracker.json, updates, logs): REDPHOTO_USER_DATA=<folder>
 if (process.env.REDPHOTO_USER_DATA) app.setPath('userData', process.env.REDPHOTO_USER_DATA);
@@ -41,7 +42,7 @@ const track = require('./tracker.cjs')({
   quit: quitFor,
   onState: () => {},
 });
-const page = (title, text) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>${NAME}</title>
+const page = (title, text) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>${SHOW}</title>
 <style>body{margin:0;height:92vh;display:grid;place-items:center;font-family:'Segoe UI',system-ui,sans-serif;font-weight:300;background:#f7f7f5;color:#1d1d1b}
 .c{text-align:center;max-width:460px;padding:24px}.w{font-weight:500;font-size:24px;letter-spacing:-.02em}.w b{color:#2563eb;font-weight:500}
 h2{font-weight:400;font-size:20px;margin:18px 0 6px}p{color:#5c5b57;line-height:1.5}</style></head>
@@ -53,7 +54,7 @@ function quitFor(kind, version) {
   quitting = true;
   if (kind === 'restart') app.relaunch();
   if (kind === 'update' && win && !win.isDestroyed()) {
-    win.loadURL(page(`Updating to version ${version}`, `${NAME} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`)).catch(() => {});
+    win.loadURL(page(`Updating to version ${version}`, `${SHOW} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`)).catch(() => {});
   }
   setTimeout(() => stopServer().then(() => app.exit(0)), kind === 'update' ? 1500 : 300);
 }
@@ -73,7 +74,7 @@ function startServer() {
   const cl = path.join(B, 'claude');
   if (fs.existsSync(path.join(cl, 'claude.exe'))) env.PATH = `${process.env.PATH || ''};${cl}`;
   const out = fs.openSync(LOG, 'a');
-  fs.writeSync(out, `\r\n--- ${new Date().toISOString()} ${NAME} ${app.getVersion()} starts the server: ${APP}\r\n`);
+  fs.writeSync(out, `\r\n--- ${new Date().toISOString()} ${SHOW} ${app.getVersion()} starts the server: ${APP}\r\n`);
   server = spawn(py, [path.join(APP, 'server.py'), '--port', String(PORT), ...(process.env.REDPHOTO_DESKTOP_HOST ? ['--host', process.env.REDPHOTO_DESKTOP_HOST] : [])], { cwd: APP, env, windowsHide: true, stdio: ['ignore', out, out] });
   server.on('exit', async (code) => {
     server = null;
@@ -95,11 +96,11 @@ function startServer() {
       if (await up(60000) && win && !win.isDestroyed()) win.webContents.reload();
       return;
     }
-    dialog.showErrorBox(NAME, `The studio server keeps stopping (code ${code}).
+    dialog.showErrorBox(SHOW, `The studio server keeps stopping (code ${code}).
 
 ${tail()}
 
-Red Dot has been told. ${NAME} will close; open it again.`);
+Red Dot has been told. ${SHOW} will close; open it again.`);
     app.quit();
   });
 }
@@ -139,7 +140,7 @@ function firstPin() {
   const pin = (fs.readFileSync(f, 'utf8').match(/PIN:\s*(\d+)/) || [])[1];
   if (!pin) return;
   fs.writeFileSync(seen, new Date().toISOString());
-  ask({ type: 'info', title: NAME, message: `Welcome to ${NAME}`,
+  ask({ type: 'info', title: SHOW, message: `Welcome to ${SHOW}`,
     detail: `The owner's PIN is ${pin}.\n\nIt opens Admin (top right) the first time. Set an admin password there. Help, "Owner PIN (first start)" shows it again.` }).catch(() => {});
 }
 
@@ -147,8 +148,8 @@ async function updatesDialog() {
   const u = track.state.update;
   const ready = track.readyFile();
   const t = track.state.tracker;
-  const r = await ask({ type: 'info', title: NAME, message: `${NAME} ${app.getVersion()}`,
-    detail: (ready ? `Version ${ready.version} is downloaded. It goes in when ${NAME} next opens, or now with Restart to update.`
+  const r = await ask({ type: 'info', title: SHOW, message: `${SHOW} ${app.getVersion()}`,
+    detail: (ready ? `Version ${ready.version} is downloaded. It goes in when ${SHOW} next opens, or now with Restart to update.`
       : u.state === 'downloading' ? `Downloading version ${u.version}, ${u.progress || 0}%.`
         : u.state === 'error' ? `The last try to update said: ${u.error}`
           : u.checked ? `This is the newest version (looked ${u.checked}).` : 'Looks for updates every hour.')
@@ -158,7 +159,7 @@ async function updatesDialog() {
   if (r !== 0) return;
   if (ready) { track.install(true); return; }
   const said = await track.check(true);
-  await ask({ type: 'info', title: NAME, message: 'Updates', detail: said.charAt(0).toUpperCase() + said.slice(1) + '.' });
+  await ask({ type: 'info', title: SHOW, message: 'Updates', detail: said.charAt(0).toUpperCase() + said.slice(1) + '.' });
 }
 
 // ---------------------------------------------------------------- which computer this is (7 Dec 2026)
@@ -174,7 +175,7 @@ async function chooseRole() {
   const had = readRole();
   if (had && had.mode) return had;
   if (fs.existsSync(path.join(DATA, 'studio.db')) || SMOKE) { saveRole({ mode: 'main' }); return { mode: 'main' }; }  // already the studio
-  const r = (await dialog.showMessageBox({ type: 'question', title: NAME, message: 'Which computer is this?',
+  const r = (await dialog.showMessageBox({ type: 'question', title: SHOW, message: 'Which computer is this?',
     detail: 'The main computer runs the studio: photos, bills and your agent live there, and it stays on all day. ' +
       'Every other computer (the cashier\u2019s, the photos desk) shows the main computer\u2019s screens.\n\nSet up the main computer first.',
     buttons: ['The main computer', 'Another computer in the studio'], defaultId: 0, cancelId: 0, noLink: true })).response;
@@ -241,13 +242,13 @@ function menu() {
   const help = [
     { label: 'Address for other computers', click: async () => {
       const a = addresses();
-      const r = await ask({ type: 'info', title: NAME, message: 'Other computers on the studio network',
+      const r = await ask({ type: 'info', title: SHOW, message: 'Other computers on the studio network',
         detail: a.length ? `Open this address there for Admin:\n\n${a.join('\n')}` : 'This computer is not on a network now.',
         buttons: a.length ? ['Copy the address', 'Close'] : ['Close'] });
       if (a.length && r === 0) clipboard.writeText(a[0]);
     } },
     { label: 'Which computer is this', click: async () => {
-      const r = await ask({ type: 'question', title: NAME, message: 'Which computer is this?', detail: 'Choosing again restarts the app.',
+      const r = await ask({ type: 'question', title: SHOW, message: 'Which computer is this?', detail: 'Choosing again restarts the app.',
         buttons: ['The main computer', 'Another computer in the studio', 'Cancel'], cancelId: 2, noLink: true });
       if (r === 2) return;
       saveRole({ mode: r === 1 ? 'join' : 'main' });
@@ -256,13 +257,13 @@ function menu() {
     } },
     { label: 'Owner PIN (first start)', click: () => {
       const f = path.join(DATA, 'first-login.txt');
-      ask({ type: 'info', title: NAME, message: 'Owner PIN',
+      ask({ type: 'info', title: SHOW, message: 'Owner PIN',
         detail: fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'The first PIN was already changed (the file is gone). The owner signs in with their own PIN.' });
     } },
     { label: 'Sign in to Claude (your agent)', click: () => {
       // your agent looks over each edit (marks left on the backdrop, closed eyes, blur); without it the edit is the same, minus that
       const exe = path.join(B, 'claude', 'claude.exe');
-      if (!fs.existsSync(exe)) { dialog.showErrorBox(NAME, 'Claude Code is not inside this copy.'); return; }
+      if (!fs.existsSync(exe)) { dialog.showErrorBox(SHOW, 'Claude Code is not inside this copy.'); return; }
       const cmd = path.join(DATA, 'claude-sign-in.cmd');
       fs.writeFileSync(cmd, `@echo off\r\ntitle Sign in to Claude\r\necho Sign in to Claude in the browser that opens. Close this window when it says you are signed in.\r\n"${exe}" auth login\r\npause\r\n`);
       shell.openPath(cmd);
@@ -284,7 +285,7 @@ function menu() {
     { label: 'Open the server log', click: () => shell.openPath(LOG) },
     { label: 'Open the studio log', click: () => shell.openPath(path.join(DATA, 'logs', 'redphoto-studio.log')) },
     { type: 'separator' },
-    { label: `About ${NAME}`, click: () => ask({ type: 'info', title: NAME, message: `${NAME} ${app.getVersion()}`, detail: `Made by Red Dot Consultancy.\n\nStudio folder: ${DATA}` }) },
+    { label: `About ${SHOW}`, click: () => ask({ type: 'info', title: SHOW, message: `${SHOW} ${app.getVersion()}`, detail: `Made by Red Dot Consultancy.\n\nStudio folder: ${DATA}` }) },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: 'File', submenu: [{ role: 'reload', label: 'Reload' }, { type: 'separator' }, { role: 'quit', label: 'Quit' }] },
@@ -305,14 +306,14 @@ app.whenReady().then(async () => {
       item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(dest); });
     });
   }
-  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1000, minHeight: 640, title: NAME, show: false,
+  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1000, minHeight: 640, title: SHOW, show: false,
     backgroundColor: '#f5f4f1', icon: path.join(__dirname, 'icon.png'), webPreferences: { contextIsolation: true, sandbox: true } });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(URL) || (mainURL && url.startsWith(mainURL))) return { action: 'allow' };          // a customer screen opened on a second display
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
+  win.loadURL(page(`Starting ${SHOW}`, 'A few seconds.'));
   if (!SMOKE) win.once('ready-to-show', () => win.show());
   const role = await chooseRole();
   if (role.mode === 'join') {                        // no studio of its own here: the main computer's screens
@@ -325,16 +326,16 @@ app.whenReady().then(async () => {
   let upd = null;
   try { upd = SMOKE ? null : track.atOpen(); } catch (e) { track.say(`update at opening: ${e.message}`); }
   if (upd) {
-    win.loadURL(page(`Updating to version ${upd}`, `${NAME} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`));
+    win.loadURL(page(`Updating to version ${upd}`, `${SHOW} opens again by itself in 2 to 4 minutes. The studio's photos and records stay as they are.`));
     let gone = false;
     try { gone = await track.install(true); } catch (e) { track.say(`update at opening: ${e.message}`); }
     if (gone) return;
-    win.loadURL(page(`Starting ${NAME}`, 'A few seconds.'));
+    win.loadURL(page(`Starting ${SHOW}`, 'A few seconds.'));
   }
   startServer();
   if (!(await up(90e3))) {
     if (SMOKE) { fs.writeFileSync(SMOKE, JSON.stringify({ ok: false, log: tail() })); app.quit(); return; }
-    dialog.showErrorBox(NAME, `The studio server did not start.\n\n${tail()}\n\nIs another ${NAME} already running on port ${PORT}?`);
+    dialog.showErrorBox(SHOW, `The studio server did not start.\n\n${tail()}\n\nIs another ${SHOW} already running on port ${PORT}?`);
     app.quit();
     return;
   }

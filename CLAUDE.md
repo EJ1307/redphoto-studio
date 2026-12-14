@@ -1,6 +1,20 @@
-# RedPhoto Studio: notes for Claude
+# Paramount Studios (the RedPhoto Studio code): notes for Claude
 
 Rule: install everything in CLAUDE-INSTALL.md first.
+
+15 Dec 2026, the owner: no automatic editing any more. Paramount's own editors edit every photo in Photoshop and the
+app organises and moves the files on the studio network. The flow: the customer types name, WhatsApp, email and ID on
+their own screen; the camera's photos (1 Camera, or a pen drive pasted there, or the Photos computer) show at once;
+they pick, choose the frame (package) and pay; app/editors.py copies the photos into 2 To edit\<bill name> with
+ORDER.txt; the editor saves into 3 Edited\<same folder> (same file name best; any name taken in order); the customer
+sees before and after side by side and presses Proceed; it prints (copies in 4 Print\<bill>), sends WhatsApp and
+email ("Thank you for choosing Paramount Studios") and saves the customer and the finished photos in 5 Bank\<number
+name>. The shared folder is Settings, Studio folders (default C:\Paramount Studios on the installed main computer,
+<data>\Studio folders for a test copy); share it on the network by hand. The old automatic editor (engine/, the
+studio look, Gemini, the learner) is in archive/ai-editing and not packed; app/studio.py is a stand-in with the same
+names. The window, screens and shortcut say Paramount Studios; the app's internal name (RedPhoto Studio: its folders,
+productName, updates) is unchanged so updates keep working. Brand colour Paramount orange #d2541f.
+
 
 A local app for a walk in photo studio: camera hot folder > customer screen > cashier > editing agent > printer >
 WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, plain HTML and JS screens. No build step.

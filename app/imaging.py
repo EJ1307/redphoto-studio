@@ -108,11 +108,7 @@ def faces(im):
     H, W = a.shape[:2]
     out = []
     # in its own process (engine/facefind.py): a crash in OpenCV is logged and the photo goes on with no faces
-    try:
-        from engine import facefind
-    except ImportError:
-        import importlib
-        facefind = importlib.import_module('engine.facefind')
+    from . import facefind
     res = facefind.detect(a, 0.75)
     for r in (res if res is not None else []):
         x, y, w, h = [float(v) for v in r[:4]]

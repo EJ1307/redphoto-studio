@@ -18,10 +18,10 @@
   --text-3: #8c8b86;
   --text-4: #b3b2ad;
 
-  --brand: #2563eb;
-  --brand-2: #1d4ed8;
-  --brand-soft: #e8effd;
-  --focus: rgba(37, 99, 235, .28);
+  --brand: #d2541f;
+  --brand-2: #b4441a;
+  --brand-soft: #fcede5;
+  --focus: rgba(210, 84, 31, .28);
 
   --claude: #d97757;
   --claude-ink: #a24e30;
@@ -68,7 +68,7 @@ button, input, textarea, select { font: inherit; color: inherit; letter-spacing:
 button { cursor: pointer; }
 img { display: block; max-width: 100%; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: var(--r-sm); }
-::selection { background: rgba(37, 99, 235, .14); }
+::selection { background: rgba(210, 84, 31, .14); }
 .num { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-2); }
 .faint { color: var(--text-3); }
@@ -87,7 +87,7 @@ img { display: block; max-width: 100%; }
 .side { display: flex; flex-direction: column; background: var(--bg); border-right: 1px solid var(--line); padding: 10px 8px; min-height: 0; overflow: auto; }
 .side-brand { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px; border-radius: 8px; margin-bottom: 6px; }
 .side-brand:hover { background: var(--hover); }
-.wordmark { font-family: 'Plus Jakarta Sans', var(--font); font-weight: 700; font-size: 22px; letter-spacing: -0.04em; color: var(--text); line-height: 1; }
+.wordmark { font-family: var(--font); font-weight: 500; font-size: 21px; letter-spacing: -0.02em; color: var(--text); line-height: 1; }
 .wordmark .mate { color: var(--brand); }
 .nav { display: flex; flex-direction: column; gap: 1px; }
 .nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 6px; color: var(--text-2); font-weight: 500; font-size: var(--t); }
@@ -145,7 +145,7 @@ img { display: block; max-width: 100%; }
 .flowshell { display: flex; flex-direction: column; height: 100vh; }
 .flowshell .main { flex: 1; min-height: 0; }
 .topbar { flex: none; display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; align-items: center; gap: 16px; padding: 14px 28px; border-bottom: 1px solid var(--line); background: var(--panel); position: relative; z-index: 40; }
-.topbar .brand { display: flex; align-items: center; }
+.topbar .brand { display: flex; align-items: center; white-space: nowrap; }
 .flow { display: flex; align-items: flex-start; justify-content: center; }
 .flow .st { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 112px; text-decoration: none; }
 .flow .dot { position: relative; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line-2); background: var(--panel); display: grid; place-items: center; font-size: var(--t-md); font-weight: 500; color: var(--text-2); transition: border-color .15s, background .15s; }
@@ -166,7 +166,7 @@ img { display: block; max-width: 100%; }
 .menu .mi svg { width: 19px; height: 19px; color: var(--text-3); flex: none; }
 .menu .upd { margin: 0 0 6px; }
 /* right side: the person working and the admin portal */
-.topbar { grid-template-columns: 170px minmax(0, 1fr) auto; }
+.topbar { grid-template-columns: auto minmax(0, 1fr) auto; }
 .tb-right { gap: 10px; align-items: center; }
 .person { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); max-width: 190px; }
 .person:hover { background: var(--hover); }
@@ -207,7 +207,7 @@ img { display: block; max-width: 100%; }
 .btn:active { transform: translateY(.5px); }
 .btn[disabled] { opacity: .5; pointer-events: none; }
 .btn svg { width: 17px; height: 17px; flex: none; }
-.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 1px 2px rgba(20, 50, 150, .25); }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 1px 2px rgba(120, 45, 15, .25); }
 .btn.primary:hover { background: var(--brand-2); border-color: var(--brand-2); }
 .btn.flat { background: transparent; border-color: transparent; box-shadow: none; color: var(--text-2); }
 .btn.flat:hover { background: var(--hover); color: var(--text); }
@@ -348,3 +348,8 @@ section.sec.flash { outline: 3px solid var(--brand); outline-offset: 6px; border
 .waiting i { width: 12px; height: 12px; border-radius: 50%; background: var(--brand); opacity: .25; animation: wt 1.2s infinite; }
 .waiting i:nth-child(2) { animation-delay: .2s; } .waiting i:nth-child(3) { animation-delay: .4s; }
 @keyframes wt { 50% { opacity: 1; } }
+
+/* the admin tabs never run under the name or the buttons (15 Dec 2026: the longer Paramount Studios name) */
+.atabs { min-width: 0; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
+.atabs a { flex: none; }
+@media (max-width: 1200px) { .atabs a { padding: 0 11px; gap: 6px; } }

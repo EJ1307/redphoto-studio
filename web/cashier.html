@@ -83,7 +83,7 @@ async function loadDetail() {
     action = h('div', { class: 'stack' },
       o.pay_claim ? h('div', { class: 'claim' }, h('b', {}, `The customer says they paid ${SF.money(o.total)} by ${o.pay_claim === 'upi' ? 'UPI' : o.pay_claim}.`), h('span', {}, 'Check the money came in, then confirm. Their photos start then.')) : null,
       h('div', { class: 'spread' }, h('span', { class: 'muted' }, 'Paid by'), seg),
-      h('button', { class: 'btn primary big wide', onclick: () => SF.act(async () => { await api(`/api/orders/${o.id}/pay`, { ...v, method }); current = null; }, `Paid. The agent is editing ${o.session.name}’s photos.`) }, `Mark ${SF.money(o.total)} paid`));
+      h('button', { class: 'btn primary big wide', onclick: () => SF.act(async () => { await api(`/api/orders/${o.id}/pay`, { ...v, method }); current = null; }, `Paid. ${o.session.name}’s photos are with the editor.`) }, `Mark ${SF.money(o.total)} paid`));
   } else {
     action = h('div', { class: 'row' }, SF.chip(o.status), o.paid_at ? h('span', { class: 'muted small' }, `paid ${SF.hm(o.paid_at)} by ${(o.pay_method || '').toUpperCase()}${o.paid_by ? ', taken by ' + o.paid_by : ''}`) : null);
   }

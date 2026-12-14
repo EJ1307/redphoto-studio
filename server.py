@@ -140,9 +140,14 @@ def main():
     for r in runners:
         r.start()
     threading.Thread(target=housekeeping, args=(stop,), name='housekeeping', daemon=True).start()
-    from app import support
+    from app import support, editors
     support.start(stop)                          # tells Red Dot when something goes wrong (the support chat)
-    print(f'\nRedPhoto Studio is running. Data folder: {HOME}')
+    try:                                         # the studio's shared folders: 1 Camera, 2 To edit, 3 Edited, 4 Print, 5 Bank
+        print(f'  Studio folders:  {editors.ensure()}')
+    except Exception as e:
+        print(f'  Studio folders: not ready ({e}); choose them in Settings')
+    editors.start(stop)                          # the editors' finished photos, taken from 3 Edited
+    print(f'\nParamount Studios is running. Data folder: {HOME}')
     print(f'  On this PC:      http://localhost:{port}')
     for ip in lan_ips():
         print(f'  On the network:  http://{ip}:{port}')

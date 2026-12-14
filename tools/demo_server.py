@@ -117,8 +117,8 @@ def main():
     sf = os.path.join(a.home, 'settings.json')
     if not os.path.exists(sf):
         import json
-        json.dump({'studio': {'name': 'Lumen Portrait Studio', 'phone': '+91 98000 00000', 'address': 'MG Road, Bengaluru'},
-                   'billing': {'tax_rate': 18, 'upi_id': 'lumenstudio@upi', 'upi_name': 'Lumen Portrait Studio'},
+        json.dump({'studio': {'name': 'Paramount Studios', 'phone': '+91 98000 00000', 'address': 'MG Road, Bengaluru'},
+                   'billing': {'tax_rate': 18, 'upi_id': 'lumenstudio@upi', 'upi_name': 'Paramount Studios'},
                    'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(a.home, 'camera')}],
                    'printing': {'mode': 'folder'}}, open(sf, 'w', encoding='utf-8'), indent=2)
     p = subprocess.Popen([sys.executable, os.path.join(ROOT, 'server.py'), '--port', str(a.port)], env=env, cwd=ROOT)

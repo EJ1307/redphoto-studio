@@ -1,4 +1,4 @@
-// Shared helpers for every RedPhoto Studio screen.
+// Shared helpers for every Paramount Studios screen.
 const SF = (() => {
   let currency = '₹';
 
@@ -103,7 +103,7 @@ const SF = (() => {
   }
 
   const STATUS = {
-    picked: 'Waiting for bill', billed: 'Waiting for payment', paid: 'Paid', editing: 'Agent editing', review: 'Needs a look',
+    picked: 'Waiting for bill', billed: 'Waiting for payment', paid: 'Paid', editing: 'With the editor', review: 'Customer checking',
     printing: 'Printing', sending: 'Sending', ready: 'Ready', given: 'Given', void: 'Void'
   };
   function chip(status, text) { return h('span', { class: 'chip ' + status }, text || STATUS[status] || status); }
@@ -126,7 +126,7 @@ const SF = (() => {
     t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>';
     return t.content.firstChild;
   }
-  function wordmark() { return h('span', { class: 'wordmark' }, 'red', h('span', { class: 'mate' }, 'photo')); }
+  function wordmark() { return h('span', { class: 'wordmark' }, 'Paramount', h('span', { class: 'mate' }, ' Studios')); }
 
   // the Redmate shell: sidebar on the left, the page with its header on the right
   let openOrder = null;
@@ -146,7 +146,7 @@ const SF = (() => {
     } catch (e) { }
   }
 
-  const HOMES = [['', 'Step 1, Pick photos'], ['desk', 'Step 1, Pick photos'], ['cashier', 'Steps 2 and 3, Package and Pay'], ['agent', 'Step 4, Check the look'], ['pickup', 'Step 5, Get photos']].filter((x, i) => i);
+  const HOMES = [['', 'Step 1, Pick photos'], ['desk', 'Step 1, Pick photos'], ['cashier', 'Steps 2 and 3, Package and Pay'], ['agent', 'Step 4, Editing'], ['pickup', 'Step 5, Get photos']].filter((x, i) => i);
   function nameComputer(me, first) {
     const allowed = HOMES.filter(([k]) => !k || me.staff.areas.includes(k));
     const body = h('div', { class: 'stack' },
@@ -165,7 +165,7 @@ const SF = (() => {
   // 7 Dec 2026, the owner: five steps across the top, no sidebar, simple, no sub headings or extra text.
   // The steps are the studio's flow; each is a screen. The menu (top right) holds everything else.
   const FLOW = [['desk', 'Pick photos', '/desk', 'desk', null], ['package', 'Package', '/cashier?step=package', 'cashier', 'package'],
-                ['pay', 'Pay', '/cashier?step=pay', 'cashier', 'pay'], ['look', 'Check the look', '/agent', 'agent', 'agent'],
+                ['pay', 'Pay', '/cashier?step=pay', 'cashier', 'pay'], ['look', 'Editing', '/agent', 'agent', 'agent'],
                 ['give', 'Get photos', '/pickup', 'pickup', 'pickup']];
   function flowStep(active) {
     if (active === '/cashier') return new URLSearchParams(location.search).get('step') === 'pay' ? 'pay' : 'package';
@@ -196,7 +196,7 @@ const SF = (() => {
     const adminBtn = h('a', { class: 'adminbtn' + (inAdmin ? ' on' : ''), href: '/admin' }, icon('lock'), h('span', {}, 'Admin'), dotN);
     let middle = flow;
     if (inAdmin) {
-      const tabs = [['/admin', 'Overview', null], ['/desk', 'Customers', 'desk'], ['/cashier', 'Payments', 'cashier'], ['/agent', 'Edits', 'agent'],
+      const tabs = [['/admin', 'Overview', null], ['/desk', 'Customers', 'desk'], ['/cashier', 'Payments', 'cashier'], ['/agent', 'Editing', 'agent'],
         ['/pickup', 'Pickup', 'pickup'], ['/report', 'End of day', 'report'], ['/settings', 'Settings', 'settings'], ['/support', 'Support', null]]
         .filter(([, , a]) => !a || areas.has(a));
       const n = { '/cashier': 'pay', '/agent': 'agent', '/pickup': 'pickup' };
@@ -214,7 +214,7 @@ const SF = (() => {
     const body = h('div', { class: 'page-body scroll' }, page);
     document.body.prepend(h('div', { class: 'shell flowshell' }, top, h('div', { class: 'main' }, body)));
     const found = FLOW.find(f => f[0] === now);
-    document.title = (found ? found[1] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : active === '/report' ? 'End of day' : 'Admin') + ' \u00b7 RedPhoto Studio';
+    document.title = (found ? found[1] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : active === '/report' ? 'End of day' : 'Admin') + ' \u00b7 Paramount Studios';
     const sideCounts = () => { const any = (Number(supportN.textContent) || 0) > 0 || !upd.classList.contains('hide'); dotN.classList.toggle('hide', !any); };
     me.upd = upd;
     // red numbers, and a sound when work arrives for this computer
@@ -260,14 +260,14 @@ const SF = (() => {
     const owner = areas.has('settings');
     const restart = () => act(async () => {
       await api('/api/desktop/request', { what: 'restart-update' });
-      el.replaceChildren(h('b', {}, 'Updating to ' + u.version), h('span', {}, 'RedPhoto Studio closes and opens again by itself in 2 to 4 minutes.'));
+      el.replaceChildren(h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Studios closes and opens again by itself in 2 to 4 minutes.'));
     });
     const parts = {
       ready: [h('b', {}, 'Update ready'), h('span', {}, 'Version ' + u.version + ' is downloaded.' + (owner ? '' : ' The owner or a manager can put it in.')),
         owner ? h('button', { class: 'btn primary sm', onclick: restart }, 'Restart to update') : null],
       downloading: [h('b', {}, 'Downloading an update'), h('span', {}, 'Version ' + u.version + (u.progress ? ', ' + u.progress + '%' : '') + '. Keep working.')],
       waiting: [h('b', {}, 'Update ' + u.version), h('span', {}, 'Goes in as soon as the printing in progress is done.')],
-      installing: [h('b', {}, 'Updating to ' + u.version), h('span', {}, 'RedPhoto Studio closes and opens again by itself in 2 to 4 minutes.')],
+      installing: [h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Studios closes and opens again by itself in 2 to 4 minutes.')],
     }[u.state];
     el.classList.toggle('hide', !parts);
     el.classList.toggle('busy', u.state === 'installing' || u.state === 'waiting');

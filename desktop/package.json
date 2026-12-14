@@ -1,7 +1,7 @@
 {
   "name": "redphoto-studio",
   "productName": "RedPhoto Studio",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "private": true,
   "description": "RedPhoto Studio: the studio's flow from camera to hand over, with the studio look, all on this computer.",
   "main": "main.cjs",
@@ -49,7 +49,7 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
-      "shortcutName": "RedPhoto Studio",
+      "shortcutName": "Paramount Studios",
       "artifactName": "RedPhoto Studio Setup ${version}.${ext}",
       "deleteAppDataOnUninstall": false
     }

@@ -74,21 +74,31 @@ PASSPORT_SPECS = {       # name: (width mm, height mm, label)
     '25x35': (25.0, 35.0, 'Stamp size 25 x 35 mm'),
 }
 
+def default_shared_root():
+    """The studio's shared folders (app/editors.py): C:\\Paramount Studios on the studio's computer, inside the data
+    folder for a test copy."""
+    appdata = os.environ.get('APPDATA') or ''
+    if appdata and os.path.abspath(HOME).lower().startswith(os.path.abspath(appdata).lower()):
+        return r'C:\Paramount Studios'
+    return os.path.join(HOME, 'Studio folders')
+
+
 DEFAULTS = {
-    'studio': {'name': 'Your Studio', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
+    'studio': {'name': 'Paramount Studios', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
     'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
-    'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(HOME, 'hotfolder', 'station-1')}],
+    'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(default_shared_root(), '1 Camera', 'Studio 1')}],
+    'folders': {'root': ''},
     'packages': [
         {'id': 'classic', 'name': 'Classic', 'kind': 'print', 'price': 499, 'photos': 2, 'print_size': '6x4', 'copies': 1, 'digital': True, 'extra_price': 150},
         {'id': 'family', 'name': 'Family', 'kind': 'print', 'price': 1499, 'photos': 5, 'print_size': '8x10', 'copies': 1, 'digital': True, 'extra_price': 200},
         {'id': 'digital', 'name': 'Digital only', 'kind': 'digital', 'price': 299, 'photos': 5, 'digital': True, 'extra_price': 50},
         {'id': 'passport', 'name': 'Passport photos', 'kind': 'passport', 'price': 150, 'photos': 1, 'spec': '35x45', 'sheet_size': '6x4', 'sheets': 1, 'white_background': False, 'digital': True, 'extra_price': 100},
     ],
-    'editing': {'look': 'studio', 'file_names': 'bill', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': False, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
+    'editing': {'look': 'editors', 'file_names': 'bill', 'ai': True, 'model': 'sonnet', 'timeout': 90, 'approve_before_print': False, 'skin_smooth_max': 0.2, 'digital_long_edge': 4000, 'claude_cli': ''},
     'printing': {'mode': 'spooler', 'printer': '', 'hot_folder': '', 'dpi': 300, 'borderless': True, 'paper_names': {}, 'print_to_file_dir': ''},
     'email': {'enabled': False, 'host': 'smtp.gmail.com', 'port': 587, 'security': 'starttls', 'user': '', 'from_email': '', 'from_name': '', 'max_mb': 20},
     'whatsapp': {'mode': 'assisted', 'country_code': '91', 'phone_number_id': '', 'template': 'photos_ready', 'language': 'en', 'api_base': 'https://graph.facebook.com/v23.0', 'dry_run': True},
-    'screen': {'idle_seconds': 90, 'consent_text': 'We touch up your photos with AI tools before printing.'},
+    'screen': {'idle_seconds': 90, 'consent_text': ''},
     'retention_days': 0,
     'port': 8460,
 }
@@ -262,7 +272,7 @@ ADDED_COLUMNS = {
                ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT'),
                ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
-    'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT')],
+    'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],
     'photos': [('sha', 'TEXT'), ('shot_at', 'TEXT'), ('via', 'TEXT')],
     'devices': [('station', 'INTEGER')],

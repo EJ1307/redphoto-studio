@@ -25,7 +25,7 @@ from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB
                      now, now_s, package_by_id, q, q1, replace_settings_key, rev, save_settings, screen_key, screen_key_ok,
                      session_dir, set_secret, settings, station_by_id, today_s, tx, x)
 
-PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'agent.html',
+PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'editing.html',
          '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html',
          '/support': 'support.html', '/admin': 'admin.html'}
 ADMIN_PAGES = {'/settings', '/report', '/support'}      # the admin portal: open only after the admin password
@@ -142,8 +142,8 @@ def order_json(o, full=False):
                        'recipe': jl(e['recipe'], {}), 'agent': (jl(e['auto'], {}) or {}).get('agent') or {},
                        'look': bool((jl(e['auto'], {}) or {}).get('look')), 'mode': (jl(e['auto'], {}) or {}).get('mode'),
                        'level': (jl(e['auto'], {}) or {}).get('level') or 0,
-                       'working': e['photo_id'] in busy,
-                       'preview': f"/media/e/{o['id']}/{e['photo_id']}?v={e['version']}",
+                       'working': e['photo_id'] in busy, 'version': e['version'], 'edited': bool(e['edited']),
+                       'preview': f"/media/e/{o['id']}/{e['photo_id']}?v={e['version']}" if e['preview'] else None,
                        'full': f"/media/e/{o['id']}/{e['photo_id']}/full?v={e['version']}"}
                       for e in q('SELECT * FROM edits WHERE order_id=?', (o['id'],))]
         d['prints'] = [{'id': p['id'], 'photo_id': p['photo_id'], 'size': p['size'], 'copies': p['copies'], 'status': p['status'],
@@ -206,6 +206,43 @@ def job_url(device):
             sid = int(st[0]['id'])
         return f'/screen?s={sid}&k={screen_key(sid)}'
     return staff.HOMES.get(job, '') if job else ''
+
+
+@route('GET', '/api/editing', area='agent')
+def api_editing(h, m, b, qs):
+    """The editors' list (15 Dec 2026): every order waiting on them or on the customer's Proceed, with its folders."""
+    from . import editors
+    root = editors.root()
+    host = socket.gethostname()
+    network = ''
+    if len(root) > 2 and root[1] == ':' and not root.startswith('\\\\'):
+        network = f"\\\\{host}\\{os.path.basename(root.rstrip(chr(92)))}"
+    out = []
+    for o in q("SELECT * FROM orders WHERE status IN ('editing','review') ORDER BY paid_at, id"):
+        s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+        ids = jl(o['photo_ids'], [])
+        done = q1("SELECT COUNT(*) n FROM edits WHERE order_id=? AND edited IS NOT NULL AND edited!=''", (o['id'],))['n']
+        name = editors.bill_folder(o, s)
+        out.append({'id': o['id'], 'bill': o['bill_no'] or f"order {o['id']}", 'name': s.get('name') or 'Customer', 'status': o['status'],
+                    'n': len(ids), 'done': done, 'package': jl(o['package'], {}).get('name') or '', 'paid_at': o['paid_at'], 'waiting': True,
+                    'cover': f'/media/p/{ids[0]}/thumb' if ids else None,
+                    'to_edit': editors.folder('edit', name), 'edited': editors.folder('edited', name)})
+    return {'root': root, 'network': network, 'orders': out}
+
+
+@route('POST', '/api/editing/open', area='agent')
+def api_editing_open(h, m, b, qs):
+    """On the main computer itself: opens the bill's folder in File Explorer."""
+    if h.client_address[0] not in ('127.0.0.1', '::1'):
+        raise ValueError('open the folder from File Explorer on this computer')
+    from . import editors
+    o = q1('SELECT * FROM orders WHERE id=?', (int(b.get('order_id') or 0),))
+    if not o:
+        raise ValueError('no such order')
+    p = editors.folder('edited' if b.get('kind') == 'edited' else 'edit', editors.bill_folder(o))
+    os.makedirs(p, exist_ok=True)
+    os.startfile(p)
+    return {'ok': True}
 
 
 @route('GET', '/api/rev', auth=False)
@@ -557,12 +594,13 @@ def api_screen_start(h, m, b, qs):
     if len(re.sub(r'\D', '', phone)) < 10:
         raise ValueError('type your WhatsApp number')
     email = (b.get('email') or '').strip()[:120]           # optional (7 Dec 2026, the owner: "ask email but keep optional")
+    id_no = (b.get('id_no') or '').strip()[:40]             # optional (15 Dec 2026: name, ID, WhatsApp, email)
     if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
         raise ValueError('that email does not look right, or leave it empty')
     with tx() as c:
         token = next_counter(c, f'token:{today_s()}')
-        cur = c.execute("INSERT INTO sessions(station, name, phone, email, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?)",
-                        (sid, name, phone, email, token, 'shooting', now_s(), 'the customer'))
+        cur = c.execute("INSERT INTO sessions(station, name, phone, email, id_no, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?,?)",
+                        (sid, name, phone, email, id_no, token, 'shooting', now_s(), 'the customer'))
         new = cur.lastrowid
     watcher.switch_station(sid, new)
     event('customer', f'a customer started on station {sid} (number {token})', session_id=new)
@@ -1372,10 +1410,23 @@ def api_save_settings(h, m, b, qs):
                 if k in p:
                     p[k] = max(0 if k == 'photos' else 1, int(p.get(k) or 0))
         replace_settings_key('packages', pk)
-    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days')}
+    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders')}
+    if isinstance(rest.get('folders'), dict):
+        rest['folders'] = {'root': str(rest['folders'].get('root') or '').strip().strip('"')}
     if rest:
         save_settings(rest)
     return {'ok': True}
+
+
+@route('POST', '/api/folders/check', area='settings')
+def api_folders_check(h, m, b, qs):
+    """Settings, Studio folders: makes the five folders and says where they are."""
+    from . import editors
+    try:
+        root = editors.ensure()
+    except OSError as e:
+        raise ValueError(f'the shared folder could not be made: {e}')
+    return {'ok': True, 'root': root, 'folders': [editors.NAMES[k] for k in ('camera', 'edit', 'edited', 'print', 'bank')]}
 
 
 @route('GET', '/api/printers', area='settings')
@@ -1445,14 +1496,18 @@ def api_connections(h, m, b, qs):
     rows = []
     a = by.get('Editing agent') or {}
     rows.append({'key': 'agent', 'name': 'Your agent', 'ok': bool(a.get('ok')), 'text': a.get('text') or '', 'go': 'Sign in'})
-    ls = studio.status() if st['editing'].get('look') == 'studio' else {}
-    rows.append({'key': 'gemini', 'name': 'Gemini (backgrounds)', 'ok': bool(ls.get('gemini')), 'text': 'connected' if ls.get('gemini') else 'not connected', 'go': 'Connect', 'sec': 'Gemini'})
+    from . import editors
+    fr = editors.root()
+    rows.append({'key': 'folders', 'name': 'Studio folders', 'ok': os.path.isdir(os.path.join(fr, editors.NAMES['edited'])), 'text': fr, 'go': 'Set up', 'sec': 'Studio folders'})
     upi = st['billing'].get('upi_id') or ''
     rows.append({'key': 'upi', 'name': 'UPI QR on the Pay step', 'ok': bool(upi), 'text': upi or 'no UPI id yet', 'go': 'Add UPI id', 'sec': 'Billing'})
     for name, sec, go in (('Printer', 'Printing', 'Choose'), ('WhatsApp', 'WhatsApp', 'Set up'), ('Email', 'Email', 'Set up')):
         c = by.get(name) or {}
         ok = bool(c.get('ok')) and not (name == 'Email' and (c.get('text') or '') == 'off')
-        rows.append({'key': name.lower(), 'name': name, 'ok': ok, 'text': c.get('text') or '', 'go': go, 'sec': sec})
+        text = c.get('text') or ''
+        if name == 'WhatsApp' and st['whatsapp'].get('mode') != 'cloud':      # the staff button is not automatic
+            ok, text = False, 'staff press Send for each customer; sending by itself needs WhatsApp Business (Meta) set up below'
+        rows.append({'key': name.lower(), 'name': name, 'ok': ok, 'text': text, 'go': go, 'sec': sec})
     cams = [c for n, c in by.items() if n.startswith('Camera folder')]
     rows.append({'key': 'camera', 'name': 'Camera folder', 'ok': bool(cams) and all(c['ok'] for c in cams),
                  'text': '; '.join(c['text'] for c in cams) or 'no station', 'go': 'Set up', 'sec': 'Cameras'})

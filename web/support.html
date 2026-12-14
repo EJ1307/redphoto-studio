@@ -59,7 +59,7 @@ function drawTo() {
 function label(m) {
   if (m.side === 'owner') return [h('b', {}, m.who || 'Red Dot'), m.to_agent ? 'to your agent' : null];
   if (m.role === 'agent') return [h('b', {}, 'Your agent'), m.kind === 'issue' ? h('span', { class: 'tag' }, 'Problem found') : null];
-  if (m.role === 'app') return [h('b', {}, 'RedPhoto Studio'), m.kind === 'issue' ? h('span', { class: 'tag' }, 'Problem found') : null];
+  if (m.role === 'app') return [h('b', {}, 'Paramount Studios'), m.kind === 'issue' ? h('span', { class: 'tag' }, 'Problem found') : null];
   return [h('b', {}, m.who || 'Staff'), m.to_agent ? 'to your agent' : 'to Red Dot'];
 }
 function bubble(m, me) {

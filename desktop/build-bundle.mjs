@@ -32,11 +32,11 @@ fs.mkdirSync(OUT, { recursive: true });
 
 if (want('app')) {
   const A = fresh(path.join(OUT, 'app'));
-  for (const f of ['server.py', 'app', 'web', 'engine', 'config', 'models', 'README.md', 'requirements.txt']) copy(path.join(ROOT, f), path.join(A, f));
+  // 15 Dec 2026: the automatic editor (archive/ai-editing) is not part of the app any more: the studio's editors edit
+  for (const f of ['server.py', 'app', 'web', 'config', 'models', 'README.md', 'requirements.txt']) copy(path.join(ROOT, f), path.join(A, f));
   fs.mkdirSync(path.join(A, 'tools'), { recursive: true });
   for (const f of ['print_image.ps1', 'reset_owner_pin.py', 'install_startup.ps1']) fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(A, 'tools', f));
-  if (!fs.existsSync(path.join(A, 'engine', 'vendor', 'photocraft', 'photocraft-cli.exe'))) say('app: WARNING PhotoCraft is missing (engine/vendor/photocraft): the simpler fill will be used');
-  for (const m of ['models', path.join('engine', 'models')]) if (!fs.existsSync(path.join(A, m, 'face_detection_yunet_2023mar.onnx'))) throw new Error('the face model is missing in ' + m);
+  if (!fs.existsSync(path.join(A, 'models', 'face_detection_yunet_2023mar.onnx'))) throw new Error('the face model is missing in models');
   say('app:', sizeOf(A));
 }
 
@@ -95,11 +95,6 @@ if (want('rembg')) {
   const src = [path.join(home, 'models', 'isnet-general-use', 'isnet-general-use.onnx'), path.join(os.homedir(), '.u2net', 'isnet-general-use.onnx')].find(f => fs.existsSync(f));
   if (!src) throw new Error('the cut-out model isnet-general-use.onnx is not on this computer');
   fs.copyFileSync(src, path.join(R, 'isnet-general-use.onnx'));
-  // the people's cut-out for Gemini's new background (engine/cutout_people.py): it keeps whole dresses and saris
-  const RB = fresh(path.join(OUT, 'rembg', 'models', 'birefnet-general-lite'));
-  const srcB = path.join(home, 'models', 'birefnet-general-lite', 'birefnet-general-lite.onnx');
-  if (!fs.existsSync(srcB)) throw new Error('the cut-out model birefnet-general-lite.onnx is not on this computer');
-  fs.copyFileSync(srcB, path.join(RB, 'birefnet-general-lite.onnx'));
   say('rembg:', sizeOf(path.join(OUT, 'rembg')));
 }
 

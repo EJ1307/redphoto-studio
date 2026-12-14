@@ -26,7 +26,7 @@ AREAS = {
 }
 HOMES = {'today': '/', 'desk': '/desk', 'cashier': '/cashier', 'agent': '/agent', 'pickup': '/pickup', 'screen': '/screen'}
 # a computer's job in the studio (7 Dec 2026, the owner: three PCs linked, the job of each switched at once from Admin)
-JOBS = {'screen': 'Customer screen', 'cashier': 'Cashier', 'desk': 'Photos (adds the photos)', '': 'Admin only'}
+JOBS = {'screen': 'Customer screen', 'cashier': 'Cashier', 'desk': 'Photos (adds the photos)', 'agent': 'Editor', 'pickup': 'Printing and pickup', '': 'Admin only'}
 SIGN_IN_DAYS = 14
 ONLINE_SECONDS = 25
 
