@@ -64,7 +64,7 @@
   .cmp { display: flex; flex-direction: column; gap: 26px; }
   .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   .pair figure { margin: 0; position: relative; background: var(--sunken); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
-  .pair img { width: 100%; max-height: 72vh; object-fit: contain; display: block; background: #fff; }
+  .pair img { width: 100%; max-height: calc(100vh - 300px); object-fit: contain; display: block; background: #fff; }
   .pair figcaption { position: absolute; left: 14px; top: 14px; padding: 6px 14px; border-radius: 99px; background: rgba(29, 29, 27, .72); color: #fff; font-size: 15px; }
   .pair figcaption.after { background: var(--brand); }
   .ask { padding: 18px 22px; border-radius: 14px; background: #fff6e5; border: 1px solid #f3d9a4; display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }

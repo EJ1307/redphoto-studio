@@ -81,9 +81,9 @@ def _pkg_label(p):
         spec = PASSPORT_SPECS.get(p.get('spec', '35x45'), (0, 0, 'Passport'))[2]
         return f"{spec}, {p.get('sheets', 1)} sheet{'s' if int(p.get('sheets', 1)) > 1 else ''}" + (', digital copy' if p.get('digital') else '')
     if p.get('kind') == 'digital':
-        return f"{p.get('photos')} edited photos, digital"
+        return f"{p.get('photos')} edited photo{'' if int(p.get('photos') or 0) == 1 else 's'}, digital"
     extra = f", {p.get('copies')} copies each" if int(p.get('copies') or 1) > 1 else ''
-    return f"{p.get('photos')} photos, {p.get('print_size')} prints{extra}" + (' + digital' if p.get('digital') else '')
+    return f"{p.get('photos')} photo{'' if int(p.get('photos') or 0) == 1 else 's'}, {p.get('print_size')} prints{extra}" + (' + digital' if p.get('digital') else '')
 
 
 def pkg_json(p):
