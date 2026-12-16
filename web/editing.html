@@ -26,7 +26,7 @@
 </head>
 <body>
 <main class="page">
-  <div class="head"><div><h1>Editing</h1><p class="muted">Open the bill's folder in <b>2 To edit</b>, edit, and save into the same bill's folder in <b>3 Edited</b>. The customer sees it at once.</p></div></div>
+  <div class="head"><div><h1>Editing</h1></div></div>
   <div id="root"></div>
   <div class="jobs" id="jobs"></div>
 </main>
@@ -41,8 +41,8 @@ const pathRow = (label, p, kind, o) => h('div', { class: 'path' }, h('b', {}, la
 async function load() {
   const d = await api('/api/editing');
   document.getElementById('root').replaceChildren(h('div', { class: 'root' },
-    h('div', {}, 'Open the photos from ', h('b', {}, '2 To edit'), ', edit, and save into the same bill\u2019s folder in ', h('b', {}, '3 Edited'), '. The customer sees it at once.'),
-    h('div', { class: 'small', style: { marginTop: '6px' } }, 'Studio folders: ', h('b', {}, d.root), d.network ? h('span', {}, '   \u00b7   from other computers: ', h('b', {}, d.network)) : null)));
+    d.same ? h('div', {}, 'Open the bill\u2019s folder in ', h('b', {}, d.edit), ', edit, and save over the photo. The customer sees it at once.')
+      : h('div', {}, 'Open the bill\u2019s folder in ', h('b', {}, d.edit), ', edit, and save into ', h('b', {}, d.edited), '. The customer sees it at once.')));
   document.getElementById('jobs').replaceChildren(...(d.orders.length ? d.orders.map(o => h('div', { class: 'job' },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
     h('div', { style: { minWidth: 0 } },

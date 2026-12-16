@@ -523,6 +523,17 @@ def main():
         check('9 WhatsApp template carries the photo, and no bill number', msgs and msgs[0]['json']['template']['components'][0]['parameters'][0]['image']['id'].startswith('media-')
               and bill not in json.dumps(msgs[0]['json']))
 
+        # the studio's own folder names (16 Dec 2026): a job moves to another folder at once; mistakes are refused
+        other = os.path.join(home, 'EDITING WORK')
+        os.makedirs(other, exist_ok=True)
+        was = app.j('/api/folders/check', {})
+        ch = app.j('/api/folders/choose', {'kind': 'edit', 'path': other})
+        check('folders: a job can use a folder with any name', next(r for r in ch['rows'] if r['kind'] == 'edit')['path'] == os.path.normpath(other) and len(was['rows']) == 5)
+        check('folders: a folder that is not there, or already has another job, is refused',
+              app.post('/api/folders/choose', {'kind': 'bank', 'path': other + ' X'}).status_code == 400 and app.post('/api/folders/choose', {'kind': 'bank', 'path': other}).status_code == 400)
+        bk = app.j('/api/folders/choose', {'kind': 'edit', 'path': ''})
+        check('folders: and back to the usual one', next(r for r in bk['rows'] if r['kind'] == 'edit')['name'] == '2 To edit')
+
         # 10 given
         check('order shows at pickup', any(x['id'] == oid for x in app.j('/api/orders?view=pickup')['orders']))
         app.j(f'/api/orders/{oid}/given', {})

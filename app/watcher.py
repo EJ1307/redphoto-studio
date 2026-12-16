@@ -28,12 +28,13 @@ class Watcher(threading.Thread):
 
     def run(self):
         while not self.stop.is_set():
+            t = time.time()
             for stn in settings()['stations']:
                 try:
                     self.scan(stn)
                 except Exception:
                     log.exception('watcher scan of station %s failed', stn.get('id'))
-            self.stop.wait(1.0)
+            self.stop.wait(max(1.0, min(10.0, 2 * (time.time() - t))))      # a big folder on the network: no hammering
 
     def scan(self, stn):
         folder = stn.get('hot_folder')
@@ -51,10 +52,10 @@ class Watcher(threading.Thread):
         fkey = os.path.normcase(os.path.abspath(folder))
         first = fkey not in self.scanned          # first look at this folder: old files are not new shots
         cutoff = time.time() - 30 * 60
-        row = q1('SELECT active_session FROM stations WHERE id=?', (sid,))
-        active = row['active_session'] if row else None
+        from .editors import _key, not_for
+        skip = not_for('camera')                  # the finished, print and bank folders, when they lie inside this one
         for root, dirs, files in os.walk(folder):
-            dirs[:] = [d for d in dirs if not d.startswith('.')]
+            dirs[:] = [d for d in dirs if not d.startswith('.') and _key(os.path.join(root, d)) not in skip]
             for fn in files:
                 p = os.path.join(root, fn)
                 if p in self.done or fn.startswith('.') or fn.lower().endswith(SKIP) or not imaging.is_photo(fn):
@@ -66,7 +67,8 @@ class Watcher(threading.Thread):
                 if first and stt.st_mtime < cutoff:
                     self.done.add(p)                 # old files already in the folder when it was first watched
                     continue
-                self.owner.setdefault(p, active)     # the shot belongs to whoever was on the station when it appeared
+                if p not in self.owner:              # the shot belongs to whoever is on the station as it appears, asked now:
+                    self.owner[p] = active_session(sid)      # a long look may have begun before this customer did
                 key = (stt.st_size, stt.st_mtime_ns)
                 prev = self.seen.get(p)
                 if not prev or prev[:2] != key:

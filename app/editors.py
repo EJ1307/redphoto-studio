@@ -11,6 +11,10 @@ The shared folder (Settings, Studio folders; on the main computer, shared on the
     4 Print      the print files of every order, one folder per bill, for the person at the printer
     5 Bank       every customer: their details and their finished photos, one folder per customer
 
+The studio's own folders can have any names, anywhere (16 Dec 2026, the owner: "the names of the folders is totally
+different ... I will tell you which folder is which"): Settings, Studio folders points each job at a folder (choose()),
+used from that moment, open orders included. The names above are only for jobs nobody has pointed anywhere.
+
 Nothing here edits a photo. A file is taken only once it has stopped growing (the editor's save is finished).
 """
 import os
@@ -22,7 +26,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from .common import HOME, bump, event, jl, log, now_s, q, q1, session_dir, settings, x
+from .common import HOME, SETTINGS_FILE, bump, event, jl, jload, log, now_s, q, q1, save_settings, session_dir, settings, x
 
 NAMES = {'camera': '1 Camera', 'edit': '2 To edit', 'edited': '3 Edited', 'print': '4 Print', 'bank': '5 Bank'}
 PICS = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.heic', '.bmp')
@@ -39,8 +43,128 @@ def root():
     return os.path.normpath((settings().get('folders') or {}).get('root') or default_root())
 
 
+def place(kind):
+    """The folder of one job: the one chosen in Settings, or the usual name in the shared folder."""
+    st = settings()
+    if kind == 'camera':
+        return os.path.normpath(st['stations'][0].get('hot_folder') or os.path.join(root(), NAMES[kind]))
+    own = str((st.get('folders') or {}).get(kind) or '').strip()
+    return os.path.normpath(own) if own else os.path.join(root(), NAMES[kind])
+
+
+def label(kind):
+    """What the staff call it: the folder's own name on the drive."""
+    p = place(kind)
+    return os.path.basename(p) or p
+
+
 def folder(kind, *parts):
-    return os.path.join(root(), NAMES[kind], *parts)
+    return os.path.join(place(kind), *parts)
+
+
+_ids = {}                        # path: the folder's own identity on its drive, the same however it is reached
+
+
+def _key(p):
+    """What folder this really is: C:\\Photos on the main computer and \\\\PC\\Photos over the network are one folder."""
+    n = os.path.normcase(os.path.abspath(p))
+    if n not in _ids:
+        try:
+            s = os.stat(n)
+            if not s.st_ino:
+                return n
+            _ids[n] = (s.st_dev, s.st_ino)
+        except OSError:
+            return n                                     # not there now: asked again next time
+        if len(_ids) > 50000:
+            _ids.clear()
+            return (s.st_dev, s.st_ino)
+    return _ids[n]
+
+
+def same_folder():
+    """The editors save over the photos where they opened them (one folder for both jobs)."""
+    return _key(place('edit')) == _key(place('edited'))
+
+
+def not_for(kind):
+    """The folders of the other jobs, and those that had a job before: a look through this one leaves them out, or a
+    finished photo would come in as a new camera photo. A chosen folder is never left out of its own look."""
+    past = (settings().get('folders') or {}).get('past') or []
+    return {_key(p) for p in [place(o) for o in NAMES if o != kind] + past} - {_key(place(kind))}
+
+
+WHAT = {'camera': 'New photos from the camera', 'edit': 'Photos to edit', 'edited': 'Finished photos', 'print': 'Photos to print', 'bank': 'Photo bank'}
+
+
+def choose(kind, path):
+    """Points one job at a folder that is already there, from this moment. The orders with the editors move along."""
+    if kind not in NAMES:
+        raise ValueError('which folder is this for?')
+    path = str(path or '').strip().strip('"')
+    if path:
+        path = os.path.normpath(path)
+        if not os.path.isabs(path):
+            raise ValueError('choose the folder, or paste its whole address')
+        if not os.path.isdir(path):
+            raise ValueError(f'there is no folder {path} that this computer can open')
+        for other in NAMES:
+            if other != kind and _key(place(other)) == _key(path) and {kind, other} not in ({'edit', 'edited'}, {'print', 'bank'}):
+                raise ValueError(f'{path} is already used for: {WHAT[other]}')
+        if kind != 'camera':
+            probe = os.path.join(path, f'.paramount-{os.getpid()}.tmp')
+            try:
+                with open(probe, 'w') as f:
+                    f.write('ok')
+                os.remove(probe)
+            except OSError:
+                raise ValueError(f'this computer may look into {path} but not save there: allow saving when you share it')
+    from .common import replace_settings_key
+    was = place(kind)
+    if kind != 'camera' and os.path.isdir(was):          # what lies there is the app's own work, never new photos
+        fo = dict((jload(SETTINGS_FILE, {}) or {}).get('folders') or {})
+        fo['past'] = [p for p in fo.get('past') or [] if _key(p) != _key(was)][-30:] + [was]
+        replace_settings_key('folders', fo)
+    if kind == 'camera':
+        sts = settings()['stations']
+        sts[0]['hot_folder'] = path or os.path.join(root(), NAMES['camera'], 'Studio 1')
+        replace_settings_key('stations', sts)
+    else:
+        save_settings({'folders': {kind: path}})
+    _again()
+    event('settings', f'folder changed: {WHAT[kind].lower()}')
+
+
+def choose_names(pattern):
+    """How each customer's own folder is named: {bill} {name} {phone} {date}, a \\ makes a folder inside a folder."""
+    pattern = re.sub(r'[\\/]+', r'\\', str(pattern or '').strip()).strip('\\')
+    if '{bill}' not in pattern:
+        raise ValueError('keep the bill number in the folder name, so two customers never share a folder')
+    if set(re.findall(r'\{(.*?)\}', pattern)) - {'bill', 'name', 'phone', 'date'}:
+        raise ValueError('only {bill}, {name}, {phone} and {date} can be used')
+    save_settings({'folders': {'customer': pattern}})
+    _again()
+
+
+def _again():
+    """Open orders are handed over again, into the folders as they are now."""
+    for o in q("SELECT * FROM orders WHERE status='editing' ORDER BY id"):
+        if q1("SELECT id FROM edits WHERE order_id=? AND source='editor' AND (edited IS NULL OR edited='')", (o['id'],)):
+            try:
+                hand_over(o)
+            except Exception as e:
+                log.error('editors: bill %s could not move to the new folder: %s', o['bill_no'] or o['id'], e)
+
+
+def view():
+    """Settings, Studio folders: each job, its folder, and whether this computer can open it."""
+    own = settings().get('folders') or {}
+    rows = []
+    for k in NAMES:
+        p = place(k)
+        rows.append({'kind': k, 'what': WHAT[k], 'path': p, 'name': label(k), 'ok': os.path.isdir(p),
+                     'own': bool(own.get(k)) if k != 'camera' else False})
+    return {'rows': rows, 'customer': own.get('customer') or '{bill} {name}'}
 
 
 README = """Paramount Studios: the studio's shared folders.
@@ -59,10 +183,15 @@ Do not rename or move the bill folders while an order is open.
 def ensure():
     """The five folders (and a short note) in the shared folder. Returns the root, or raises with the reason."""
     r = root()
-    for n in NAMES.values():
-        os.makedirs(os.path.join(r, n), exist_ok=True)
+    own = settings().get('folders') or {}
+    usual = [k for k in NAMES if not own.get(k) and (k != 'camera' or os.path.normcase(place(k)).startswith(os.path.normcase(r)))]
+    for k in usual:
+        os.makedirs(place(k), exist_ok=True)
+    for k in NAMES:                                      # a chosen folder is never made: a typing mistake would show
+        if k not in usual and k != 'camera' and not os.path.isdir(place(k)):
+            raise OSError(f'the folder {place(k)} cannot be opened')
     note = os.path.join(r, 'READ ME.txt')
-    if not os.path.exists(note):
+    if len(usual) == len(NAMES) and not os.path.exists(note):
         with open(note, 'w', encoding='utf-8') as f:
             f.write(README)
     return r
@@ -75,7 +204,10 @@ def _safe(text, n=60):
 
 def bill_folder(o, s=None):
     s = s or q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
-    return _safe(f"{o['bill_no'] or 'Order ' + str(o['id'])} {s.get('name') or ''}", 80)
+    have = {'bill': o['bill_no'] or 'Order ' + str(o['id']), 'name': s.get('name') or '', 'date': (o['paid_at'] or now_s())[:10],
+            'phone': re.sub(r'[^0-9]', '', s.get('phone') or '')}
+    pattern = (settings().get('folders') or {}).get('customer') or '{bill} {name}'
+    return os.path.join(*[_safe(re.sub(r'\{(\w+)\}', lambda m: have.get(m.group(1), ''), part), 80) for part in pattern.split('\\')])
 
 
 def _order_note(o, s, photos):
@@ -114,7 +246,7 @@ def hand_over(o):
               "VALUES(?,?,?,?,?,?,?,?,?,0,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s()))
     with open(os.path.join(dest, 'ORDER.txt'), 'w', encoding='utf-8') as f:
         f.write(_order_note(o, s, photos))
-    event('to edit', f'{len(photos)} photo(s) in {NAMES["edit"]}, waiting for the editor', o['id'])   # no names: the tracker sees these
+    event('to edit', f'{len(photos)} photo(s) in the to edit folder, waiting for the editor', o['id'])   # no names: the tracker sees these
     return dest
 
 
@@ -124,16 +256,60 @@ def _stem(n):
     return s.strip()
 
 
-def _ready_files(path):
-    """Picture files in a folder that have stopped growing since the last look."""
-    out = []
+def _recent(since):
+    """Every picture in the finished folder, in folders touched since then (the editors may save beside, or make their
+    own folders): a drive full of old years is not read through."""
+    base, skip, out = place('edited'), not_for('edited'), []
+    for d, dirs, files in os.walk(base):
+        deep = os.path.relpath(d, base).count(os.sep) + (d != base)
+        keep = []
+        for n in dirs:
+            f = os.path.join(d, n)
+            try:
+                if not n.startswith('.') and deep < 4 and _key(f) not in skip and os.stat(f).st_mtime >= since:
+                    keep.append(n)
+            except OSError:
+                pass
+        dirs[:] = keep
+        out += [os.path.join(d, n) for n in files if n.lower().endswith(PICS)]
+    return out
+
+
+def _files_for(o, photos, recent, stems):
+    """The editor's files of one bill: in its own folder, in any folder with the bill number in its name, or loose with
+    the camera's own file name (when only one open order has a photo of that name)."""
+    own, out = folder('edited', bill_folder(o)), []
     try:
-        names = os.listdir(path)
+        out = [os.path.join(own, n) for n in sorted(os.listdir(own)) if n.lower().endswith(PICS)]
     except OSError:
-        return out
-    for n in sorted(names):
-        f = os.path.join(path, n)
-        if not n.lower().endswith(PICS) or not os.path.isfile(f):
+        pass
+    bill = re.compile(r'(?<![0-9a-z])' + re.escape(str(o['bill_no'] or '-')) + r'(?![0-9a-z])', re.I)
+    mine = {_stem(p['orig']) for p in photos} | {_stem(p['name'] or '') for p in photos}
+    base, paid = place('edited'), time.mktime(time.strptime(str(o['paid_at'] or now_s())[:19].replace('T', ' '), '%Y-%m-%d %H:%M:%S')) - 60
+    for f in sorted(recent):
+        if f in out:
+            continue
+        s = _stem(f)
+        if bill.search(os.path.relpath(f, base)):
+            out.append(f)
+        elif s in mine and stems.get(s) == 1:
+            try:
+                fs = os.stat(f)                              # a copied file keeps its old date, but came here just now
+                if max(fs.st_mtime, fs.st_ctime) >= paid:
+                    out.append(f)
+            except OSError:
+                pass
+    if same_folder():                                        # still the camera's photo, waiting to be edited: not finished
+        sizes = {os.path.getsize(p['orig']) for p in photos if os.path.exists(p['orig'])}
+        out = [f for f in out if os.path.exists(f) and os.path.getsize(f) not in sizes]
+    return _ready_files(out)
+
+
+def _ready_files(paths):
+    """Those of these picture files that have stopped growing since the last look."""
+    out = []
+    for f in paths:
+        if not os.path.isfile(f):
             continue
         try:
             st = os.stat(f)
@@ -197,15 +373,21 @@ def scan():
         return 0
     try:
         took = 0
-        for o in q("SELECT * FROM orders WHERE status IN ('editing','review') ORDER BY id"):
+        waiting = q("SELECT * FROM orders WHERE status IN ('editing','review') ORDER BY id")
+        recent, stems = _recent(time.time() - 2 * 86400) if waiting else [], {}
+        for o in waiting:
+            for pid in jl(o['photo_ids'], []):
+                s = _stem((q1('SELECT orig FROM photos WHERE id=?', (pid,)) or {}).get('orig') or '')
+                stems[s] = stems.get(s, 0) + 1
+        for o in waiting:
             rows = {e['photo_id']: e for e in q('SELECT * FROM edits WHERE order_id=?', (o['id'],))}
             if not rows or all(e['source'] != 'editor' for e in rows.values()):
                 continue
-            files = _ready_files(folder('edited', bill_folder(o)))
-            if not files:
-                continue
             photos = [q1('SELECT * FROM photos WHERE id=?', (pid,)) for pid in jl(o['photo_ids'], [])]
             photos = [p for p in photos if p]
+            files = _files_for(o, photos, recent, stems)
+            if not files:
+                continue
             by_stem = {}
             for f, mt in files:
                 by_stem.setdefault(_stem(f), (f, mt))
@@ -282,7 +464,7 @@ def bank_save(o, files=None):
         visits.append(line)
     with open(card, 'w', encoding='utf-8') as f:
         f.write(head + '\n'.join(visits) + '\n')
-    event('bank', f'{n} photo(s) and the customer\'s details saved in {NAMES["bank"]}', o['id'])
+    event('bank', f'{n} photo(s) and the customer\'s details saved in the bank', o['id'])
     return visit
 
 

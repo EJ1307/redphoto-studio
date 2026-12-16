@@ -21,6 +21,22 @@
   @media (max-width: 700px) { .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .savebar { position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--panel) 30%); display: flex; justify-content: flex-end; gap: 10px; }
   .checks .item { cursor: default; }
+  .fold { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+  .fold:first-child { border-top: 0; padding-top: 0; }
+  .fold .what { color: var(--text-2); }
+  .fold .where { min-width: 0; display: grid; gap: 2px; }
+  .fold .where b { font-weight: 500; font-size: var(--t-md); overflow-wrap: anywhere; }
+  .fold .where span { color: var(--text-3); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fold.bad .where span { color: var(--s-failed); white-space: normal; }
+  .picker { width: 100%; min-width: 0; }
+  .picker input { width: 100%; }
+  .plist { height: min(340px, 44vh); overflow: auto; border: 1px solid var(--line-2); }
+  .plist button { display: block; width: 100%; text-align: left; padding: 12px 14px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font-size: var(--t); cursor: pointer; }
+  .plist button:hover { background: var(--hover); }
+  .plist .up { color: var(--brand); position: sticky; top: 0; background: var(--panel); }
+  .plist .none { padding: 14px; color: var(--text-3); }
+  .perr { color: var(--s-failed); min-height: 20px; font-size: var(--t-sm); }
+  @media (max-width: 700px) { .fold { grid-template-columns: minmax(0, 1fr) auto; } .fold .what { grid-column: 1 / -1; } }
 </style>
 </head>
 <body>
@@ -84,13 +100,11 @@ function render() {
     sec('Cameras', 'One station per camera and screen. Point the camera’s tether software at the folder.',
       h('div', {}, st.stations.map((s, i) => h('div', { class: 'fields', style: { marginBottom: '10px' } },
         h('label', { class: 'f' }, h('span', {}, `Station ${s.id} name`), h('input', { type: 'text', 'data-st': 'name', 'data-i': i, value: s.name })),
-        h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
+        !i ? null : h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
         st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
-    sec('Studio folders', 'The shared folder every computer in the studio uses. Share it on the studio network from this computer (File Explorer: right click, Give access to). Inside: 1 Camera, 2 To edit, 3 Edited, 4 Print, 5 Bank.',
-      inp('folders.root', 'Shared folder (blank: C:\\Paramount Studios)'),
-      h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => SF.act(async () => { collect(); await save(true); const r = await api('/api/folders/check', {}); SF.dialog('Studio folders', h('div', { class: 'stack' }, h('div', {}, r.root), ...r.folders.map(f => h('div', { class: 'muted' }, '\u2713 ' + f))), close => [h('button', { class: 'btn primary', onclick: close }, 'Done')]); }) }, 'Make and check the folders'))),
-    sec('Editing', 'Your editors edit every photo: a paid order\u2019s photos go to 2 To edit, the editor saves into 3 Edited, and the customer sees it beside the original and presses Proceed.',
+    foldersSec(),
+    sec('Editing', 'Your editors edit every photo: a paid order\u2019s photos go to the folder for photos to edit, the editor saves into the folder for finished photos, and the customer sees before and after and presses Proceed.',
       h('div', { class: 'fields' }, inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] }),
         inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number'))),
     sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on.',
@@ -210,6 +224,50 @@ function learnSec() {
     h('div', { class: 'muted small' }, `${L.pairs} edit${L.pairs === 1 ? '' : 's'} kept, ${L.fresh} new. The look in use: ${L.learned ? 'learned from your edits' : 'the one it came with'}. ${last}`),
     h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: L.running || !L.pairs ? true : null, onclick: () => SF.act(async () => { st.look = (await api('/api/learning/run', {})).look; render(); }, 'Learning done') }, L.running ? 'Learning\u2026' : 'Learn now'),
       L.learned ? h('button', { class: 'btn flat sm', onclick: () => SF.act(async () => { st.look = (await api('/api/learning/undo', {})).look; render(); }, 'Put back') }, 'Undo the last change') : null));
+}
+
+// Studio folders (16 Dec 2026): each job's folder, any name, anywhere; a change works at once, without Save
+let fold = null;
+async function loadFolders() { fold = await api('/api/folders/check', {}); drawFolders(); }
+const NAMED = [['{bill} {name}', 'Bill number, then name'], ['{name} {bill}', 'Name, then bill number'], ['{bill}', 'Bill number only'],
+  ['{date}\\{bill} {name}', 'A folder for each day, then bill number and name']];
+function foldersSec() {
+  setTimeout(() => fold ? drawFolders() : loadFolders(), 0);
+  return sec('Studio folders', 'Which folder is used for what. Any name, on this computer or the studio network. A change works at once.', h('div', { id: 'folds' }));
+}
+function drawFolders() {
+  const box = document.getElementById('folds');
+  if (!box || !fold) return;
+  const set = async body => { const d = await api('/api/folders/choose', body); fold = d; st.stations = d.stations; drawFolders(); };
+  const names = NAMED.some(n => n[0] === fold.customer) ? NAMED : NAMED.concat([[fold.customer, fold.customer]]);
+  box.replaceChildren(
+    ...fold.rows.map(f => h('div', { class: 'fold' + (f.ok ? '' : ' bad') },
+      h('div', { class: 'what' }, f.what),
+      h('div', { class: 'where' }, h('b', {}, f.name), h('span', { title: f.path }, f.ok ? f.path : 'Cannot open ' + f.path)),
+      h('button', { class: 'btn', onclick: () => pickFolder(f, set) }, 'Change'))),
+    h('label', { class: 'f', style: { marginTop: '18px', maxWidth: '460px' } }, h('span', {}, 'Name of each customer\u2019s folder'),
+      h('select', { onchange: e => SF.act(() => set({ customer: e.target.value }), 'Changed') }, names.map(([v, t]) => h('option', { value: v, selected: v === fold.customer ? true : null }, t)))));
+}
+function pickFolder(f, set) {
+  let at = '';
+  const list = h('div', { class: 'plist' }), addr = h('input', { type: 'text', placeholder: 'Paste a folder address here' }), err = h('div', { class: 'perr' });
+  const go = async path => {
+    err.textContent = '';
+    try {
+      const d = await api('/api/folders/look', { path });
+      at = d.path; addr.value = d.path; list.scrollTop = 0;
+      list.replaceChildren(...[d.up !== null ? h('button', { class: 'up', onclick: () => go(d.up) }, 'Back') : null,
+        ...d.folders.map(x => h('button', { onclick: () => go(x.path) }, x.name)), d.folders.length ? null : h('div', { class: 'none' }, 'No folders inside')].filter(Boolean));
+    } catch (e) { err.textContent = e.message; }
+  };
+  addr.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(addr.value); } });
+  SF.dialog(f.what, h('div', { class: 'stack picker' }, addr, list, err), close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      err.textContent = '';
+      if (!addr.value.trim()) { err.textContent = 'Open the folder first'; return; }
+      try { await set({ kind: f.kind, path: addr.value }); close(); SF.toast('Changed'); } catch (e) { err.textContent = e.message; }
+    } }, 'Use this folder')]);
+  go(f.ok ? f.path : '').then(() => { if (err.textContent) go(''); });
 }
 
 function collect() {

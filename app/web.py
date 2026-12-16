@@ -212,11 +212,6 @@ def job_url(device):
 def api_editing(h, m, b, qs):
     """The editors' list (15 Dec 2026): every order waiting on them or on the customer's Proceed, with its folders."""
     from . import editors
-    root = editors.root()
-    host = socket.gethostname()
-    network = ''
-    if len(root) > 2 and root[1] == ':' and not root.startswith('\\\\'):
-        network = f"\\\\{host}\\{os.path.basename(root.rstrip(chr(92)))}"
     out = []
     for o in q("SELECT * FROM orders WHERE status IN ('editing','review') ORDER BY paid_at, id"):
         s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -227,7 +222,7 @@ def api_editing(h, m, b, qs):
                     'n': len(ids), 'done': done, 'package': jl(o['package'], {}).get('name') or '', 'paid_at': o['paid_at'], 'waiting': True,
                     'cover': f'/media/p/{ids[0]}/thumb' if ids else None,
                     'to_edit': editors.folder('edit', name), 'edited': editors.folder('edited', name)})
-    return {'root': root, 'network': network, 'orders': out}
+    return {'edit': editors.label('edit'), 'edited': editors.label('edited'), 'same': editors.same_folder(), 'orders': out}
 
 
 @route('POST', '/api/editing/open', area='agent')
@@ -1415,7 +1410,7 @@ def api_save_settings(h, m, b, qs):
         replace_settings_key('packages', pk)
     rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders')}
     if isinstance(rest.get('folders'), dict):
-        rest['folders'] = {'root': str(rest['folders'].get('root') or '').strip().strip('"')}
+        rest['folders'] = {'root': str(rest['folders'].get('root') or '').strip().strip('"')}      # the rest: /api/folders/choose
     if rest:
         save_settings(rest)
     return {'ok': True}
@@ -1423,13 +1418,41 @@ def api_save_settings(h, m, b, qs):
 
 @route('POST', '/api/folders/check', area='settings')
 def api_folders_check(h, m, b, qs):
-    """Settings, Studio folders: makes the five folders and says where they are."""
+    """Settings, Studio folders: which folder does which job, and whether each one opens."""
     from . import editors
     try:
-        root = editors.ensure()
-    except OSError as e:
-        raise ValueError(f'the shared folder could not be made: {e}')
-    return {'ok': True, 'root': root, 'folders': [editors.NAMES[k] for k in ('camera', 'edit', 'edited', 'print', 'bank')]}
+        editors.ensure()
+    except OSError:
+        pass                                             # the row says which one does not open
+    return editors.view()
+
+
+@route('POST', '/api/folders/choose', area='settings')
+def api_folders_choose(h, m, b, qs):
+    """One job gets a folder (blank path: back to the usual one), or the customers' folders get another name."""
+    from . import editors
+    if 'customer' in b:
+        editors.choose_names(b['customer'])
+    else:
+        editors.choose(b.get('kind'), b.get('path'))
+    return dict(editors.view(), stations=settings()['stations'])
+
+
+@route('POST', '/api/folders/look', area='settings')
+def api_folders_look(h, m, b, qs):
+    """The folder picker: the folders inside one folder of the main computer or the network, or its drives."""
+    path = str(b.get('path') or '').strip().strip('"')
+    if not path:
+        import string
+        return {'path': '', 'up': None, 'folders': [{'name': f'{d}:', 'path': f'{d}:\\'} for d in string.ascii_uppercase if os.path.isdir(f'{d}:\\')]}
+    path = os.path.normpath(path)
+    try:
+        with os.scandir(path) as it:
+            names = sorted((e.name for e in it if e.is_dir() and not e.name.startswith(('.', '$')) and e.name != 'System Volume Information'), key=str.lower)
+    except OSError:
+        raise ValueError(f'{path} cannot be opened from the main computer')
+    up = os.path.dirname(path)
+    return {'path': path, 'up': '' if up == path else up, 'folders': [{'name': n, 'path': os.path.join(path, n)} for n in names[:500]]}
 
 
 @route('GET', '/api/printers', area='settings')
@@ -1500,8 +1523,9 @@ def api_connections(h, m, b, qs):
     a = by.get('Editing agent') or {}
     rows.append({'key': 'agent', 'name': 'Your agent', 'ok': bool(a.get('ok')), 'text': a.get('text') or '', 'go': 'Sign in'})
     from . import editors
-    fr = editors.root()
-    rows.append({'key': 'folders', 'name': 'Studio folders', 'ok': os.path.isdir(os.path.join(fr, editors.NAMES['edited'])), 'text': fr, 'go': 'Set up', 'sec': 'Studio folders'})
+    fv = editors.view()['rows']
+    bad = [r['path'] for r in fv if not r['ok']]
+    rows.append({'key': 'folders', 'name': 'Studio folders', 'ok': not bad, 'text': 'cannot open ' + ', '.join(bad) if bad else ', '.join(r['name'] for r in fv), 'go': 'Set up', 'sec': 'Studio folders'})
     upi = st['billing'].get('upi_id') or ''
     rows.append({'key': 'upi', 'name': 'UPI QR on the Pay step', 'ok': bool(upi), 'text': upi or 'no UPI id yet', 'go': 'Add UPI id', 'sec': 'Billing'})
     for name, sec, go in (('Printer', 'Printing', 'Choose'), ('WhatsApp', 'WhatsApp', 'Set up'), ('Email', 'Email', 'Set up')):

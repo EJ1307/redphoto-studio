@@ -20,7 +20,13 @@ photo to the editor's frame (SIFT match), so the person is the same size in the 
 photo shows. The customer screen (a touch TV at the studio) shows one photo at a time, both pictures equal and as big
 as fits, upright or wide; touching one fills the screen and Before and After swap in place. WhatsApp says only "Thank
 you for choosing Paramount!" (no bill number, no name; the Cloud API template has a fixed body). No curves: app.css
-sets every radius to 0. The studio's real folder structure differs from ours: the owner will show it on their PC.
+sets every radius to 0. The studio's folders have their own names:
+Settings, Studio folders (editors.choose, /api/folders/choose) points each job at any folder, local or \\PC\share, live,
+open orders included; settings folders.edit/edited/print/bank, the camera is station 1's hot_folder, folders.customer is
+the name pattern of each bill's folder. Learned in the test: one folder reached as C:\ and as \\PC\ must count as one
+(editors._key, by the drive's own identity), folders once used stay out of the camera's look (folders.past), and the
+editor's file is found in the bill's folder, in any folder with the bill number in its name, or loose by file name.
+Studio: about 10 PCs on a LAN, 1 touchscreen, 1 cashier, the rest editing PCs that need no install.
 
 
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
