@@ -30,7 +30,7 @@ G = lambda a, s: cv2.GaussianBlur(a, (0, 0), max(.5, float(s)))
 def gf(I, p, r, eps):                                        # guided filter: smooths skin, never across an edge
     b = lambda z: cv2.blur(z, (2 * r + 1, 2 * r + 1)); mi, mp = b(I), b(p); a = (b(I * p) - mi * mp) / (b(I * I) - mi * mi + eps); return b(a) * I + b(mp - a * mi)
 
-def face(rgb, f, bright=.62, target=176., clean=1.0, acc=None):
+def face(rgb, f, goal=66., pull=.5, clean=1.0, acc=None):
     """rgb float32 full picture; edits it in place around one face. Returns the skin's light before and after."""
     H, W = rgb.shape[:2]; g0 = R.geometry(f, W, H); x, y, w, h = g0['box']; pad = .55
     x0, y0, x1, y1 = int(max(0, x - w * pad)), int(max(0, y - h * pad)), int(min(W, x + w * (1 + pad))), int(min(H, y + h * (1 + pad * 1.2)))
@@ -67,16 +67,17 @@ def face(rgb, f, bright=.62, target=176., clean=1.0, acc=None):
     # 3 skin evened: the middle scale (blotches, rings under the eyes) softened, the finest grain put back
     fine = L - G(L, ed * .011); r = max(3, int(ed * .075)); pure = np.clip(mk['pure'] * 1.25, 0, 1) * (1 - hair) * (.25 + .75 * inface)
     for v, e in ((L, 14.), (A, 10.), (B, 14.)): v += (G(gf(G(v, ed * .011), G(v, ed * .011), r, e), ed * .012) - G(v, ed * .011)) * pure * .85 * clean
-    L -= fine * pure * .38 * clean
+    L -= fine * pure * .25 * clean
     mid = np.zeros(skin.shape, np.float32)
     for e in (g['e1'], g['e2']): mid = np.maximum(mid, R.ellipse(skin.shape, (e[0], e[1] + ed * .28), (ed * .32, ed * .14), mk['tilt'], blur=ed * .06))
     far = G(L * skin, ed * .34) / (G(skin, ed * .34) + 1e-3); L += np.clip(far - G(L, ed * .06), 0, 12) * mid * np.clip(skin * 1.6, 0, 1) * .6
     # 4 light: big shadows on the face opened a little, then the whole face and neck raised together (never whitened: colour rises with it)
     mk2 = R.masks(lab8, g, 0, 0, neck=True); lm = G(mk2['skin_soft'].astype(np.float32), ed * .10)
     L += np.clip((med[0] - far) * .30, -3, 7) * np.clip(skin * 1.3, 0, 1) * (.35 + .65 * inface)
-    tgt = target / 2.55; up = float(np.clip((tgt - med[0]) * bright, 3, 19)); t = np.clip(L / 100, 0, 1)
+    up = float(np.clip((goal - med[0]) * pull, -7, 9)); t = np.clip(L / 100, 0, 1)      # halfway to the goal, up or down: people keep their own complexion
     cur = 4 * t * (1 - t); gain = up * (cur / max(.35, 4 * med[0] / 100 * (1 - med[0] / 100)))
-    L2 = L + gain * lm; c = 1 + (np.clip(L2, 1, 100) / np.clip(L, 8, 100) - 1) * .55
+    L2 = L + gain * lm; L2 -= np.clip(G(L2, ed * .05) - (med[0] + up + 7), 0, 30) * .45 * np.clip(lm, 0, 1) * (1 - hair)      # no shine, no glow
+    c = 1 + (np.clip(L2, 1, 100) / np.clip(L, 8, 100) - 1) * .55
     A, B = A * c, B * c; A -= np.clip(A - med[1] * 1.12, 0, 8) * np.clip(skin, 0, 1) * .35
     # grey shade on chin and jaw (shaved beard, shadow) takes the face's own skin colour; lips, eyes, moustache and beard stay
     mx, my = [np.mean([p[i] for p in f2['pts']['mouth']]) * d for i, d in ((0, ww), (1, hh))]
@@ -84,11 +85,11 @@ def face(rgb, f, bright=.62, target=176., clean=1.0, acc=None):
     ws = G(np.clip(lm, 0, 1) * (1 - lips) * (1 - np.clip(mk['eyes'].astype(np.float32) * 1.5, 0, 1)) * np.clip((L - med[0] + 24) / 10, 0, 1) * np.clip((B - 3) / 5, 0, 1), ed * .03)
     A += np.clip(med[1] * 1.05 - A, 0, 9) * ws * .6; B += np.clip(med[2] * 1.08 - B, 0, 12) * ws * .6
     # skin the hall light turned grey gets its warmth back
-    ww_ = np.clip(lm, 0, 1) * (1 - lips * .7) * (1 - hair); A += float(np.clip(12.5 - med[1], 0, 3.5)) * ww_; B += float(np.clip(18.5 - med[2], 0, 6)) * ww_
+    ww_ = np.clip(lm, 0, 1) * (1 - lips * .7) * (1 - hair); A += float(np.clip(12 - med[1], 0, 2.5)) * ww_; B += float(np.clip(16 - med[2], 0, 4)) * ww_
     # 5 eyes a touch clearer
-    ey = np.clip(G(mk['eyes'].astype(np.float32), ed * .03), 0, 1); L2 += (L2 - G(L2, ed * .045)) * ey * .22
+    ey = np.clip(G(mk['eyes'].astype(np.float32), ed * .03), 0, 1); L2 += (L2 - G(L2, ed * .045)) * ey * .10
     if acc is not None:
-        q = cv2.resize((gain * lm).astype(np.float32), (src.shape[1], src.shape[0]), interpolation=cv2.INTER_AREA); z = acc[y0:y1, x0:x1]; np.maximum(z, q, out=z)
+        q = cv2.resize((gain * lm).astype(np.float32), (src.shape[1], src.shape[0]), interpolation=cv2.INTER_AREA); z = acc[y0:y1, x0:x1]; z[:] = np.where(np.abs(q) > np.abs(z), q, z)
     o = np.clip(cv2.cvtColor(np.dstack([np.clip(L2, 0, 100), A, B]).astype(np.float32), cv2.COLOR_LAB2RGB) * 255, 0, 255)
     d = cv2.resize(o - big, (src.shape[1], src.shape[0]), interpolation=cv2.INTER_AREA)      # only the change goes back on the camera's pixels
     ew = np.ones(d.shape[:2], np.float32); b = max(3, int(min(ew.shape) * .05)); ew[:b] = ew[-b:] = 0; ew[:, :b] = ew[:, -b:] = 0; ew = G(ew, b / 2)

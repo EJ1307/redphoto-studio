@@ -71,7 +71,7 @@ def alpha(im, n, dbg=None):
     hol = cv2.connectedComponents((a < .5).astype(np.uint8))[1]; ins = (a < .9) & (hol != hol[5, W // 2]) & (cv2.dilate((hol == hol[5, W // 2]).astype(np.uint8), E(31)) == 0) & (yy < ry - 60)
     dk = cv2.morphologyEx((ins & (G(L, 2) < 15)).astype(np.uint8), cv2.MORPH_OPEN, E(9)); nn, lb, st, _ = cv2.connectedComponentsWithStats(dk); dk = np.array([0] + [int(q_[4] > 700) for q_ in st[1:]], np.uint8)[lb]; a = np.maximum(a, G(cv2.dilate(dk, E(5)).astype(np.float32), 1.2))
     for poly in GAPS(n):
-        if poly[0] in ('rail', 'paint', 'tone'): continue
+        if poly[0] in ('rail', 'paint'): continue
         if poly[0] == 'seat':
             m = np.zeros((H, W), np.uint8); cv2.fillPoly(m, [np.array(poly[1:], np.int32)], 1); m = cv2.morphologyEx((m & (A > 9) & (yy < ry + 9)).astype(np.uint8), cv2.MORPH_CLOSE, E(13)); m = cv2.morphologyEx(m, cv2.MORPH_OPEN, E(7)); a = np.maximum(a, G(m.astype(np.float32), 1.4)); a = np.where(np.abs(yy - ry + 70) < 85, cv2.morphologyEx(a.astype(np.float32), cv2.MORPH_CLOSE, E(7)), a); continue
         if poly[0] == 'keep':

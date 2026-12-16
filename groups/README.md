@@ -32,7 +32,6 @@ It is a tool the agent or an editor runs by hand. It is not part of the customer
 - `["keep", ...]`: the cut-out lost something that belongs (black trousers, the dark space between two people).
 - `["seat", ...]`: a red chair seat that dropped out between somebody's knees.
 - `["rail", [x, y], ...]`: points along the chairs' front rails, when the red seats or chair legs come out wrong.
-- `["tone", [46, 100]]`: a photo shot brighter than the rest (default 68 and 107): less light on faces, no extra colour.
 
 ## What the recipe does, and why
 
@@ -40,9 +39,14 @@ It is a tool the agent or an editor runs by hand. It is not part of the customer
   row close up (shoes, saris). One pass at full frame is too soft for an 8 ft print.
 - Chairs are found by colour (gold wood, red seats above the rail), never by the cut-out alone: it drops seats and legs.
   Legs are smoothed straight down, so the red carpet does not bite into them. Dark spaces between chairs stay dark.
-- Faces: spots healed from that person's own skin, thin lines lifted, shine and rings evened, light raised more on darker
-  faces, warmth back in skin the hall light turned grey. Necks, arms and hands get the light the face got. Nothing is
+- Faces: spots healed from that person's own skin, thin lines lifted, shine and rings evened, warmth back in skin the hall light turned grey. Necks, arms and hands get the light the face got. Nothing is
   generated: people must stay exactly themselves. Tilak, bindi, nose pins, moustache and beard stay.
+- Light: faces end near 65 on the 0 to 100 scale (`MIDDLE` and `GOAL` in finish.py), halfway from where the camera had them,
+  so a bright photo is dimmed and a dark one lifted, and people keep their own complexion. Round one had them at 71 to 81
+  with more colour and shine, and the owner said: "excessive brightness. Reduce the face brightness and glow by a bit". The
+  school's own reference sits at 56. Measure the reference first, "bright" means clear, never glowing.
+- Size: the owner asked for everyone bigger. The group fills 98 percent of the width, or the height up to the header.
+  The people are laid over the header, so the logo's white box never trims a tall boy's hair.
 - Healing stays inside the face. When it reached the jaw it rubbed out the jawline and left grey smudges.
 - A face found with a score under 0.88 is a pair of hands. Leave it alone.
 - White above, a red carpet from just behind the back legs of the chairs, soft shadows under shoes, saris and legs.
