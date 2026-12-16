@@ -5,7 +5,7 @@ WhatsApp modes (Settings > WhatsApp):
   customer's number and a ready message, and opens the order's photo folder so staff drag the photos in.
 - cloud: the official WhatsApp Cloud API sends an approved template with each photo as its picture. Needs the
   studio's own WhatsApp Business account, a verified number, an access token and an approved template with an IMAGE
-  header and three body values (name, studio, bill number). With "dry_run" on, nothing leaves the PC: the requests
+  header and a fixed text (the thank you, no values). With "dry_run" on, nothing leaves the PC: the requests
   are written to the outbox folder.
 - off.
 """
@@ -43,9 +43,10 @@ def normalise_phone(phone, cc=None):
 
 
 def message_text(order, session):
-    st = settings()
-    return (f"Hi {session.get('name') or 'there'}, here are your photos. Bill {order['bill_no']}. "
-            f"Thank you for choosing {st['studio']['name']}!")
+    """Only the thank you (16 Dec 2026, the owner: "no need for the bill number to go to WhatsApp. Just thank you for
+    choosing Paramount is enough"): no bill number, no name; the photos go with it."""
+    name = re.sub(r'\s+(photo\s+)?(studios?|photographers?|photography)$', '', settings()['studio']['name'].strip(), flags=re.I)
+    return f'Thank you for choosing {name}!'
 
 
 def wa_link(order, session):
@@ -169,7 +170,7 @@ def send_whatsapp_cloud(order, session, photo_paths, fresh=False):
         done = set()
     if fresh:
         done = set()
-    for i, p in enumerate(photo_paths):
+    for p in photo_paths:
         if os.path.basename(p) in done:
             continue
         im = Image.open(p)
@@ -183,10 +184,7 @@ def send_whatsapp_cloud(order, session, photo_paths, fresh=False):
             raise DeliveryError(f'WhatsApp upload gave no id: {up}')
         body = {'messaging_product': 'whatsapp', 'to': to, 'type': 'template',
                 'template': {'name': wa['template'], 'language': {'code': wa.get('language', 'en')},
-                             'components': [{'type': 'header', 'parameters': [{'type': 'image', 'image': {'id': media_id}}]},
-                                            {'type': 'body', 'parameters': [{'type': 'text', 'text': session.get('name') or 'there'},
-                                                                            {'type': 'text', 'text': st['studio']['name']},
-                                                                            {'type': 'text', 'text': f"{order['bill_no']} ({i + 1} of {len(photo_paths)})"}]}]}}
+                             'components': [{'type': 'header', 'parameters': [{'type': 'image', 'image': {'id': media_id}}]}]}}
         _wa_request('POST', f'{base}/{pid}/messages', token, dry_dir, json=body)
         sent += 1
         done.add(os.path.basename(p))

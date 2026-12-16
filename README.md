@@ -204,8 +204,8 @@ sign in; without it the studio still tells Red Dot the plain problem.
 ## WhatsApp sending by itself (optional)
 
 The studio needs its own WhatsApp Business account on the Meta Cloud API, a verified phone number, a permanent access
-token, and an approved utility template with an IMAGE header and three body values, for example:
-"Hi {{1}}, your photos from {{2}} are ready. Bill {{3}}." Put the phone number id, template name and token in
+token, and an approved template with an IMAGE header and a fixed text (no values), for example:
+"Thank you for choosing Paramount!" Put the phone number id, template name and token in
 Settings, WhatsApp, choose WhatsApp Cloud API, test with Dry run on (messages are written to the data folder's
 outbox), then switch Dry run off. Each photo goes as its own message.
 

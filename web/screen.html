@@ -61,12 +61,31 @@
   .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(210, 84, 31, .08); border: 4px dashed var(--brand); }
   .drop.on { display: grid; }
   .drop div { background: var(--panel); padding: 22px 30px; border-radius: 14px; box-shadow: var(--sh-pop); font-size: 22px; font-weight: 500; }
-  .cmp { display: flex; flex-direction: column; gap: 26px; }
-  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-  .pair figure { margin: 0; position: relative; background: var(--sunken); border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
-  .pair img { width: 100%; max-height: calc(100vh - 300px); object-fit: contain; display: block; background: #fff; }
-  .pair figcaption { position: absolute; left: 14px; top: 14px; padding: 6px 14px; border-radius: 99px; background: rgba(29, 29, 27, .72); color: #fff; font-size: 15px; }
-  .pair figcaption.after { background: var(--brand); }
+  /* before and after: one photo at a time, both pictures the same size, as big as the screen allows (a touch TV) */
+  .cmp { height: calc(100vh - var(--top, 108px)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .cmp .stage { min-height: 0; padding: clamp(14px, 2.2vh, 28px) clamp(16px, 2vw, 40px); display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.3vw, 28px); touch-action: pan-y; }
+  .cmp .stage.col { flex-direction: column; }
+  .cmp figure { margin: 0; flex: none; cursor: pointer; }
+  .cmp figcaption { height: clamp(38px, 5vh, 60px); font-size: clamp(22px, 2.9vh, 36px); line-height: 1; letter-spacing: -0.02em; color: var(--text-2); }
+  .cmp figcaption.after { color: var(--brand); font-weight: 500; }
+  .cmp figure img { display: block; width: 100%; object-fit: contain; background: var(--sunken); -webkit-user-drag: none; }
+  .cmp .foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(12px, 1.6vh, 20px) clamp(16px, 2vw, 40px); background: var(--panel); border-top: 1px solid var(--line); }
+  .cmp .foot .say { font-size: clamp(17px, 2vh, 24px); color: var(--text-2); }
+  .cmp .strip { display: flex; gap: 10px; min-width: 0; overflow-x: auto; padding: 4px; scrollbar-width: none; }
+  .cmp .strip button { flex: none; width: clamp(60px, 7.4vh, 92px); height: clamp(60px, 7.4vh, 92px); padding: 0; border: 0; background: var(--sunken); cursor: pointer; opacity: .55; }
+  .cmp .strip button.on { opacity: 1; outline: 3px solid var(--brand); }
+  .cmp .strip img { width: 100%; height: 100%; object-fit: cover; }
+  .cmp .foot .sbtn, .full .sbtn { flex: none; height: clamp(58px, 7.4vh, 92px); padding: 0 clamp(30px, 3.4vw, 72px); font-size: clamp(19px, 2.4vh, 30px); }
+  /* one picture on the whole screen: Before and After swap in place, so only the editing changes */
+  .full { position: fixed; inset: 0; z-index: 60; background: #161615; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .full .pic { position: relative; min-height: 0; cursor: pointer; }
+  .full .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .18s; -webkit-user-drag: none; }
+  .full .pic img.on { opacity: 1; }
+  .full .ctl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: clamp(12px, 1.6vh, 20px) clamp(16px, 2vw, 40px); }
+  .full .two { grid-column: 2; display: flex; }
+  .full .two .sbtn { background: #2b2b29; border-color: #2b2b29; color: #d9d7d2; box-shadow: none; min-width: clamp(130px, 13vw, 260px); }
+  .full .two .sbtn.on { background: #fff; border-color: #fff; color: #1d1d1b; }
+  .full .ctl .close { justify-self: end; background: none; border-color: transparent; color: #fff; box-shadow: none; }
   .ask { padding: 18px 22px; border-radius: 14px; background: #fff6e5; border: 1px solid #f3d9a4; display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
   .ask .grow { min-width: 240px; font-size: 20px; font-weight: 500; }
   /* viewer */
@@ -354,17 +373,7 @@ function look(o) {
   const done = Object.fromEntries((o.edits || []).map(e => [e.photo_id, e.url]));
   const mine = picked().length ? picked() : state.photos;
   const ready = mine.filter(p => done[p.id]).length;
-  if (o.status === 'review') {
-    return h('div', {},
-      h('div', { class: 'wrap' },
-        h('div', { class: 'hello' }, h('h1', {}, 'Your edited photos'), h('span', { class: 'muted', style: { fontSize: '18px' } }, 'Before and after')),
-        h('div', { class: 'cmp' }, mine.map(p => h('div', { class: 'pair' },
-          h('figure', {}, h('img', { src: p.preview || p.thumb, alt: '' }), h('figcaption', {}, 'Before')),
-          h('figure', {}, h('img', { src: done[p.id] || p.thumb, alt: '' }), h('figcaption', { class: 'after' }, 'After')))))),
-      h('div', { class: 'bar' },
-        h('div', { class: 'n', style: { fontWeight: 400, fontSize: '18px' } }, 'Proceed sends them to your WhatsApp'),
-        h('button', { class: 'sbtn', onclick: async e => { e.currentTarget.disabled = true; try { await post('/api/screen/approve', {}); } catch (x) { } await refresh(); } }, 'Proceed')));
-  }
+  if (o.status === 'review') return compare(o, mine, done);
   const head = ['printing', 'sending'].includes(o.status)
     ? h('div', { class: 'hello' }, h('h1', {}, 'Sending your photos'))
     : h('div', { class: 'hello' }, h('h1', {}, 'Our editor is working on your photos'),
@@ -373,6 +382,60 @@ function look(o) {
     h('div', { class: 'look' }, mine.map(p => h('div', { class: 'tile' + (done[p.id] ? '' : ' wip') },
       h('img', { src: done[p.id] || p.thumb, alt: '' }), done[p.id] ? null : h('span', { class: 'wipl' }, 'With the editor')))));
 }
+
+// Before and after (16 Dec 2026, the owner: "you have to show them"): the server crops the camera's photo to the
+// editor's frame (app/lineup.py), so the person is the same size in the same place. One photo at a time, side by side
+// or one above the other, whichever is bigger on this screen; touch a picture for the whole screen.
+let cmpAt = 0, cmpFull = '', cmpLay = null;
+function compare(o, mine, done) {
+  if (cmpAt >= mine.length) cmpAt = 0;
+  const many = mine.length > 1, p = mine[cmpAt], e = (o.edits || []).find(x => x.photo_id === p.id) || {};
+  const beforeUrl = e.before || p.preview || p.thumb, afterUrl = e.url || p.thumb;
+  const go = n => { cmpAt = (n + mine.length) % mine.length; render(); };
+  const b = h('img', { src: beforeUrl, alt: '', draggable: 'false' }), a = h('img', { src: afterUrl, alt: '', draggable: 'false' });
+  const fb = h('figure', { onclick: () => full('before') }, h('figcaption', {}, 'Before'), b);
+  const fa = h('figure', { onclick: () => full('after') }, h('figcaption', { class: 'after' }, 'After'), a);
+  const stage = h('div', { class: 'stage' }, fb, fa);
+  cmpLay = () => {
+    if (!document.body.contains(stage) || !a.naturalWidth) return;
+    const bar = document.querySelector('.top2');
+    root.style.setProperty('--top', (bar ? bar.offsetHeight : 0) + 'px');
+    const cs = getComputedStyle(stage), W = stage.clientWidth - 2 * parseFloat(cs.paddingLeft), H = stage.clientHeight - 2 * parseFloat(cs.paddingTop);
+    const gap = parseFloat(cs.columnGap) || 14, cap = fa.firstChild.offsetHeight, r = a.naturalWidth / a.naturalHeight;
+    const side = Math.min((W - gap) / 2, (H - cap) * r), over = Math.min(W, ((H - gap) / 2 - cap) * r);
+    const w = Math.floor(Math.max(side, over));
+    stage.classList.toggle('col', over > side);
+    for (const [f, i] of [[fb, b], [fa, a]]) { f.style.width = w + 'px'; i.style.height = Math.floor(w / r) + 'px'; }
+  };
+  a.addEventListener('load', () => cmpLay());
+  let x0 = null;                                             // a swipe goes to the next photo
+  stage.addEventListener('pointerdown', ev => { x0 = ev.clientX; });
+  stage.addEventListener('click', ev => { if (x0 !== null && many && Math.abs(ev.clientX - x0) > 60) { ev.stopPropagation(); go(cmpAt + (ev.clientX < x0 ? 1 : -1)); } x0 = null; }, true);
+  const full = which => { cmpFull = which; show(); };
+  let layer = null;
+  const show = () => {
+    if (layer) layer.remove();
+    if (!cmpFull) return;
+    const swap = w => { cmpFull = w; show(); };
+    layer = h('div', { class: 'full' },
+      h('div', { class: 'pic', onclick: () => swap(cmpFull === 'before' ? 'after' : 'before') },
+        h('img', { src: beforeUrl, alt: '', class: cmpFull === 'before' ? 'on' : '' }), h('img', { src: afterUrl, alt: '', class: cmpFull === 'after' ? 'on' : '' })),
+      h('div', { class: 'ctl' },
+        h('div', { class: 'two' }, h('button', { class: 'sbtn' + (cmpFull === 'before' ? ' on' : ''), onclick: () => swap('before') }, 'Before'),
+          h('button', { class: 'sbtn' + (cmpFull === 'after' ? ' on' : ''), onclick: () => swap('after') }, 'After')),
+        h('button', { class: 'sbtn close', onclick: () => swap('') }, 'Close')));
+    root.append(layer);
+  };
+  const root = h('div', { class: 'cmp' }, stage,
+    h('div', { class: 'foot' },
+      many ? h('div', { class: 'strip' }, mine.map((q, i) => h('button', { class: i === cmpAt ? 'on' : '', 'aria-label': `Photo ${i + 1}`, onclick: () => go(i) }, h('img', { src: done[q.id] || q.thumb, alt: '' }))))
+        : h('div', { class: 'say' }, 'Touch a photo to see it big'),
+      h('button', { class: 'sbtn', onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/approve', {}); } catch (x) { } await refresh(); } }, 'Proceed')));
+  show();
+  requestAnimationFrame(() => cmpLay());
+  return root;
+}
+window.addEventListener('resize', () => { if (cmpLay) cmpLay(); });
 
 // ---------------------------------------------------------------- step 5
 function ready(o) {
@@ -416,13 +479,14 @@ window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if 
 window.addEventListener('drop', e => { e.preventDefault(); depth = 0; drop.classList.remove('on'); if (canDrop() && e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files); });
 document.getElementById('pick').addEventListener('change', e => { uploadFiles(e.target.files); e.target.value = ''; });
 document.addEventListener('keydown', e => {
+  if (cmpFull && e.key === 'Escape') { cmpFull = ''; render(); return; }
   if (viewerAt < 0) return;
   if (e.key === 'Escape') { viewerAt = -1; render(); }
   if (e.key === 'ArrowRight') { viewerAt = (viewerAt + 1) % state.photos.length; render(); }
   if (e.key === 'ArrowLeft') { viewerAt = (viewerAt - 1 + state.photos.length) % state.photos.length; render(); }
 });
 let lastSession = null;
-SF.watch(async () => { await load(); if (state && state.session && state.session.id !== lastSession) { lastSession = state.session.id; view = 'photos'; viewerAt = -1; render(); } });
+SF.watch(async () => { await load(); if (state && state.session && state.session.id !== lastSession) { lastSession = state.session.id; view = 'photos'; viewerAt = -1; cmpAt = 0; cmpFull = ''; render(); } });
 </script>
 </body>
 </html>

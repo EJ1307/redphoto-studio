@@ -191,6 +191,9 @@ img { display: block; max-width: 100%; }
 @media (max-width: 1100px) { .topbar { grid-template-columns: auto minmax(0, 1fr) auto; padding: 12px 16px; } .flow .st { width: auto; min-width: 64px; padding: 0 2px; } .flow .lbl { font-size: 12.5px; } .flow .ln { min-width: 12px; } }
 @media (max-width: 760px) { .flow .lbl { display: none; } .flow .st { width: auto; } .topbar .brand .wordmark { font-size: 18px; } }
 
+/* 16 Dec 2026, the owner: no curves anywhere */
+*, *::before, *::after { border-radius: 0 !important; }
+
 /* ---------- cards ---------- */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--sh-1); }
 .pad { padding: 24px; }

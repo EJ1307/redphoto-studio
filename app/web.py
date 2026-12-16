@@ -503,8 +503,10 @@ def api_screen(h, m, b, qs):
                             'claim': o['pay_claim'] if o['status'] == 'billed' else None,
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
+            from . import editors
             busy = jobs._busy(o['id'])
-            out['order']['edits'] = [{'photo_id': e['photo_id'], 'url': f"/media/s/{sid}/{e['photo_id']}/edit?k={screen_key(sid)}&v={e['version']}"}
+            out['order']['edits'] = [{'photo_id': e['photo_id'], 'url': f"/media/s/{sid}/{e['photo_id']}/edit?k={screen_key(sid)}&v={e['version']}",
+                                      'before': f"/media/s/{sid}/{e['photo_id']}/before?k={screen_key(sid)}&v={e['version']}" if os.path.exists(editors.before_path(e['preview'])) else None}
                                      for e in q('SELECT photo_id, version, preview FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],))
                                      if e['preview'] and e['photo_id'] not in busy]
     return out
@@ -789,18 +791,19 @@ def api_screen_upi(h, m, b, qs):
     return Raw(png, 'image/png', {'Cache-Control': 'no-store'})
 
 
-@route('GET', r'/media/s/(\d+)/(\d+)/edit', auth=False)
+@route('GET', r'/media/s/(\d+)/(\d+)/(edit|before)', auth=False)
 def media_screen_edit(h, m, b, qs):
-    """The edited photo, for the customer's own screen only: their photo, their latest order."""
+    """The edited photo, or the camera's photo in its frame, for the customer's own screen only: their photo, their latest order."""
     sid = int(m.group(1))
     if not screen_key_ok(sid, (qs.get('k') or [''])[0]):
         raise PermissionError('not this screen')
+    from . import editors
     s, p = _screen_photo(sid, int(m.group(2)))
     o = _latest_order(s['id'])
     e = q1('SELECT preview FROM edits WHERE order_id=? AND photo_id=?', (o['id'], p['id'])) if o else None
     if not e or not e['preview']:
         raise FileNotFoundError('not edited yet')
-    return FileResp(e['preview'], 'image/jpeg', cache=600)
+    return FileResp(editors.before_path(e['preview']) if m.group(3) == 'before' else e['preview'], 'image/jpeg', cache=600)
 
 
 @route('GET', r'/media/s/(\d+)/(\d+)/(thumb|preview)', auth=False)

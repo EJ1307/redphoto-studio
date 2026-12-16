@@ -18,10 +18,11 @@ import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
-from .common import HOME, event, jl, log, now_s, q, q1, session_dir, settings, x
+from .common import HOME, bump, event, jl, log, now_s, q, q1, session_dir, settings, x
 
 NAMES = {'camera': '1 Camera', 'edit': '2 To edit', 'edited': '3 Edited', 'print': '4 Print', 'bank': '5 Bank'}
 PICS = ('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.webp', '.heic', '.bmp')
@@ -146,19 +147,42 @@ def _ready_files(path):
     return out
 
 
+def before_path(preview):
+    """The camera's photo cropped to the edited photo's frame (lineup.py), beside the edited preview."""
+    return preview[:-7] + '_bf.jpg' if (preview or '').endswith('_pv.jpg') else ''
+
+
 def _take(o, p, path, mtime):
     """The editor's file becomes the photo's edit: a JPEG copy for printing and sending, and a preview."""
-    from . import imaging
+    from . import imaging, lineup
     im = imaging.load(path)
     edited = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}.jpg")
     imaging.save_jpeg(im, edited, quality=95)
     pv = im.copy()
-    pv.thumbnail((1400, 1400), Image.LANCZOS)
+    pv.thumbnail((lineup.EDGE, lineup.EDGE), Image.LANCZOS)
     preview = session_dir(o['session_id'], 'edited', f"{o['id']}_{p['id']}_pv.jpg")
     imaging.save_jpeg(pv, preview, quality=86)
+    if os.path.exists(before_path(preview)):
+        os.remove(before_path(preview))                      # a second try by the editor: never the old frame
     x("UPDATE edits SET edited=?, preview=?, source='editor', flags='[]', note=?, auto=?, version=version+1, updated_at=? "
       "WHERE order_id=? AND photo_id=?", (edited, preview, 'edited by the studio', _dumps({'editor_file': path, 'editor_mtime': mtime}),
                                           now_s(), o['id'], p['id']))
+    return p['orig'], preview, before_path(preview)
+
+
+_pool = ThreadPoolExecutor(3, thread_name_prefix='lineup')
+_lining = {}             # order id: the before pictures still being cropped to the editor's frame
+
+
+def _line_up(oid, job):
+    """The camera's photo in the edited photo's frame, beside the scan: the edits keep coming in, and only the step
+    where the customer compares waits for it."""
+    from . import lineup
+
+    def work():
+        if lineup.make(*job):
+            bump()
+    _lining[oid] = [f for f in _lining.get(oid, []) if not f.done()] + [_pool.submit(work)]
 
 
 def _dumps(v):
@@ -209,14 +233,15 @@ def scan():
                 if o['status'] == 'review' and e.get('edited') and was.get('editor_file') and float(was.get('editor_mtime') or 0) >= hit[1]:
                     continue
                 try:
-                    _take(o, p, hit[0], hit[1])
+                    _line_up(o['id'], _take(o, p, hit[0], hit[1]))
                     took += 1
                 except Exception as ex:
                     why = str(ex).replace(hit[0], 'the file').replace(os.path.dirname(hit[0]), 'the folder')[:200]
                     log.error('editors: an edited file of bill %s could not be read: %s', o['bill_no'] or o['id'], why)
                     event('to edit', f'an edited file could not be read ({why}): save it again as JPEG', o['id'])
             left = q("SELECT id FROM edits WHERE order_id=? AND (edited IS NULL OR edited='')", (o['id'],))
-            if o['status'] == 'editing' and not left:
+            if o['status'] == 'editing' and not left and not any(not f.done() for f in _lining.get(o['id'], [])):
+                _lining.pop(o['id'], None)
                 from .jobs import set_order
                 set_order(o['id'], status='review', error=None)
                 event('edited', f'all {len(rows)} photo(s) edited: the customer can compare and press Proceed', o['id'])

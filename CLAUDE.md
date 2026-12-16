@@ -15,6 +15,13 @@ studio look, Gemini, the learner) is in archive/ai-editing and not packed; app/s
 names. The window, screens and shortcut say Paramount Studios; the app's internal name (RedPhoto Studio: its folders,
 productName, updates) is unchanged so updates keep working. Brand colour Paramount orange #d2541f.
 
+16 Dec 2026, the owner: before and after must really be compared. app/lineup.py (its own process) crops the camera's
+photo to the editor's frame (SIFT match), so the person is the same size in the same place; when it cannot, the whole
+photo shows. The customer screen (a touch TV at the studio) shows one photo at a time, both pictures equal and as big
+as fits, upright or wide; touching one fills the screen and Before and After swap in place. WhatsApp says only "Thank
+you for choosing Paramount!" (no bill number, no name; the Cloud API template has a fixed body). No curves: app.css
+sets every radius to 0. The studio's real folder structure differs from ours: the owner will show it on their PC.
+
 
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
 app. Read `groups/README.md` before any school or large group job: it holds the steps, the shapes and the checklist learned

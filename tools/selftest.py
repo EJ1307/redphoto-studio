@@ -473,6 +473,11 @@ def main():
         o = app.wait(oid, ('review',), 60)
         check("7 all edited: the customer compares before and after", o['status'] == 'review' and all(e['source'] == 'editor' and e['preview'] for e in o['edits']),
               [(e['source'], bool(e['preview'])) for e in o['edits']])
+        scr = app.get(f"/api/screen?s=1&k={KEY['k']}").json()
+        bf = [e.get('before') for e in scr['order']['edits']]
+        check('7 the before is cropped to the after, ready to compare', len(bf) == 3 and all(bf) and app.get(bf[0]).headers.get('Content-Type') == 'image/jpeg', bf)
+        wl = app.order(oid).get('wa_link') or ''
+        check('7 WhatsApp says only the thank you, no bill number', 'Thank%20you%20for%20choosing' in wl and str(app.order(oid)['bill_no']) not in wl and 'Bill' not in wl, wl)
         v1 = o['edits'][0]
         check('7 edited photo is served', app.get(v1['preview']).headers.get('Content-Type') == 'image/jpeg')
         from PIL import Image
@@ -515,8 +520,8 @@ def main():
         msgs = [w for w in WA if w['path'].endswith('/messages')]
         check('9 WhatsApp: 3 photos uploaded, 3 template messages', len(media) == 3 and len(msgs) == 3)
         check('9 WhatsApp to the right number with the token', msgs and all(m['json']['to'] == '919876543210' and m['auth'] == 'Bearer TEST-TOKEN' for m in msgs))
-        check('9 WhatsApp template carries the photo and bill', msgs and msgs[0]['json']['template']['components'][0]['parameters'][0]['image']['id'].startswith('media-')
-              and bill in json.dumps(msgs[0]['json']))
+        check('9 WhatsApp template carries the photo, and no bill number', msgs and msgs[0]['json']['template']['components'][0]['parameters'][0]['image']['id'].startswith('media-')
+              and bill not in json.dumps(msgs[0]['json']))
 
         # 10 given
         check('order shows at pickup', any(x['id'] == oid for x in app.j('/api/orders?view=pickup')['orders']))
