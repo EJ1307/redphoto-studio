@@ -45,6 +45,9 @@ It is a tool the agent or an editor runs by hand. It is not part of the customer
   so a bright photo is dimmed and a dark one lifted, and people keep their own complexion. Round one had them at 71 to 81
   with more colour and shine, and the owner said: "excessive brightness. Reduce the face brightness and glow by a bit". The
   school's own reference sits at 56. Measure the reference first, "bright" means clear, never glowing.
+- White uniforms end at 88 (`CLOTH` in finish.py). Jasim on round two: "face is ok. uniform is too bright": they were 90 to 96,
+  the reference is at 77. Pull down white cloth only (faces, skin, saris and beige trousers stay), bring the checks back, and
+  never clip the whites first. 84 was tried and looked like dirty grey shirts on the white background.
 - Size: the owner asked for everyone bigger. The group fills 98 percent of the width, or the height up to the header.
   The people are laid over the header, so the logo's white box never trims a tall boy's hair.
 - Healing stays inside the face. When it reached the jaw it rubbed out the jawline and left grey smudges.
