@@ -468,6 +468,20 @@ def bank_save(o, files=None):
     return visit
 
 
+def mark_taken(o):
+    """A small note in the bill's folder too, for an editor who only looks in File Explorer: 'TAKEN by Sunil.txt'."""
+    d = folder('edit', bill_folder(o))
+    try:
+        for n in os.listdir(d):
+            if n.startswith('TAKEN by ') and n.endswith('.txt'):
+                os.remove(os.path.join(d, n))
+        if o['taken_by']:
+            with open(os.path.join(d, f"TAKEN by {_safe(o['taken_by'], 60)}.txt"), 'w', encoding='utf-8') as f:
+                f.write(f"{o['taken_by']} is editing this one.\n")
+    except OSError as e:
+        log.warning('editors: the taken note: %s', e)
+
+
 def print_copy(o, paths):
     """The order's print files into 4 Print, for the person at the printer."""
     try:

@@ -28,6 +28,9 @@
   .fold .where b { font-weight: 500; font-size: var(--t-md); overflow-wrap: anywhere; }
   .fold .where span { color: var(--text-3); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fold.bad .where span { color: var(--s-failed); white-space: normal; }
+  .mv { display: grid; grid-template-columns: auto 1fr; gap: 10px 22px; align-items: baseline; padding: 18px; background: var(--sunken); }
+  .mv span { color: var(--text-2); }
+  .mv b { font-weight: 500; font-size: 24px; }
   .picker { width: 100%; min-width: 0; }
   .picker input { width: 100%; }
   .plist { height: min(340px, 44vh); overflow: auto; border: 1px solid var(--line-2); }
@@ -47,6 +50,7 @@
   <div id="form" style="max-width:1200px"></div>
 </main>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/keys.js"></script>
 <script>
 const { h, api } = SF;
 let st = null, printers = [];
@@ -104,6 +108,7 @@ function render() {
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
         st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
     foldersSec(),
+    moveSec(),
     sec('Editing', 'Your editors edit every photo: a paid order\u2019s photos go to the folder for photos to edit, the editor saves into the folder for finished photos, and the customer sees before and after and presses Proceed.',
       h('div', { class: 'fields' }, inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] }),
         inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number'))),
@@ -268,6 +273,40 @@ function pickFolder(f, set) {
       try { await set({ kind: f.kind, path: addr.value }); close(); SF.toast('Changed'); } catch (e) { err.textContent = e.message; }
     } }, 'Use this folder')]);
   go(f.ok ? f.path : '').then(() => { if (err.textContent) go(''); });
+}
+
+// Move the studio to another PC (17 Dec 2026): the old main computer shows a code, the new one fetches everything
+function moveSec() {
+  return sec('Move to another PC', 'Takes every customer, photo, bill and setting to a new main computer. This one keeps its copy.',
+    h('div', { class: 'row', style: { gap: '10px', flexWrap: 'wrap' } }, h('button', { class: 'btn', onclick: moveAway }, 'Move this studio away'),
+      h('button', { class: 'btn', onclick: moveHere }, 'Bring a studio to this PC')));
+}
+async function moveAway() {
+  const d = await SF.act(() => api('/api/move/code', {}));
+  if (!d) return;
+  const say = h('div', { class: 'muted' }, `The code works once, for ${d.minutes} minutes. Do this when no customer is being served.`);
+  const t = setInterval(async () => { const s = await api('/api/move').catch(() => null); if (s && s.sent) { clearInterval(t); say.textContent = 'Everything was sent. Close Paramount Studios on this PC, then open it again on the new one.'; } }, 2000);
+  SF.dialog('Move this studio away', h('div', { class: 'stack' }, h('div', {}, 'On the new PC, open Settings, Move to another PC, Bring a studio to this PC, and type:'),
+    h('div', { class: 'mv' }, h('span', {}, 'Address'), h('b', {}, d.addresses.join('  or  ') || d.computer), h('span', {}, 'Code'), h('b', { class: 'num' }, d.code.slice(0, 4) + ' ' + d.code.slice(4))), say),
+    close => [h('button', { class: 'btn primary', onclick: () => { clearInterval(t); close(); } }, 'Done')]);
+}
+function moveHere() {
+  const addr = h('input', { type: 'text', placeholder: '192.168.1.20' }), code = h('input', { type: 'text', inputmode: 'numeric', placeholder: '1234 5678' }), say = h('div', { class: 'muted', style: { minHeight: '22px' } });
+  let t = null;
+  const btn = h('button', { class: 'btn primary', onclick: async () => {
+    btn.disabled = true; say.textContent = 'Starting';
+    try { await api('/api/move/bring', { address: addr.value, code: code.value }); } catch (e) { say.textContent = e.message; btn.disabled = false; return; }
+    t = setInterval(async () => {
+      const s = await api('/api/move').catch(() => null);
+      if (!s) return;
+      if (s.state === 'copying') say.textContent = `Copying ${(s.got / 1e6).toFixed(0)} of ${(s.total / 1e6).toFixed(0)} MB`;
+      if (s.state === 'checking') say.textContent = 'Checking every photo';
+      if (s.state === 'error') { clearInterval(t); say.textContent = s.error; btn.disabled = false; }
+      if (s.state === 'ready') { clearInterval(t); say.textContent = 'Everything is here. Close Paramount Studios on both PCs, then open it on this one.'; btn.remove(); }
+    }, 700);
+  } }, 'Bring it here');
+  SF.dialog('Bring a studio to this PC', h('div', { class: 'stack' }, h('label', { class: 'f' }, h('span', {}, 'Address of the old main PC'), addr), h('label', { class: 'f' }, h('span', {}, 'Code shown there'), code), say),
+    close => [h('button', { class: 'btn', onclick: () => { clearInterval(t); close(); } }, 'Close'), btn]);
 }
 
 function collect() {

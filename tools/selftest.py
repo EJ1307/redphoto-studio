@@ -241,7 +241,7 @@ def stand_in_editor(app):
         while True:
             try:
                 for o in s.get(app.base + '/api/editing', timeout=20).json().get('orders', []):
-                    if o['status'] == 'editing' and o['id'] not in MANUAL and os.path.isdir(o['to_edit']) and o['id'] not in SAVED:
+                    if o['status'] == 'editing' and o['id'] not in MANUAL and os.path.exists(os.path.join(o['to_edit'], 'ORDER.txt')) and o['id'] not in SAVED:
                         SAVED.add(o['id'])              # once, like a real editor (a file saved again and again is never taken)
                         editor_save(o['to_edit'], o['edited'])
             except Exception:
@@ -460,6 +460,12 @@ def main():
         note = open(os.path.join(tofolder, 'ORDER.txt'), encoding='utf-8').read() if 'ORDER.txt' in got else ''
         check('7 the order note says the customer, the package and where to save', 'Priya' in note and 'Classic' in note and '3 Edited' in note, note[:120])
         firsts = sorted(f for f in got if f != 'ORDER.txt')
+        app.j('/api/editing/take', {'order_id': oid})
+        mine = next(x for x in app.j('/api/editing')['orders'] if x['id'] == oid)
+        note_there = [f for f in os.listdir(tofolder) if f.startswith('TAKEN by ')]
+        app.j('/api/editing/take', {'order_id': oid, 'leave': True})
+        check('7 an editor takes a bill, the others see who has it, and can be given back', mine['mine'] and mine['taken'] and len(note_there) == 1
+              and not [f for f in os.listdir(tofolder) if f.startswith('TAKEN by ')] and not next(x for x in app.j('/api/editing')['orders'] if x['id'] == oid)['taken'], (mine['taken'], note_there))
         editor_save(tofolder, ed[0]['edited'], firsts[:2])
         time.sleep(6)
         o = app.order(oid)

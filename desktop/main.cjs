@@ -33,6 +33,7 @@ let downloadsHooked = false;
 let restarts = [];                     // times the server stopped by itself, last 10 minutes
 let win = null;
 let mainURL = '';                      // another computer: the main computer's address
+let typedMain = '';                    // the main computer's address, typed on the looking page
 let quitting = false;
 
 // the owner's tracker and the updates (tracker.cjs): reports every minute, Update now, automatic updates
@@ -44,9 +45,10 @@ const track = require('./tracker.cjs')({
 });
 const page = (title, text) => `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><head><meta charset="utf-8"><title>${SHOW}</title>
 <style>body{margin:0;height:92vh;display:grid;place-items:center;font-family:'Segoe UI',system-ui,sans-serif;font-weight:300;background:#f7f7f5;color:#1d1d1b}
-.c{text-align:center;max-width:460px;padding:24px}.w{font-weight:500;font-size:24px;letter-spacing:-.02em}.w b{color:#2563eb;font-weight:500}
+.c{text-align:center;max-width:460px;padding:24px}.w{font-weight:500;font-size:24px;letter-spacing:-.02em}.w b{color:#d2541f;font-weight:500}
+form{display:flex;gap:8px;margin-top:26px}input{flex:1;height:46px;padding:0 14px;font:inherit;font-size:17px;border:1px solid #cfcdc6;background:#fff}button{height:46px;padding:0 20px;font:inherit;font-size:16px;border:0;background:#d2541f;color:#fff}
 h2{font-weight:400;font-size:20px;margin:18px 0 6px}p{color:#5c5b57;line-height:1.5}</style></head>
-<body><div class="c"><div class="w">red<b>photo</b></div><h2>${title}</h2><p>${text}</p></div></body></html>`)}`;
+<body><div class="c"><div class="w">Paramount <b>Studios</b></div><h2>${title}</h2><p>${text}</p></div></body></html>`)}`;
 
 // an update or a restart the tracker asked for: the server stops, the app closes (the update script waits for that)
 function quitFor(kind, version) {
@@ -222,14 +224,31 @@ function reachable(base, ms = 2500) {
 
 // another computer: find the main one (the last one known first), then show it; looks again while it is off
 async function joinMain(role) {
+  // the address can be typed too (17 Dec 2026): a network the search does not reach, or a name like STUDIO-PC
+  let shown = null, said = '';
   for (;;) {
     if (role.main && await reachable(role.main)) break;
-    win.loadURL(page('Looking for the studio\u2019s main computer', 'It must be on, with RedPhoto Studio open, on the same Wi-Fi or cable as this one. This keeps looking by itself.'));
-    const found = await findMain();
+    if (shown !== said) {                            // drawn again only when it says something new: somebody may be typing
+      shown = said;
+      win.loadURL(page('Looking for the studio\u2019s main computer', `It must be on, with ${SHOW} open, on the same cable network as this one. This keeps looking by itself.`
+        + (said ? `<br><br>${said} did not answer.` : '')
+        + '<form action="http://main.paramount.invalid/"><input name="a" placeholder="Or type its address, like 192.168.1.20" autocomplete="off"><button>Open</button></form>')).catch(() => {});
+    }
+    const found = typedMain ? null : await findMain();
     if (found) { role.main = found; saveRole(role); break; }
-    await new Promise((r) => setTimeout(r, 4000));
+    for (let i = 0; i < 16 && !typedMain; i++) await new Promise((r) => setTimeout(r, 250));
+    if (typedMain) {
+      const t = typedMain.replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/[^\w.:-]/g, '').slice(0, 60);
+      typedMain = '';
+      const base = `http://${/:\d+$/.test(t) ? t : `${t}:${PORT}`}`;
+      if (t && await reachable(base, 5000)) { role.main = base; saveRole(role); break; }
+      said = t;
+    }
   }
   mainURL = role.main;
+  // a computer whose job is the customer's screen fills the touch screen; any other page is a normal window
+  const fit = (url) => { const on = /\/screen(\?|$)/.test(url); if (!SMOKE && win) { win.setFullScreen(on); win.setMenuBarVisibility(!on); } };
+  win.webContents.on('did-navigate', (e, url) => fit(url));
   await win.loadURL(mainURL).catch(() => {});
   await new Promise((resolve) => (win.webContents.isLoading() ? win.webContents.once('did-stop-loading', resolve) : resolve()));
   if (SMOKE) {                                       // the test: what this computer shows
@@ -312,6 +331,11 @@ app.whenReady().then(async () => {
     if (url.startsWith(URL) || (mainURL && url.startsWith(mainURL))) return { action: 'allow' };          // a customer screen opened on a second display
     shell.openExternal(url);
     return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith('http://main.paramount.invalid/')) return;
+    e.preventDefault();
+    typedMain = new (require('url').URL)(url).searchParams.get('a') || '';
   });
   win.loadURL(page(`Starting ${SHOW}`, 'A few seconds.'));
   if (!SMOKE) win.once('ready-to-show', () => win.show());

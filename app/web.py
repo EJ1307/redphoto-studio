@@ -68,6 +68,9 @@ class Raw:
         self.data, self.ctype, self.headers, self.status = data, ctype, headers or {}, status
 
 
+SENT = object()
+
+
 class FileResp:
     def __init__(self, path, ctype=None, cache=0, download=None):
         self.path, self.ctype, self.cache, self.download = path, ctype, cache, download
@@ -220,9 +223,33 @@ def api_editing(h, m, b, qs):
         name = editors.bill_folder(o, s)
         out.append({'id': o['id'], 'bill': o['bill_no'] or f"order {o['id']}", 'name': s.get('name') or 'Customer', 'status': o['status'],
                     'n': len(ids), 'done': done, 'package': jl(o['package'], {}).get('name') or '', 'paid_at': o['paid_at'], 'waiting': True,
-                    'cover': f'/media/p/{ids[0]}/thumb' if ids else None,
+                    'cover': f'/media/p/{ids[0]}/thumb' if ids else None, 'taken': o['taken_by'] or '', 'mine': bool(o['taken_by']) and o['taken_by'] == _editor_name(h),
                     'to_edit': editors.folder('edit', name), 'edited': editors.folder('edited', name)})
     return {'edit': editors.label('edit'), 'edited': editors.label('edited'), 'same': editors.same_folder(), 'orders': out}
+
+
+def _editor_name(h):
+    """Who takes a bill: the person signed in, on which computer."""
+    d, p = h.device() or {}, h.staff() or {}
+    return ', '.join(dict.fromkeys(n for n in (p.get('name'), d.get('name') or f"PC {h.client_address[0]}") if n))
+
+
+@route('POST', '/api/editing/take', area='agent')
+def api_editing_take(h, m, b, qs):
+    """17 Dec 2026: about 8 editing PCs see every bill, so one editor takes it and the others see who has it."""
+    from . import editors
+    oid, me = int(b.get('order_id') or 0), _editor_name(h)
+    if b.get('leave'):
+        x('UPDATE orders SET taken_by=NULL WHERE id=?', (oid,))
+    else:
+        x("UPDATE orders SET taken_by=? WHERE id=? AND (taken_by IS NULL OR taken_by='')", (me, oid))      # the first one gets it
+    o = q1('SELECT * FROM orders WHERE id=?', (oid,))
+    if not o:
+        raise ValueError('no such order')
+    editors.mark_taken(o)
+    if not b.get('leave') and o['taken_by'] != me:
+        raise ValueError(f"{o['taken_by']} already has this one")
+    return {'ok': True}
 
 
 @route('POST', '/api/editing/open', area='agent')
@@ -1455,6 +1482,33 @@ def api_folders_look(h, m, b, qs):
     return {'path': path, 'up': '' if up == path else up, 'folders': [{'name': n, 'path': os.path.join(path, n)} for n in names[:500]]}
 
 
+@route('POST', '/api/move/code', area='settings')
+def api_move_code(h, m, b, qs):
+    from . import move
+    from server import lan_ips
+    return dict(move.make_code(), addresses=lan_ips(), computer=socket.gethostname())
+
+
+@route('GET', '/api/move', area='settings')
+def api_move(h, m, b, qs):
+    from . import move
+    return dict(move.status, sent=move.sent['at'])
+
+
+@route('POST', '/api/move/bring', area='settings')
+def api_move_bring(h, m, b, qs):
+    from . import move
+    return move.bring(b.get('address'), b.get('code'))
+
+
+@route('GET', '/api/move/studio', auth=False)
+def api_move_studio(h, m, b, qs):
+    """The new main computer fetches the studio with the one time code shown on this one."""
+    from . import move
+    move.send(h, (qs.get('code') or [''])[0])
+    return SENT
+
+
 @route('GET', '/api/printers', area='settings')
 def api_printers(h, m, b, qs):
     return {'printers': printing.list_printers()}
@@ -1980,6 +2034,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._read = True
                     body = json.loads(raw.decode('utf-8')) if raw else {}
                 res = fn(self, mm, body, qs)
+                if res is SENT:                          # the handler has answered by itself
+                    return
                 if isinstance(res, FileResp):
                     return self.send_file(res.path, res.ctype, res.cache)
                 if isinstance(res, Raw):

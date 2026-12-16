@@ -271,7 +271,7 @@ ADDED_COLUMNS = {
     'events': [('staff_id', 'INTEGER'), ('device_id', 'INTEGER'), ('who', 'TEXT')],
     'orders': [('version', 'INTEGER DEFAULT 1'), ('billed_by', 'TEXT'), ('paid_by', 'TEXT'), ('paid_by_id', 'INTEGER'),
                ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT'),
-               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT')],
+               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
     'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],

@@ -128,6 +128,9 @@ def main():
     except OSError:
         print(f'RedPhoto Studio is already running (port {port} is in use). Close the other window first.')
         sys.exit(1)
+    from app import move
+    if move.land():                          # the studio came over from another main computer
+        st = settings()
     common.conn()
     from app import staff as staff_mod
     pin = staff_mod.ensure_owner()

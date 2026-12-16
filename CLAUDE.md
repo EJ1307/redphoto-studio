@@ -27,6 +27,14 @@ the name pattern of each bill's folder. Learned in the test: one folder reached 
 (editors._key, by the drive's own identity), folders once used stay out of the camera's look (folders.past), and the
 editor's file is found in the bill's folder, in any folder with the bill number in its name, or loose by file name.
 Studio: about 10 PCs on a LAN, 1 touchscreen, 1 cashier, the rest editing PCs that need no install.
+17 Dec 2026, for the setup day: app/move.py moves the whole studio to another main computer (Settings, Move to another
+PC: a one time code on the old one, the new one fetches a zip over the LAN, checks it, turns every stored path, and it
+goes in at the next start, server.py move.land(); what was there is kept in before-move-<date>, any trouble puts it all
+back). web/js/keys.js is the on screen keyboard (touch anywhere; on /screen also a mouse click until a real key is
+typed, since some touch TVs say they are a mouse). An editor takes a bill ("I'll take this", orders.taken_by, and a TAKEN
+by note in the bill's folder). desktop/main.cjs: the main computer's address can be typed when the search finds nothing,
+and a joined computer fills the screen on /screen. tools/lan: check-lan.ps1 lists the LAN's PCs and shares (looks only),
+and a .cmd that adds the firewall rule for port 8460. Their own photo bank is to be integrated, not built (unseen yet).
 
 
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the

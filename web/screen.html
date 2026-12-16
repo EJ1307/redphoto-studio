@@ -120,6 +120,7 @@
 <div class="drop" id="drop"><div>Drop your photos</div></div>
 <input type="file" id="pick" multiple accept="image/*,.cr2,.cr3,.nef,.arw,.raf,.dng,.orf,.rw2,.pef,.srw,.heic" class="hide">
 <script src="/static/js/common.js"></script>
+<script src="/static/js/keys.js"></script>
 <script>
 const { h } = SF;
 const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get('k') || '';
@@ -167,7 +168,9 @@ function stepNow() {
 
 function render() {
   const now = stepNow();
-  renderBody(now);
+  // somebody is typing their name: only the top is drawn again, taking the boxes out and back would stop the typing
+  const typing = !state.session && welcomeEl && app.contains(welcomeEl);
+  if (typing) app.querySelectorAll('.top2').forEach(t => t.remove()); else renderBody(now);
   const flow = h('div', { class: 'flow' });
   STEPS.forEach((label, i) => {
     if (i) flow.append(h('i', { class: 'ln' + (i < now - 1 ? ' done' : '') }));

@@ -19,6 +19,9 @@
   .job .r { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
   .job .n { font-size: 30px; font-weight: 400; letter-spacing: -0.02em; }
   .job .n span { font-size: var(--t); color: var(--text-3); }
+  .job.other img, .job.other > div:nth-child(2) { opacity: .45; }
+  .job .who { display: grid; justify-items: end; gap: 6px; }
+  .job .who b { font-weight: 500; }
   .root { padding: 14px 18px; border-radius: 12px; background: var(--brand-soft); font-size: var(--t); color: var(--text-2); margin-bottom: 16px; }
   .root b { color: var(--text); font-weight: 500; }
   @media (max-width: 900px) { .job { grid-template-columns: 72px minmax(0, 1fr); } .job img { width: 72px; height: 90px; } .job .r { grid-column: 2; align-items: flex-start; } }
@@ -31,6 +34,7 @@
   <div class="jobs" id="jobs"></div>
 </main>
 <script src="/static/js/common.js"></script>
+<script src="/static/js/keys.js"></script>
 <script>
 const { h, api } = SF;
 const copy = async (text) => { try { await navigator.clipboard.writeText(text); SF.toast('Folder copied: paste it in File Explorer'); } catch (e) { SF.toast(text); } };
@@ -38,12 +42,18 @@ const pathRow = (label, p, kind, o) => h('div', { class: 'path' }, h('b', {}, la
   h('button', { class: 'btn sm flat', onclick: () => copy(p) }, 'Copy'),
   location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? h('button', { class: 'btn sm flat', onclick: () => SF.act(() => api('/api/editing/open', { order_id: o.id, kind })) }, 'Open') : null);
 
+const take = async (o, leave) => {
+  if (leave && !o.mine && !confirm(`${o.taken} has this one. Free it for someone else?`)) return;
+  try { await api('/api/editing/take', { order_id: o.id, leave: !!leave }); } catch (e) { SF.toast(e.message, true); }
+  load();
+};
+
 async function load() {
   const d = await api('/api/editing');
   document.getElementById('root').replaceChildren(h('div', { class: 'root' },
     d.same ? h('div', {}, 'Open the bill\u2019s folder in ', h('b', {}, d.edit), ', edit, and save over the photo. The customer sees it at once.')
       : h('div', {}, 'Open the bill\u2019s folder in ', h('b', {}, d.edit), ', edit, and save into ', h('b', {}, d.edited), '. The customer sees it at once.')));
-  document.getElementById('jobs').replaceChildren(...(d.orders.length ? d.orders.map(o => h('div', { class: 'job' },
+  document.getElementById('jobs').replaceChildren(...(d.orders.length ? d.orders.map(o => h('div', { class: 'job' + (o.taken && !o.mine ? ' other' : '') },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
     h('div', { style: { minWidth: 0 } },
       h('div', { class: 't' }, `${o.name}  ·  ${o.bill}`),
@@ -51,7 +61,9 @@ async function load() {
       h('div', { class: 'paths' }, pathRow('Open from', o.to_edit, 'edit', o), pathRow('Save into', o.edited, 'edited', o))),
     h('div', { class: 'r' },
       h('div', { class: 'n num' }, `${o.done} `, h('span', {}, `of ${o.n} edited`)),
-      o.status === 'review' ? h('span', { class: 'chip ok' }, 'Customer is checking') : h('span', { class: 'chip warn' }, 'With the editor')))) :
+      o.status === 'review' ? h('span', { class: 'chip ok' }, 'Customer is checking')
+        : o.taken ? h('div', { class: 'who' }, h('b', {}, o.mine ? 'You have this one' : o.taken), h('button', { class: 'btn sm flat', onclick: () => take(o, true) }, o.mine ? 'Give it back' : 'Free it'))
+          : h('button', { class: 'btn primary', onclick: () => take(o) }, 'I\u2019ll take this')))) :
     [h('div', { class: 'empty' }, h('b', {}, 'Nothing to edit'), h('div', { class: 'muted' }, 'Paid orders come here by themselves.'))]));
 }
 (async () => { await SF.topbar('/agent'); SF.watch(load); })();
