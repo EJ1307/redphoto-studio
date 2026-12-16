@@ -16,6 +16,10 @@ names. The window, screens and shortcut say Paramount Studios; the app's interna
 productName, updates) is unchanged so updates keep working. Brand colour Paramount orange #d2541f.
 
 
+School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
+app. Read `groups/README.md` before any school or large group job: it holds the steps, the shapes and the checklist learned
+on the owner's first 8 class photos (16 Dec 2026).
+
 A local app for a walk in photo studio: camera hot folder > customer screen > cashier > editing agent > printer >
 WhatsApp and email > pickup. Python 3.12 standard library web server, SQLite, plain HTML and JS screens. No build step.
 
