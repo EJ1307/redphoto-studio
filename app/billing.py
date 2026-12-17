@@ -10,7 +10,7 @@ import os
 import re
 import urllib.parse
 
-from .common import (BILLS_DIR, jl, money, now, now_s, package_by_id, q, q1, settings, tx, next_counter, event)
+from .common import (BILLS_DIR, jl, log, money, now, now_s, package_by_id, q, q1, settings, tx, next_counter, event)
 
 
 def items_total(items):
@@ -172,6 +172,14 @@ def void(order_id, reason, refund_amount=0.0, refund_method=''):
                   (now_s(), (reason or '').strip()[:200] or 'no reason given', refund_amount, refund_method or '', staff.who()[2] or None, order_id))
         c.execute("UPDATE jobs SET status='cancelled', updated_at=? WHERE order_id=? AND status IN ('queued','running','waiting')", (now_s(), order_id))
     event('void', f'voided: {reason} (refund {money(refund_amount)})', order_id)
+    if o['paid_at']:                     # their way: the photos waiting in Studio for an editor go (18 Dec 2026)
+        try:
+            from . import editors
+            s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+            editors.drop_copies(o, s, [e['photo_id'] for e in q('SELECT photo_id FROM edits WHERE order_id=?', (order_id,))],
+                                'the bill was voided', keep_edited=True)
+        except Exception as e:
+            log.warning('void: the copies for the editors stay: %s', e)
 
 
 def upi_link(order):

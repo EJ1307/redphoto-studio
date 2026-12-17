@@ -673,6 +673,26 @@ def main():
               names == ['MG1126117 9876543210 sh', 'MG1126117-02 31-05-1990 9876543210 sh'], names)
         app.j('/api/settings', {'editing': {'file_names': 'bill'}})
 
+        # the files side of Paramount's way (18 Dec 2026, tools/paramount_lab/files_check.py, its own data folder): job
+        # numbers, old files with a job's number, the camera folder by another address, a reused file name, print
+        # files waiting for a print folder that is down, copies in the print file's name
+        pf = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'paramount_lab', 'files_check.py')], capture_output=True, text=True,
+                            cwd=ROOT, env=env, timeout=300)
+        try:
+            fc = json.loads(pf.stdout.strip().splitlines()[-1])
+        except Exception:
+            fc = {'crash': (pf.stdout + pf.stderr)[-300:]}
+        mmyy = time.strftime('%m%y')
+        check('their way: a job number used anywhere in their folders (any depth, any case) is never given again; bills in print do not count',
+              fc.get('number') == f'MG{mmyy}791', fc.get('number') or fc.get('crash'))
+        check("their way: an old file with the photo's job number is never taken as its edit; the editor's new one is",
+              fc.get('old_file_taken') is False and fc.get('new_file_taken') is True, fc)
+        check('their way: print files wait while the print folder cannot be reached (the order says why, nothing is made there) and go once it is back, "<bill>  5x7  1  x3"',
+              fc.get('waiting_when_down') == 1 and 'print folder' in (fc.get('error_when_down') or '') and fc.get('print_folder_made') is False
+              and fc.get('waiting_when_back') == 0 and fc.get('print_files') == ['RP-T1  5x7  1  x3.jpg'] and fc.get('error_when_back') is None, fc)
+        check('the camera folder reached by another address brings no old shots; a new shot and a new shot with an old name still come in',
+              fc.get('camera') == [2, 2, 3] and fc.get('reused_name') == 1, (fc.get('camera'), fc.get('reused_name'), fc.get('crash')))
+
         # the desktop app's report for the owner's tracker, backups before updates, the update buttons (6 Dec 2026)
         dk = {'X-Desktop-Key': env['REDPHOTO_DESKTOP_KEY']}
         check('the tracker report is closed without the desktop key', app.s.get(f'{app.base}/api/desktop/report').status_code == 403

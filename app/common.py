@@ -108,7 +108,7 @@ DEFAULTS = {
     'printing': {'mode': 'spooler', 'printer': '', 'hot_folder': '', 'dpi': 300, 'borderless': True, 'paper_names': {}, 'print_to_file_dir': ''},
     'email': {'enabled': False, 'host': 'smtp.gmail.com', 'port': 587, 'security': 'starttls', 'user': '', 'from_email': '', 'from_name': '', 'max_mb': 20},
     'whatsapp': {'mode': 'assisted', 'country_code': '91', 'phone_number_id': '', 'template': 'photos_ready', 'language': 'en', 'api_base': 'https://graph.facebook.com/v23.0', 'dry_run': True},
-    'screen': {'idle_seconds': 90, 'consent_text': ''},
+    'screen': {'camera_auto': True, 'idle_seconds': 90, 'consent_text': ''},
     'retention_days': 0,
     'port': 8460,
 }

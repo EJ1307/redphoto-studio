@@ -226,7 +226,7 @@ def api_editing(h, m, b, qs):
         out.append({'id': o['id'], 'bill': o['bill_no'] or f"order {o['id']}", 'name': s.get('name') or 'Customer', 'status': o['status'],
                     'n': len(ids), 'done': done, 'package': jl(o['package'], {}).get('name') or '', 'paid_at': o['paid_at'], 'waiting': True,
                     'cover': f'/media/p/{ids[0]}/thumb' if ids else None, 'taken': o['taken_by'] or '', 'mine': bool(o['taken_by']) and o['taken_by'] == _editor_name(h),
-                    'nos': nos,
+                    'nos': nos, 'problem': o['error'] or '',
                     'to_edit': editors.place('edit') if nos else editors.folder('edit', name), 'edited': editors.place('edited') if nos else editors.folder('edited', name)})
     return {'edit': editors.label('edit'), 'edited': editors.label('edited'), 'same': editors.same_folder(), 'orders': out}
 
@@ -576,9 +576,12 @@ def api_screen(h, m, b, qs):
            # a photos computer in the studio adds the photos and starts the customer (7 Dec 2026): the screen only picks
            'photos_pc': bool(q1("SELECT id FROM devices WHERE home='desk' LIMIT 1")),
            'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step')},
-           'review': bool((st.get('editing') or {}).get('customer_review'))}
+           'review': bool((st.get('editing') or {}).get('customer_review')),
+           # how many of today's customers on this station are not finished (the Customers button shows it)
+           'waiting': q1("SELECT COUNT(*) n FROM sessions WHERE station=? AND created_at>=? AND closed_at IS NULL AND status!='closed'", (sid, today_s()))['n']}
     if s:
-        out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status']}
+        out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status'], 'phone': s['phone'] or '',
+                          'email': s['email'] or '', 'id_no': s.get('id_no') or '', 'dob': s.get('dob') or ''}   # to change them (Back from Photos)
         out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
         o = _latest_order(s['id'])
         if o:
@@ -589,7 +592,8 @@ def api_screen(h, m, b, qs):
                             'changeable': o['status'] in SCREEN_CHANGEABLE,
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
                             'claim': o['pay_claim'] if o['status'] == 'billed' else None,
-                            'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
+                            'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount'],
+                            'problem': o['error'] or ''}         # 18 Dec 2026: e.g. the studio folder cannot be reached
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
             from . import editors
             from . import slip as _slip
@@ -634,22 +638,22 @@ _screen_lock = threading.Lock()
 
 def _screen_drop_copies(o, s, gone):
     """Photos taken out of a paid order: their copies in the folder for photos to edit go too, so the editor does
-    not edit them (best effort; a file the editor has open stays)."""
+    not edit them (best effort; a file the editor has open stays, and the staff are told)."""
     from . import editors
+    if editors.their_way():                          # only the app's own copies (editors.drop_copies)
+        editors.drop_copies(o, s, gone, 'taken out by the customer')
+        return
     for pid in gone:
         p = q1('SELECT orig FROM photos WHERE id=?', (pid,)) or {}
-        e = q1('SELECT photo_no FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid)) or {}
         try:
-            if e.get('photo_no'):
-                f = os.path.join(editors.place('edit'), editors.job_name(e['photo_no'], s, os.path.splitext(p.get('orig') or '')[1].lower() or '.jpg'))
-            elif p.get('orig') and not editors.their_way():
-                f = editors.folder('edit', editors.bill_folder(o, s), os.path.basename(p['orig']))
-            else:
+            if not p.get('orig'):
                 continue
+            f = editors.folder('edit', editors.bill_folder(o, s), os.path.basename(p['orig']))
             if os.path.isfile(f):
                 os.remove(f)
         except Exception as ex:
-            log.info('screen: a removed photo\'s copy stays: %s', ex)
+            log.warning('screen: a removed photo\'s copy stays: %s', ex)
+            event('to edit', f'a photo taken out by the customer could not be removed from the folder for photos to edit: do not edit {os.path.basename(p["orig"])}', o['id'])
 
 
 def _screen_change(sid, s, old, ids, pkg):
@@ -801,6 +805,43 @@ def api_screen_switch(h, m, b, qs):
 
 # ---------------------------------------------------------------- the customer's own five steps (7 Dec 2026)
 # The owner: the customer does all five steps on one big screen; staff only confirm a cash payment with their PIN.
+
+def _details(b):
+    """The customer's details from the screen, checked (start and change use the same rules)."""
+    if not isinstance(b, dict):
+        raise ValueError('type your name and number')
+    b = {k: ('' if b.get(k) is None else str(b.get(k))) for k in ('name', 'phone', 'email', 'id_no', 'dob')}
+    name = b['name'].strip()[:80]
+    phone = re.sub(r'[^0-9+ ]', '', b['phone']).strip()[:20]
+    if not name:
+        raise ValueError('type your name')
+    if len(re.sub(r'\D', '', phone)) < 10 or len(set(re.sub(r'\D', '', phone)[-10:])) == 1:
+        raise ValueError('type your WhatsApp number')
+    email = b['email'].strip()[:120]
+    if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
+        raise ValueError('that email does not look right, or leave it empty')
+    dob = _dob(b['dob'])
+    if not dob:
+        raise ValueError('choose your date of birth')
+    return name, phone, email, b['id_no'].strip()[:40], dob
+
+
+@route('POST', '/api/screen/details', auth=False)
+def api_screen_details(h, m, b, qs):
+    """Back from Photos to Your details (18 Dec 2026, the owner: the arrows go back and forth): change them while
+    nothing is paid yet (the studio's file names carry the phone and date of birth once it is)."""
+    sid = _screen_station(b)
+    s = _screen_session(b, sid)
+    if not s:
+        raise ValueError('start first: type your name and number')
+    o = _latest_order(s['id'])
+    if o and (o['status'] not in ('picked', 'billed') or float(o['paid_amount'] or 0) > 0):
+        raise ValueError('your details cannot change after paying: ask the studio')
+    name, phone, email, id_no, dob = _details(b)
+    x('UPDATE sessions SET name=?, phone=?, email=?, id_no=?, dob=? WHERE id=?', (name, phone, email, id_no, dob, s['id']))
+    event('customer', f"a customer changed their details on station {sid}", session_id=s['id'])
+    return {'ok': True}
+
 
 @route('POST', '/api/screen/start', auth=False)
 def api_screen_start(h, m, b, qs):

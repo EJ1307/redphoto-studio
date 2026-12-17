@@ -2,121 +2,155 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="light">
 <title>Paramount Photographers</title>
 <link rel="stylesheet" href="/static/css/app.css">
 <style>
-  /* The customer's own screen (18 Dec 2026, the owner: "make the UI 1000x better", "everything center based",
-     "rounded edges", "a really cool gradient"). A Welcome page with the logo and Start, then five steps:
-     Your details, Photos, Package, Payment, Thank you. A red gradient (the owner: "use a red theme, Paramount is red") is behind every page; cards are frosted
-     glass, the one main button per page is white. Rounded corners on this screen only (app.css keeps the rest square). */
-  :root { color-scheme: dark; --tb: 88px; --navy: #b3141e; --glass: rgba(255, 255, 255, .10); --glass-2: rgba(255, 255, 255, .16);
-    --gline: rgba(255, 255, 255, .20); --w2: rgba(255, 255, 255, .78); --w3: rgba(255, 255, 255, .60); --deep: #2a0508; --blue: #c8161f;
-    --soft: 0 18px 50px rgba(30, 2, 6, .32), 0 2px 8px rgba(30, 2, 6, .2); }
+  /* The customer's own screen, LIGHT (18 Dec 2026, the owner: "make it light themed", "make it the best", "start from
+     the gradient and logo placement", "rounded edges", "Paramount is red"). Warm white with a soft red glow, the
+     logo in its own colours, white cards, Paramount red for the one main button on each page. Rounded corners on
+     this screen only (app.css keeps the staff pages square). */
+  :root { color-scheme: light; --tb: 84px;
+    --ink: #1d1517; --ink2: #5d5254; --ink3: #8e8385; --line: #ece3e2; --line2: #ddd2d1; --field: #f6f1f0;
+    --red: #d71a2a; --red-d: #b3141e; --red-soft: #fdeeee; --red-ring: rgba(215, 26, 42, .14);
+    --card-sh: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .09);
+    --navy: #d71a2a; --blue: #d71a2a; --glass: #fff; --glass-2: #faf6f5; --gline: #e6dcdb; --w2: #5d5254; --w3: #8e8385; --soft: var(--card-sh); }
   html, body { min-height: 100%; }
-  body { background: #140305; color: #fff; overflow-x: hidden; user-select: none; -webkit-user-select: none; font-size: 17px; font-weight: 400; }
-  body::before { content: ''; position: fixed; inset: 0; z-index: -2; pointer-events: none;
-    background: radial-gradient(55% 45% at 0% 0%, rgba(14, 2, 4, .85) 0%, rgba(14, 2, 4, 0) 70%),   /* the top left stays dark: the red logo square shows */
-                radial-gradient(70% 32% at 52% 20%, rgba(255, 70, 60, .35) 0%, rgba(255, 70, 60, 0) 70%),
-                radial-gradient(140% 105% at 62% 104%, rgba(40, 4, 8, .9) 0%, rgba(40, 4, 8, 0) 62%),
-                linear-gradient(140deg, #140305, #5e0a10 40%, #b3141e 68%, #e31e2a 86%, #ff5a4a); }
-  body::after { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .07; mix-blend-mode: overlay;   /* a fine grain: no banding */
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  body { background: #fbf8f7; color: var(--ink); overflow-x: hidden; user-select: none; -webkit-user-select: none; font-size: 17px; font-weight: 400; }
+  body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(70% 60% at 100% -5%, rgba(227, 30, 42, .13) 0%, rgba(227, 30, 42, 0) 62%),
+                radial-gradient(60% 55% at -5% 105%, rgba(227, 30, 42, .09) 0%, rgba(227, 30, 42, 0) 60%),
+                radial-gradient(50% 40% at 50% 45%, rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, 0) 70%),
+                linear-gradient(180deg, #fffdfc 0%, #f8f1f0 100%); }
   input { user-select: text; -webkit-user-select: text; }
-  h1, h2 { font-weight: 400; color: #fff; }
+  h1, h2 { font-weight: 400; color: var(--ink); }
   .hide { display: none !important; }
 
   /* ---------- the top: logo left, steps in the middle, arrows, Customers and settings right ---------- */
   .top2 { position: sticky; top: 0; z-index: 5; height: var(--tb); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 20px;
-    padding: 0 32px; background: rgba(20, 3, 6, .38); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255, 255, 255, .10); }
+    padding: 0 36px; background: rgba(255, 253, 252, .78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-bottom: 1px solid rgba(236, 227, 226, .9); }
+  .top2.bare { position: fixed; left: 0; right: 0; background: transparent; border-bottom-color: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .top2 .brand { min-width: 0; display: flex; align-items: center; }
-  .plate { display: inline-flex; align-items: center; background: #fff; box-shadow: 0 6px 20px rgba(20, 2, 4, .3); }
-  .top2 .plate { padding: 9px 16px; }
-  .top2 .logo { height: 30px; width: auto; display: block; }
+  .plate { display: inline-flex; align-items: center; }
+  .top2 .logo { height: 32px; width: auto; display: block; }
   .top2 .end { justify-self: end; display: flex; align-items: center; gap: 10px; min-width: 0; }
   .snav { display: flex; gap: 6px; flex: none; }
-  .rbtn { width: 48px; height: 48px; display: grid; place-items: center; flex: none; border: 1px solid var(--gline); background: var(--glass); color: #fff; cursor: pointer; padding: 0; text-decoration: none; transition: background .15s; }
-  .rbtn:hover { background: var(--glass-2); }
-  .rbtn[disabled] { opacity: .32; cursor: default; }
-  .rbtn svg { width: 22px; height: 22px; }
-  .rbtn .chev { font-size: 30px; line-height: 1; margin-top: -3px; }
-  .cbtn { height: 48px; padding: 0 22px; flex: none; border: 1px solid var(--gline); background: var(--glass); color: #fff; font-size: 16px; cursor: pointer; white-space: nowrap; transition: background .15s; }
-  .cbtn:hover { background: var(--glass-2); }
+  .rbtn { width: 46px; height: 46px; display: grid; place-items: center; flex: none; border: 1px solid var(--line2); background: #fff; color: var(--ink); cursor: pointer; padding: 0; text-decoration: none; transition: background .15s, border-color .15s; }
+  .rbtn:hover { background: var(--field); }
+  .rbtn[disabled] { opacity: .35; cursor: default; }
+  .rbtn svg { width: 21px; height: 21px; }
+  .rbtn .chev { font-size: 28px; line-height: 1; margin-top: -3px; }
+  .cbtn { height: 46px; padding: 0 22px; flex: none; border: 1px solid var(--line2); background: #fff; color: var(--ink); font-size: 16px; cursor: pointer; white-space: nowrap; transition: background .15s; }
+  .cbtn:hover { background: var(--field); }
   .top2 .flow { gap: 0; }
-  .top2 .flow .st { width: 104px; cursor: default; gap: 8px; }
-  .top2 .flow .dot { width: 38px; height: 38px; border: 1.5px solid rgba(255, 255, 255, .38); background: transparent; color: var(--w2); font-size: 16px; font-weight: 400; }
-  .top2 .flow .lbl { color: var(--w3); font-size: 14px; }
-  .top2 .flow .ln { flex: 1 1 40px; min-width: 24px; max-width: 96px; height: 1.5px; margin-top: 19px; background: rgba(255, 255, 255, .22); }
-  .top2 .flow .ln.done { background: rgba(255, 255, 255, .7); }
-  .top2 .flow .st.on .dot { background: #fff; border-color: #fff; color: var(--navy); font-weight: 500; box-shadow: 0 0 0 6px rgba(255, 255, 255, .14); }
-  .top2 .flow .st.on .lbl { color: #fff; font-weight: 500; }
-  .top2 .flow .st.done .dot { background: rgba(255, 255, 255, .22); border-color: transparent; }
-  .top2 .flow .st.done .dot::before { content: ''; width: 13px; height: 7px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translateY(-2px) rotate(-45deg); }
-  .top2 .flow .st.done .lbl { color: var(--w2); }
+  .top2 .flow { align-items: flex-start; }
+  .top2 .flow .st { width: 108px; cursor: default; gap: 8px; position: relative; }
+  .top2 .flow .dot { width: 36px; height: 36px; border: 1.5px solid var(--line2); background: #fff; color: var(--ink3); font-size: 15px; font-weight: 400; }
+  .top2 .flow .lbl { color: var(--ink3); font-size: 14px; }
+  /* equal columns; each step draws the line from the dot before it to its own dot, so the gaps are all the same */
+  .top2 .flow .ln { display: none; }
+  .top2 .flow .st:not(:first-child)::before { content: ''; position: absolute; top: 17px; left: calc(-50% + 22px); width: calc(100% - 44px); height: 2px; background: var(--line); }
+  .top2 .flow .st.done::before, .top2 .flow .st.on::before { background: var(--red); }
+  .top2 .flow .ln.done { background: var(--red); }
+  .top2 .flow .st.on .dot { background: var(--red); border-color: var(--red); color: #fff; font-weight: 500; box-shadow: 0 0 0 6px var(--red-ring); }
+  .top2 .flow .st.on .lbl { color: var(--ink); font-weight: 500; }
+  .top2 .flow .st.done .dot { background: var(--red-soft); border-color: var(--red-soft); }
+  .top2 .flow .st.done .dot::before { content: ''; width: 12px; height: 6px; border-left: 2px solid var(--red); border-bottom: 2px solid var(--red); transform: translateY(-2px) rotate(-45deg); }
+  .top2 .flow .st.done .lbl { color: var(--ink2); }
   .top2 .flow .st.go { cursor: pointer; }
-  .top2 .flow .st.go:hover .dot { border-color: #fff; color: #fff; }
-  .top2 .flow .st:not(.go):hover .dot { border-color: rgba(255, 255, 255, .38); }
-  .top2 .flow .st.on:hover .dot, .top2 .flow .st.done:hover .dot { border-color: transparent; }
-  .top2 .flow .st.on:hover .dot { border-color: #fff; color: var(--navy); }
+  .top2 .flow .st.go:hover .dot { border-color: var(--red); }
 
   /* ---------- buttons ---------- */
-  .sbtn { height: 60px; padding: 0 34px; border: 1px solid #fff; background: #fff; color: var(--navy); font-size: 18px; font-weight: 500; cursor: pointer; white-space: nowrap;
-    display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 24px rgba(40, 2, 8, .3); transition: transform .12s, background .15s, opacity .15s; }
-  .sbtn:hover { background: #fff1ef; }
+  .sbtn { height: 58px; padding: 0 32px; border: 1px solid var(--red); background: var(--red); color: #fff; font-size: 18px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 10px 24px rgba(215, 26, 42, .24); transition: transform .12s, background .15s, opacity .15s, box-shadow .15s; }
+  .sbtn:hover { background: var(--red-d); border-color: var(--red-d); box-shadow: 0 12px 28px rgba(215, 26, 42, .3); }
   .sbtn:active { transform: translateY(1px); }
   .sbtn[disabled] { opacity: .4; cursor: default; box-shadow: none; }
-  .sbtn.ghost { background: var(--glass); color: #fff; border-color: var(--gline); box-shadow: none; }
-  .sbtn.ghost:hover { background: var(--glass-2); }
-  .sbtn.sm { height: 48px; padding: 0 22px; font-size: 16px; }
-  .sbtn.xl { height: 68px; padding: 0 44px; font-size: 21px; }
-  .sbtn .arr { font-size: .9em; transition: transform .15s; }
+  .sbtn.ghost { background: #fff; color: var(--ink); border-color: var(--line2); box-shadow: none; }
+  .sbtn.ghost:hover { background: var(--field); border-color: var(--line2); box-shadow: none; }
+  .sbtn.sm { height: 46px; padding: 0 22px; font-size: 16px; }
+  .sbtn.xl { height: 66px; padding: 0 46px; font-size: 21px; }
+  .sbtn .arr { font-size: .95em; transition: transform .15s; }
   .sbtn:hover .arr { transform: translateX(3px); }
-  .tbtn { background: none; border: 0; color: var(--w2); font-size: 16px; cursor: pointer; padding: 10px 6px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255, 255, 255, .35); }
-  .tbtn:hover { color: #fff; }
+  .tbtn { background: none; border: 0; color: var(--ink2); font-size: 16px; cursor: pointer; padding: 10px 6px; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line2); }
+  .tbtn:hover { color: var(--ink); }
 
   /* rounded corners on this screen (the owner, 18 Dec 2026); app.css squares everything with !important */
-  .sbtn, .cbtn, .pill, .chip, .nos span, .seg, .seg button { border-radius: 999px !important; }
-  .rbtn, .top2 .flow .dot, .tile .pick, .x, .nav2 { border-radius: 50% !important; }
-  .gcard, .pcard, .bar .barin, dialog, .splash .plate, .viewer .stage img, .slipimg, .qr { border-radius: 24px !important; }
-  .tile, .empty2, .camhint, .getting, .start input, .dobrow, .crow, .full .two .sbtn, .cmp figure img, .cmp .strip button, dialog .btn, dialog input { border-radius: 16px !important; }
-  .top2 .plate, .picks img, .getting .track, .getting .track i, .tile .wipl, .keys button { border-radius: 12px !important; }
+  /* small corners (the owner, 18 Dec 2026: "way too much curves, lessen the curve everywhere") */
+  .sbtn, .cbtn, .pill, .chip, .seg, .pgroup, .rbtn, .x, .nav2 { border-radius: 10px !important; }
+  .seg button, .nos span, .picks img, .getting .track, .getting .track i, .tile .wipl, .keys button { border-radius: 6px !important; }
+  .top2 .flow .dot { border-radius: 50% !important; }
+  .tile, .tile img, .tile .pick, .picks img, .viewer .stage img, .cmp figure img, .cmp .strip button { border-radius: 0 !important; }   /* photos stay square: "no curves on the photos" */
+  .gcard, .bar .barin, dialog, .qr { border-radius: 14px !important; }
+  .pcard, .pcard.on::after { border-radius: 0 !important; }   /* the owner: "no need for curves here" */
+  .empty2, .camhint, .getting, .start input, .dobrow, .crow, .full .two .sbtn, .cmp figure img, .cmp .strip button, dialog .btn, dialog input { border-radius: 8px !important; }
   .top2 .flow .ln { border-radius: 2px !important; }
 
   /* ---------- page frames ---------- */
   .center { min-height: calc(100vh - var(--tb)); display: grid; place-items: center; text-align: center; padding: 40px 24px; }
   .spage { max-width: 1320px; margin: 0 auto; padding: 44px 32px 170px; }
   .phead { text-align: center; margin: 0 auto 30px; max-width: 900px; }
-  .phead h1 { font-size: clamp(32px, 3.4vw, 48px); letter-spacing: -0.025em; line-height: 1.12; text-wrap: balance; }
-  .phead p { color: var(--w2); font-size: clamp(17px, 1.4vw, 21px); margin: 10px 0 0; font-weight: 300; }
+  .phead h1 { font-size: clamp(32px, 3.2vw, 46px); letter-spacing: -0.03em; line-height: 1.12; text-wrap: balance; }
+  .phead p { color: var(--ink2); font-size: clamp(17px, 1.35vw, 20px); margin: 10px 0 0; font-weight: 300; }
   .phead .tools { display: flex; gap: 10px; justify-content: center; margin-top: 22px; flex-wrap: wrap; }
-  .gcard { background: rgba(255, 255, 255, .11); border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: var(--soft); }
-  .err { color: #ffd0c7; font-size: 16px; min-height: 22px; text-align: center; }
-  .muted { color: var(--w3); }
+  .gcard { background: #fff; border: 1px solid var(--line); box-shadow: var(--card-sh); }
+  .err { color: var(--red-d); font-size: 16px; min-height: 22px; text-align: center; }
+  .muted { color: var(--ink3); }
 
   /* ---------- Welcome ---------- */
-  .splash .hero { display: flex; flex-direction: column; align-items: center; gap: clamp(26px, 4.2vh, 48px); }
-  .splash .plate { padding: clamp(16px, 2.2vw, 26px) clamp(22px, 3vw, 38px); box-shadow: 0 20px 50px rgba(20, 2, 4, .4); }
-  .splash .hero-logo { width: min(440px, 72vw); height: auto; display: block; }
-  .splash h1 { font-size: clamp(30px, 6.6vw, 80px); line-height: 1.06; letter-spacing: -0.035em; font-weight: 300; }
+  .splash .hero { display: flex; flex-direction: column; align-items: center; max-width: 100%; padding: 0 16px; box-sizing: border-box; }
+  .splash .hero-mark { width: clamp(64px, 5.2vw, 84px); height: auto; display: block; filter: drop-shadow(0 14px 28px rgba(215, 26, 42, .22)); }
+  .splash h1 { margin-top: clamp(30px, 4.6vh, 52px); font-size: clamp(34px, 5.4vw, 76px); line-height: 1.06; letter-spacing: -0.04em; font-weight: 300; }
   .splash h1 span { display: block; white-space: nowrap; }
-  .splash h1 .l1 { color: var(--w2); font-weight: 300; }
-  .splash h1 .l2 { font-weight: 400; }
+  .splash h1 .l1 { color: var(--ink3); font-weight: 300; font-size: .62em; letter-spacing: -0.02em; margin-bottom: .18em; }
+  .splash h1 .l2 { font-weight: 400; color: var(--ink); }
+  .splash .tag { margin-top: 16px; color: var(--ink3); font-size: clamp(13px, 1vw, 15px); letter-spacing: .32em; text-transform: uppercase; }
+  .splash.center { min-height: 100vh; padding-bottom: 6vh; }   /* centred on the whole screen (the top floats over it), a touch above the middle */
+  .splash .sbtn { margin-top: clamp(36px, 6vh, 60px); height: 62px; padding: 0 34px 0 40px; font-size: 18px; font-weight: 500; letter-spacing: .03em; gap: 14px; }
+  .splash .sbtn svg { width: 20px; height: 20px; transition: transform .15s; }
+  .splash .sbtn:hover svg { transform: translateX(3px); }
+  @media (max-width: 620px) { .splash h1 { font-size: clamp(30px, 8.6vw, 46px); } .splash h1 span { white-space: normal; } .splash .tag { letter-spacing: .2em; } }
 
   /* ---------- 1 Your details ---------- */
-  .start { width: min(560px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: left; padding: 38px 38px 32px; }
-  .start h1 { text-align: center; font-size: clamp(30px, 3vw, 40px); letter-spacing: -0.02em; margin-bottom: 8px; }
-  .start input { height: 60px; font-size: 20px; padding: 0 20px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .26); color: #fff; box-shadow: none; }
-  .start input::placeholder { color: rgba(255, 255, 255, .62); }
-  .start input:focus { border-color: #fff; background: rgba(255, 255, 255, .18); box-shadow: 0 0 0 4px rgba(255, 255, 255, .14); }
-  .dobrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; height: 60px; padding: 0 0 0 20px; border: 1px solid rgba(255, 255, 255, .26); background: rgba(255, 255, 255, .12); cursor: pointer; }
-  .dobrow span { color: rgba(255, 255, 255, .62); font-size: 20px; white-space: nowrap; }
-  .start .dobrow input.dob { height: 58px; border: 0; padding: 0 20px 0 0; text-align: right; background: transparent; font: inherit; font-size: 20px; color: #fff; min-width: 0; cursor: pointer; box-shadow: none; }
-  .start .dobrow input.dob:focus { outline: none; box-shadow: none; }
-  .start .dobrow input.dob::-webkit-calendar-picker-indicator { opacity: .85; cursor: pointer; }
-  .dobrow:focus-within { border-color: #fff; }
-  .start .acts { display: flex; gap: 12px; margin-top: 6px; }
+  .start { width: min(560px, 100%); display: flex; flex-direction: column; gap: 12px; text-align: left; padding: 40px 40px 34px; }
+  .start h1 { text-align: center; font-size: clamp(30px, 2.8vw, 38px); letter-spacing: -0.03em; margin-bottom: 14px; }
+  .start input { height: 60px; font-size: 19px; padding: 0 20px; background: var(--field); border: 1.5px solid transparent; color: var(--ink); box-shadow: none; transition: background .15s, border-color .15s, box-shadow .15s; }
+  .start input::placeholder { color: var(--ink3); }
+  .dobrow3 { display: flex; flex-direction: column; gap: 6px; }
+  .dobrow3 .dl { color: var(--ink3); font-size: 14px; padding-left: 4px; }
+  .dsels { display: grid; grid-template-columns: 1fr 1.3fr 1.3fr; gap: 10px; }
+  .pick2 { position: relative; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px; background: var(--field); border: 1.5px solid transparent;
+    border-radius: 8px; cursor: pointer; color: var(--ink3); font-size: 18px; min-width: 0; transition: background .15s, border-color .15s, box-shadow .15s; }
+  .pick2.set { color: var(--ink); }
+  .pick2.open, .pick2:focus-visible { outline: none; border-color: var(--red); background: #fff; box-shadow: 0 0 0 4px var(--red-ring); }
+  .pick2 .pv { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick2 .car { flex: none; width: 8px; height: 8px; border-right: 1.8px solid var(--ink3); border-bottom: 1.8px solid var(--ink3); transform: translateY(-3px) rotate(45deg); }
+  .pick2.open .car { transform: translateY(2px) rotate(225deg); }
+  .pop2 { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    box-shadow: 0 20px 44px rgba(70, 20, 25, .18); padding: 8px; display: grid; gap: 4px; cursor: default; }
+  .pop2 .po { height: 44px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 16px; color: var(--ink); cursor: pointer; padding: 0 8px; white-space: nowrap; }
+  .pop2 .po:hover { background: var(--field); }
+  .pop2 .po.on { background: var(--red); color: #fff; }
+  .pick2.cc .pop2 { width: 220px; } .pick2.cc .po { text-align: left; padding: 0 14px; white-space: pre; }
+  .pick2.dday .pop2 { width: 340px; } .pick2.dday .po { padding: 0; }
+  .pick2.dmon .pop2 { width: 300px; left: 50%; transform: translateX(-50%); }
+  .pick2.dyear .pop2 { width: 300px; left: auto; right: 0; }
+  html.keys-on .pick2 { height: 52px; }
+  .phonerow { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 10px; }
+  .start input:focus { border-color: var(--red); background: #fff; box-shadow: 0 0 0 4px var(--red-ring); }
+  .dobrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; height: 60px; padding: 0 0 0 20px; border: 1.5px solid transparent; background: var(--field); cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
+  .dobrow span { color: var(--ink3); font-size: 19px; white-space: nowrap; }
+  .start .dobrow input.dob { height: 56px; border: 0; padding: 0 20px 0 0; text-align: right; background: transparent; font: inherit; font-size: 19px; color: var(--ink); min-width: 0; cursor: pointer; box-shadow: none; }
+  .start .dobrow input.dob:focus { outline: none; box-shadow: none; background: transparent; }
+  .start .dobrow input.dob::-webkit-calendar-picker-indicator { opacity: .6; cursor: pointer; }
+  .dobrow:focus-within { border-color: var(--red); background: #fff; box-shadow: 0 0 0 4px var(--red-ring); }
+  @media (max-width: 460px) {
+    .dobrow, html.keys-on .dobrow { grid-template-columns: minmax(0, 1fr); height: auto; gap: 0; padding: 8px 16px 4px; }
+    .dobrow span { font-size: 14px; }
+    .start .dobrow input.dob, html.keys-on .start .dobrow input.dob { height: 40px; text-align: left; padding: 0; font-size: 18px; }
+  }
+  .start .acts { display: flex; gap: 12px; margin-top: 10px; }
   .start .acts .sbtn.prime { flex: 1; }
-  /* the touch keyboard open (17 Dec 2026): five boxes and Next stay above it on a 1080 high screen */
   html.keys-on .start { padding: 22px 28px; gap: 10px; }
   html.keys-on .start input, html.keys-on .dobrow { height: 52px; font-size: 19px; }
   html.keys-on .start .dobrow input.dob { height: 50px; font-size: 19px; }
@@ -124,162 +158,235 @@
   html.keys-on .start .err:empty { display: none; }
 
   /* ---------- 2 Photos ---------- */
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 250px)); justify-content: center; gap: 18px; }
-  .tile { position: relative; overflow: hidden; background: rgba(255, 255, 255, .08); aspect-ratio: 4 / 5; cursor: pointer; box-shadow: 0 10px 30px rgba(30, 2, 6, .35); outline: 0 solid #fff; transition: outline-width .12s, transform .15s; }
-  .tile:hover { transform: translateY(-2px); }
+  /* small, equal cards so many photos can be compared at once (the owner) */
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; max-width: 1500px; margin: 0 auto; justify-content: center; }
+  /* the Photos heading kept short, so the photos get the room */
+  .galpage { padding-top: 26px; padding-bottom: 110px; }
+  .galpage .phead { margin-bottom: 18px; }
+  .galpage .phead h1 { font-size: clamp(28px, 2.4vw, 38px); }
+  .galpage .phead p { margin-top: 6px; font-size: 17px; }
+  .galpage .phead .tools { margin-top: 14px; }
+  .galpage .camhint { margin-bottom: 16px; padding: 8px 10px 8px 18px; font-size: 16px; }
+  /* each photo on a white print card, shown whole (never cropped), square corners */
+  .tile { position: relative; overflow: hidden; background: #fff; aspect-ratio: 4 / 5; padding: 6px; cursor: pointer; border: 1px solid var(--line);
+    box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 8px 22px rgba(70, 20, 25, .07); transition: transform .15s, box-shadow .15s, border-color .15s; }
+  .tile:hover { transform: translateY(-2px); box-shadow: 0 2px 4px rgba(70, 20, 25, .06), 0 14px 30px rgba(70, 20, 25, .1); }
   .tile.new { animation: fade .5s ease; }
-  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .tile .pick { position: absolute; top: 12px; right: 12px; width: 46px; height: 46px; border: 2px solid #fff; background: rgba(20, 3, 6, .35); display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(6px); }
-  .tile.on { outline: 4px solid #fff; outline-offset: -4px; }
-  .tile.on .pick { background: #fff; }
-  .tile.on .pick::after, .vpick.on::before { content: ""; width: 15px; height: 8px; border-left: 2.5px solid var(--navy); border-bottom: 2.5px solid var(--navy); transform: translateY(-2px) rotate(-45deg); }
+  .tile img { width: 100%; height: 100%; object-fit: contain; display: block; background: #fff; }
+  .tile .pick { position: absolute; top: 12px; right: 12px; width: 28px; height: 28px; border: 2px solid #fff; background: rgba(29, 21, 23, .32); display: grid; place-items: center; cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+  .tile.on { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), 0 10px 26px rgba(215, 26, 42, .14); }
+  .tile.on .pick { background: var(--red); border-color: var(--red); }
+  .tile.on .pick::after { content: ""; width: 12px; height: 6px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: translateY(-2px) rotate(-45deg); }
+  .vpick.on::before { content: ""; width: 15px; height: 8px; border-left: 2.5px solid var(--red); border-bottom: 2.5px solid var(--red); transform: translateY(-2px) rotate(-45deg); }
   .tile.wip img { opacity: .45; }
-  .tile .wipl { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 7px 14px; background: rgba(20, 3, 6, .7); color: #fff; font-size: 14px; white-space: nowrap; }
+  .tile .wipl { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 7px 14px; background: rgba(29, 21, 23, .72); color: #fff; font-size: 14px; white-space: nowrap; }
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
-  .empty2 { max-width: 720px; margin: 0 auto; border: 1.5px dashed rgba(255, 255, 255, .4); background: rgba(255, 255, 255, .06); padding: 64px 24px; text-align: center; color: var(--w2); font-size: 20px; font-weight: 300; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .empty2 { max-width: 720px; margin: 0 auto; border: 1.5px dashed var(--line2); background: rgba(255, 255, 255, .7); padding: 64px 24px; text-align: center; color: var(--ink2); font-size: 20px; font-weight: 300; display: flex; flex-direction: column; align-items: center; gap: 20px; }
   .row2 { display: flex; gap: 12px; justify-content: center; margin-top: 30px; flex-wrap: wrap; }
-  .camhint { max-width: 900px; margin: 0 auto 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px 12px 22px; background: rgba(255, 255, 255, .12); border: 1px solid var(--gline); font-size: 17px; flex-wrap: wrap; }
-  .getting { max-width: 900px; margin: 0 auto 22px; display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: rgba(255, 255, 255, .12); border: 1px solid var(--gline); color: #fff; font-size: 17px; }
-  .getting .track { flex: 1; height: 6px; background: rgba(255, 255, 255, .2); overflow: hidden; }
-  .getting .track i { display: block; height: 100%; background: #fff; transition: width .3s; }
-  .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(20, 3, 6, .45); border: 3px dashed #fff; }
+  .camhint { max-width: 900px; margin: 0 auto 22px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 14px 12px 22px; background: var(--red-soft); border: 1px solid #f6d3d4; color: var(--ink); font-size: 17px; flex-wrap: wrap; }
+  .getting { max-width: 900px; margin: 0 auto 22px; display: flex; align-items: center; gap: 14px; padding: 14px 20px; background: #fff; border: 1px solid var(--line); color: var(--ink); font-size: 17px; box-shadow: var(--card-sh); }
+  .getting .track { flex: 1; height: 6px; background: var(--field); overflow: hidden; }
+  .getting .track i { display: block; height: 100%; background: var(--red); transition: width .3s; }
+  .drop { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(251, 248, 247, .82); border: 3px dashed var(--red); }
   .drop.on { display: grid; }
-  .drop div { background: #fff; color: var(--navy); padding: 22px 34px; border-radius: 20px !important; font-size: 22px; font-weight: 500; }
+  .drop div { background: var(--red); color: #fff; padding: 22px 34px; border-radius: 10px !important; font-size: 22px; font-weight: 500; }
 
-  /* the bar at the bottom: a floating glass strip, its parts left, middle and right */
-  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 0 24px 22px; pointer-events: none; }
-  .bar .barin { pointer-events: auto; max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px 12px 12px 22px;
-    background: rgba(40, 4, 10, .55); border: 1px solid rgba(255, 255, 255, .18); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px); box-shadow: var(--soft); }
+  /* the bar at the bottom: a floating white strip, its parts left, middle and right */
+  /* the bottom: no box (the owner: "this big bar looks bad"); the buttons sit on a soft fade so photos never show through */
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; padding: 40px 24px 24px; pointer-events: none;
+    background: linear-gradient(to top, rgba(250, 245, 244, .97) 0%, rgba(250, 245, 244, .9) 55%, rgba(250, 245, 244, 0) 100%); }
+  .bar .barin { pointer-events: auto; max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; padding: 0; }
   .bar .bl { justify-self: start; min-width: 0; }
   .bar .br { justify-self: end; }
-  .bar .n { font-size: 20px; font-weight: 400; white-space: nowrap; }
-  .bar .n span { color: var(--w2); font-size: 17px; font-weight: 300; }
+  .bar .n { font-size: 20px; font-weight: 400; white-space: nowrap; color: var(--ink); }
+  .bar .n span { color: var(--ink3); font-size: 17px; font-weight: 300; }
 
   /* ---------- 3 Package ---------- */
   .picks { display: flex; gap: 8px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
-  .picks img { width: 56px; height: 70px; object-fit: cover; display: block; box-shadow: 0 4px 14px rgba(30, 2, 6, .35); }
-  .pgroups { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 22px; }
-  .pgroup { height: 50px; padding: 0 22px; border: 1px solid var(--gline); background: var(--glass); color: #fff; font-size: 17px; cursor: pointer; border-radius: 999px !important; }
-  .pgroup.on { background: #fff; border-color: #fff; color: var(--navy); }
+  .picks img { width: 56px; height: 70px; object-fit: cover; display: block; box-shadow: 0 4px 12px rgba(70, 20, 25, .16); }
+  .pgroups { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 0 0 24px; }
+  .pgroup { height: 48px; padding: 0 22px; border: 1px solid var(--line2); background: #fff; color: var(--ink2); font-size: 16px; cursor: pointer; transition: background .15s; }
+  .pgroup:hover { background: var(--field); }
+  .pgroup.on { background: var(--ink); border-color: var(--ink); color: #fff; }
   .spage.pkpage { min-height: calc(100vh - var(--tb)); display: flex; flex-direction: column; justify-content: center; padding-bottom: 150px; }
   .pk { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 290px)); justify-content: center; gap: 18px; }
-  .pcard { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 24px 28px; min-height: 250px; cursor: pointer; color: #fff;
-    background: rgba(255, 255, 255, .11); border: 1px solid rgba(255, 255, 255, .22); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: var(--soft); transition: transform .15s, background .15s; }
-  .pcard:hover { transform: translateY(-3px); background: rgba(255, 255, 255, .16); }
-  .pcard h2 { font-size: 25px; letter-spacing: -0.02em; font-weight: 400; color: inherit; }
-  .pcard p { color: var(--w2); margin: 8px 0 22px; font-size: 16px; line-height: 1.45; font-weight: 300; }
-  .pcard .price { font-size: 42px; font-weight: 300; letter-spacing: -0.03em; margin-top: auto; }
-  .pcard .ex { color: var(--w3); font-size: 14px; margin-top: 6px; min-height: 20px; }
-  .pcard.on { background: #fff; color: #2a0508; border-color: #fff; }
-  .pcard.on .price { color: var(--navy); }
-  .pcard.on p { color: #5a3a3d; }
-  .pcard.on .ex { color: #8a6266; }
-  .pcard.on::after { content: ''; position: absolute; top: 16px; right: 16px; width: 30px; height: 30px; border-radius: 50% !important; background: var(--blue)
+  .pcard { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 24px 28px; min-height: 250px; cursor: pointer; color: var(--ink);
+    background: #fff; border: 1.5px solid var(--line); box-shadow: var(--card-sh); transition: transform .15s, border-color .15s, box-shadow .15s; }
+  .pcard:hover { transform: translateY(-3px); border-color: var(--line2); }
+  .pcard h2 { font-size: 23px; letter-spacing: -0.02em; font-weight: 400; color: inherit; }
+  .pcard p { color: var(--ink2); margin: 8px 0 22px; font-size: 15px; line-height: 1.45; font-weight: 300; }
+  .pcard .price { font-size: 40px; font-weight: 300; letter-spacing: -0.035em; margin-top: auto; color: var(--ink); }
+  .pcard .ex { color: var(--ink3); font-size: 13px; margin-top: 6px; min-height: 20px; }
+  .pcard.on { border-color: var(--red); box-shadow: 0 0 0 4px var(--red-ring), var(--card-sh); }
+  .pcard.on .price { color: var(--red); }
+  .pcard.on::after { content: ''; position: absolute; top: 16px; right: 16px; width: 30px; height: 30px; border-radius: 50% !important; background: var(--red)
     url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg>") center / 18px no-repeat; }
-  .pk.many .pcard { min-height: 190px; padding: 26px 20px 22px; }
-  .pk.many .pcard h2 { font-size: 21px; }
-  .consent { color: var(--w3); font-size: 14px; margin-top: 22px; text-align: center; }
+  /* many packages (Paramount's rate card): small, equal cards so a whole group fits on the screen; the tick sits in
+     its own corner and never covers the name */
+  .pk.many { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); max-width: 1200px; width: 100%; margin: 0 auto; gap: 12px; }
+  .pk.many .pcard { min-height: 0; padding: 14px 16px 12px; align-items: flex-start; text-align: left; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 4px 14px rgba(70, 20, 25, .05); }
+  .pk.many .pcard:hover { transform: none; border-color: var(--line2); }
+  .pk.many .pcard h2 { font-size: 16px; line-height: 1.3; letter-spacing: -0.01em; padding-right: 30px; }
+  .pk.many .pcard p { font-size: 13px; line-height: 1.4; margin: 4px 0 8px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pk.many .pcard .price { font-size: 26px; letter-spacing: -0.02em; margin-top: auto; }
+  .pkpage.manyp { justify-content: flex-start; }
+  .pkpage.manyp .phead { margin-bottom: 18px; }
+  .pkpage.manyp .phead h1 { font-size: clamp(28px, 2.4vw, 36px); }
+  .pkpage.manyp .picks { margin-top: 10px; }
+  .pkpage.manyp .picks img { width: 40px; height: 50px; }
+  .pkpage.manyp .pgroups { margin-bottom: 16px; }
+  .pkpage.manyp .pgroup { height: 42px; padding: 0 18px; font-size: 15px; }
+  .pk.many .pcard .ex { font-size: 12px; min-height: 0; margin-top: 2px; }
+  .pk.many .pcard.on { box-shadow: 0 0 0 3px var(--red-ring); }
+  .pk.many .pcard.on::after { top: 14px; right: 14px; width: 22px; height: 22px; background-size: 14px; }
+  .consent { color: var(--ink3); font-size: 14px; margin-top: 22px; text-align: center; }
 
   /* ---------- 4 Payment ---------- */
-  .paycard { width: min(560px, 100%); padding: 40px 36px 34px; }
-  .paycard h1 { font-size: clamp(28px, 2.6vw, 36px); letter-spacing: -0.02em; }
-  .paycard .big { font-size: clamp(64px, 7vw, 96px); font-weight: 300; letter-spacing: -0.045em; line-height: 1.05; margin: 12px 0 8px; }
-  .paycard p { color: var(--w2); font-size: 18px; margin: 0; font-weight: 300; }
-  .qr { background: #fff; padding: 14px; width: 240px; height: 240px; margin: 24px auto 0; box-shadow: 0 10px 30px rgba(30, 2, 6, .35); }
+  .paycard { width: min(560px, 100%); padding: 42px 38px 36px; }
+  .paycard h1 { font-size: clamp(26px, 2.4vw, 34px); letter-spacing: -0.02em; color: var(--ink2); font-weight: 300; }
+  .paycard .big { font-size: clamp(64px, 7vw, 96px); font-weight: 300; letter-spacing: -0.05em; line-height: 1.05; margin: 10px 0 8px; color: var(--ink); }
+  .paycard .pl { margin-top: 28px; color: var(--ink3); font-size: 15px; letter-spacing: .12em; text-transform: uppercase; }
+  .paycard .row2.pays { max-width: 440px; margin: 12px auto 0; flex-wrap: nowrap; }
+  .paycard .row2.pays .sbtn { flex: 1 1 0; min-width: 0; padding: 0 12px; }   /* Cash, UPI and Card the same size */
+  .paycard .chg { margin-top: 16px; }
+  .paycard p { color: var(--ink2); font-size: 17px; margin: 0; font-weight: 300; }
+  .qr { background: #fff; padding: 14px; width: 240px; height: 240px; margin: 24px auto 0; border: 1px solid var(--line); box-shadow: var(--card-sh); }
   .qr img { width: 100%; height: 100%; display: block; }
   .waiting { display: flex; gap: 8px; justify-content: center; margin-top: 26px; }
-  .waiting i { width: 10px; height: 10px; border-radius: 50% !important; background: #fff; animation: blink 1.2s infinite; }
+  .waiting i { width: 10px; height: 10px; border-radius: 50% !important; background: var(--red); animation: blink 1.2s infinite; }
   .waiting i:nth-child(2) { animation-delay: .2s; } .waiting i:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
   /* ---------- 5 Thank you ---------- */
-  .thanks { width: min(1120px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 44px; align-items: center; padding: 48px 48px; text-align: left; }
-  .thanks h1 { font-size: clamp(34px, 3.6vw, 54px); letter-spacing: -0.03em; line-height: 1.1; }
-  .thanks p { color: var(--w2); font-size: clamp(18px, 1.5vw, 22px); margin: 12px 0 0; font-weight: 300; }
+  /* no box around it (the owner: "make this fill the page, no need for the bordered garbage"): the words on the left, the slip big on the right */
+  .thanks { width: min(1280px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: clamp(40px, 6vw, 110px); align-items: center; padding: 20px 24px; text-align: left; }
+  .thanks h1 { font-size: clamp(40px, 4.6vw, 72px); letter-spacing: -0.035em; line-height: 1.1; }
+  .thanks p { color: var(--ink2); font-size: clamp(17px, 1.4vw, 21px); margin: 12px 0 0; font-weight: 300; }
   .nos { display: flex; flex-wrap: wrap; gap: 10px; margin: 26px 0 6px; }
-  .nos span { padding: 10px 18px; border: 1px solid var(--gline); background: var(--glass); font-size: 19px; }
-  .nos.muted { color: var(--w3); font-size: 18px; }
+  .nos span { padding: 10px 18px; border: 1px solid var(--line); background: var(--field); color: var(--ink); font-size: 18px; }
+  .nos.muted { color: var(--ink3); font-size: 18px; }
   .thanks .row2 { justify-content: flex-start; }
-  .slipimg { width: clamp(220px, 21vw, 320px); max-height: calc(100vh - var(--tb) - 180px); object-fit: contain; object-position: top; background: #fff; box-shadow: 0 16px 40px rgba(30, 2, 6, .4); display: block; }
+  /* the slip as a paper receipt: torn zig-zag top and bottom, a soft shadow, a slight tilt (the owner: "make this
+     section bigger, give the bill the proper bill shape") */
+  .receipt-wrap { filter: drop-shadow(0 18px 30px rgba(70, 20, 25, .16)) drop-shadow(0 2px 4px rgba(70, 20, 25, .08)); transform: rotate(-1.2deg); justify-self: center; }
+  .receipt { width: clamp(320px, 34vw, 500px); background: #fff; padding: 26px 22px 30px; border-radius: 0 !important;
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 18px 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 18px 51% repeat-x;
+            mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 18px 51% repeat-x,
+                  conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 18px 51% repeat-x; }
+  .receipt .rh { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1.5px dashed var(--line2); }
+  .receipt .rh img { height: 22px; width: auto; display: block; }
+  .receipt .rh span { color: var(--ink3); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+  .slipimg { width: 100%; max-height: calc(100vh - var(--tb) - 200px); object-fit: contain; object-position: top; display: block; }
   .center .msg h1 { font-size: clamp(34px, 3.6vw, 52px); letter-spacing: -0.03em; }
-  .center .msg p { color: var(--w2); font-size: 20px; margin: 12px 0 0; font-weight: 300; }
+  .center .msg p { color: var(--ink2); font-size: 20px; margin: 12px 0 0; font-weight: 300; }
 
   /* ---------- before and after (only when the customer checks the edit, Settings) ---------- */
   .cmp { height: calc(100vh - var(--tb)); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .cmp .stage { min-height: 0; padding: clamp(14px, 2.2vh, 28px) clamp(16px, 2vw, 40px); display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.3vw, 28px); touch-action: pan-y; }
   .cmp .stage.col { flex-direction: column; }
   .cmp figure { margin: 0; flex: none; cursor: pointer; }
-  .cmp figcaption { height: clamp(38px, 5vh, 60px); font-size: clamp(22px, 2.9vh, 36px); line-height: 1; letter-spacing: -0.02em; color: var(--w2); text-align: center; }
-  .cmp figcaption.after { color: #fff; font-weight: 500; }
-  .cmp figure img { display: block; width: 100%; object-fit: contain; background: rgba(255, 255, 255, .06); -webkit-user-drag: none; }
-  .cmp .foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(12px, 1.6vh, 20px) clamp(16px, 2vw, 40px); background: rgba(40, 4, 10, .5); backdrop-filter: blur(18px); border-top: 1px solid rgba(255, 255, 255, .14); }
-  .cmp .foot .say { font-size: clamp(17px, 2vh, 24px); color: var(--w2); }
+  .cmp figcaption { height: clamp(38px, 5vh, 60px); font-size: clamp(22px, 2.9vh, 36px); line-height: 1; letter-spacing: -0.02em; color: var(--ink3); text-align: center; }
+  .cmp figcaption.after { color: var(--ink); font-weight: 500; }
+  .cmp figure img { display: block; width: 100%; object-fit: contain; background: #efe8e7; -webkit-user-drag: none; }
+  .cmp .foot { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(12px, 1.6vh, 20px) clamp(16px, 2vw, 40px); background: rgba(255, 255, 255, .9); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
+  .cmp .foot .say { font-size: clamp(17px, 2vh, 24px); color: var(--ink2); }
   .cmp .strip { display: flex; gap: 10px; min-width: 0; overflow-x: auto; padding: 4px; scrollbar-width: none; }
-  .cmp .strip button { flex: none; width: clamp(60px, 7.4vh, 92px); height: clamp(60px, 7.4vh, 92px); padding: 0; border: 0; background: rgba(255, 255, 255, .08); cursor: pointer; opacity: .55; overflow: hidden; }
-  .cmp .strip button.on { opacity: 1; outline: 3px solid #fff; }
+  .cmp .strip button { flex: none; width: clamp(60px, 7.4vh, 92px); height: clamp(60px, 7.4vh, 92px); padding: 0; border: 0; background: #efe8e7; cursor: pointer; opacity: .55; overflow: hidden; }
+  .cmp .strip button.on { opacity: 1; outline: 3px solid var(--red); }
   .cmp .strip img { width: 100%; height: 100%; object-fit: cover; }
   .cmp .foot .sbtn, .full .sbtn { flex: none; height: clamp(58px, 7.4vh, 92px); padding: 0 clamp(30px, 3.4vw, 72px); font-size: clamp(19px, 2.4vh, 30px); }
-  .full { position: fixed; inset: 0; z-index: 60; background: #140305; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  .full { position: fixed; inset: 0; z-index: 60; background: #fbf8f7; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
   .full .pic { position: relative; min-height: 0; cursor: pointer; }
   .full .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .18s; -webkit-user-drag: none; }
   .full .pic img.on { opacity: 1; }
   .full .ctl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: clamp(12px, 1.6vh, 20px) clamp(16px, 2vw, 40px); }
   .full .two { grid-column: 2; display: flex; gap: 6px; }
-  .full .two .sbtn { background: rgba(255, 255, 255, .1); border-color: transparent; color: #ffdcd8; box-shadow: none; min-width: clamp(130px, 13vw, 260px); }
-  .full .two .sbtn.on { background: #fff; color: var(--navy); }
-  .full .ctl .close { justify-self: end; background: none; border-color: transparent; color: #fff; box-shadow: none; }
+  .full .two .sbtn { background: #fff; border-color: var(--line2); color: var(--ink2); box-shadow: none; min-width: clamp(130px, 13vw, 260px); }
+  .full .two .sbtn.on { background: var(--red); border-color: var(--red); color: #fff; }
+  .full .ctl .close { justify-self: end; background: none; border-color: transparent; color: var(--ink); box-shadow: none; }
   .look { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 280px)); justify-content: center; gap: 18px; }
   .look .tile { cursor: default; }
 
-  /* ---------- the big photo ---------- */
-  .viewer { position: fixed; inset: 0; z-index: 50; background: rgba(20, 3, 6, .94); backdrop-filter: blur(10px); display: grid; grid-template-rows: 1fr auto; }
+  /* ---------- the big photo: a dark room, so the photo is what you see ---------- */
+  .viewer { position: fixed; inset: 0; z-index: 50; background: rgba(22, 15, 16, .95); backdrop-filter: blur(10px); display: grid; grid-template-rows: 1fr auto; color: #fff; }
   .viewer .stage { position: relative; display: grid; place-items: center; padding: 30px 100px 0; min-height: 0; }
   .viewer .stage img { max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
-  .viewer .nav2 { position: absolute; top: 50%; transform: translateY(-50%); width: 64px; height: 64px; border: 1px solid var(--gline); background: var(--glass); color: #fff; font-size: 32px; cursor: pointer; }
+  .viewer .nav2 { position: absolute; top: 50%; transform: translateY(-50%); width: 64px; height: 64px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font-size: 32px; cursor: pointer; }
   .viewer .prev { left: 22px; } .viewer .next { right: 22px; }
   .viewer .foot2 { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 22px; }
+  .viewer .sbtn.ghost { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .24); }
   .vpick { display: inline-flex; align-items: center; gap: 12px; }
   .vpick::before { content: ""; }
-  .x { position: absolute; top: 20px; right: 24px; width: 54px; height: 54px; border: 1px solid var(--gline); background: var(--glass); color: #fff; font-size: 28px; cursor: pointer; z-index: 2; }
+  .x { position: absolute; top: 20px; right: 24px; width: 54px; height: 54px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font-size: 28px; cursor: pointer; z-index: 2; }
 
-  /* ---------- dialogs (Customers, Paid, Paste a link) stay light and readable ---------- */
-  dialog { color-scheme: light; background: #fff; color: #2a0508; box-shadow: 0 30px 80px rgba(30, 2, 6, .5); width: min(600px, calc(100vw - 32px)); }
-  dialog::backdrop { background: rgba(20, 3, 6, .55); backdrop-filter: blur(4px); }
-  dialog h2 { color: #2a0508; font-size: 24px; font-weight: 400; }
+  /* ---------- the Customers panel ---------- */
+  .cbtn { display: inline-flex; align-items: center; gap: 10px; }
+  .cbtn svg { width: 20px; height: 20px; }
+  .cbtn .cnt { min-width: 24px; height: 24px; padding: 0 7px; display: inline-grid; place-items: center; background: var(--red); color: #fff; font-size: 13px; font-weight: 500; border-radius: 6px; }
+  .drawer { position: fixed; inset: 0; z-index: 70; background: rgba(40, 22, 25, 0); transition: background .2s; }
+  .drawer.on { background: rgba(40, 22, 25, .28); }
+  .dpanel { position: absolute; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); background: #fff; box-shadow: -20px 0 60px rgba(70, 20, 25, .18); display: flex; flex-direction: column;
+    transform: translateX(100%); transition: transform .22s ease; }
+  .drawer.on .dpanel { transform: none; }
+  .dhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 26px 24px 18px; }
+  .dhead h2 { font-size: 28px; letter-spacing: -0.02em; }
+  .dhead p { color: var(--ink3); margin: 4px 0 0; font-size: 15px; }
+  .dhead .chev { font-size: 26px; margin-top: -2px; }
+  .dnew { margin: 0 24px 16px; height: 54px; }
+  .dnew svg { width: 20px; height: 20px; }
+  .dlist { flex: 1; overflow-y: auto; padding: 4px 16px 24px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); }
+  .dcust { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 14px 10px; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 8px; color: var(--ink); }
+  .dcust:hover { background: var(--field); }
+  .dcust.on { background: var(--red-soft); }
+  .dcust .av { width: 46px; height: 46px; display: grid; place-items: center; background: var(--field); color: var(--ink2); font-size: 16px; font-weight: 500; border-radius: 8px; }
+  .dcust.on .av { background: var(--red); color: #fff; }
+  .dcust .who { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .dcust .nm { font-size: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dcust .sub { color: var(--ink3); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dcust .tags { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  .dcust .stp { font-size: 14px; color: var(--ink2); white-space: nowrap; }
+  .dcust .here { font-size: 12px; color: var(--red); letter-spacing: .04em; white-space: nowrap; }
+
+  /* ---------- dialogs (Paid, Paste a link) ---------- */
+  dialog { color-scheme: light; background: #fff; color: var(--ink); box-shadow: 0 30px 80px rgba(70, 20, 25, .25); width: min(600px, calc(100vw - 32px)); border: 1px solid var(--line); }
+  dialog::backdrop { background: rgba(40, 22, 25, .32); backdrop-filter: blur(4px); }
+  dialog h2 { color: var(--ink); font-size: 24px; font-weight: 400; }
   dialog > .pad { padding: 26px 26px 18px; }
-  dialog .foot { background: #fbf6f6; border-top: 1px solid #f0e4e4; padding: 16px 22px; }
+  dialog .foot { background: #fbf8f7; border-top: 1px solid var(--line); padding: 16px 22px; }
   dialog .btn { height: 48px; padding: 0 22px; font-size: 16px; }
-  dialog .btn.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-  dialog .btn.primary:hover { background: #a8121a; }
-  dialog .muted { color: #7a5a5d; }
-  dialog .seg { background: #f7eeee; border-color: #efe1e1; padding: 4px; }
-  dialog .seg button { height: 46px; font-size: 16px; color: #5a3a3d; }
-  dialog .seg button.on { background: #fff; color: #2a0508; box-shadow: 0 2px 8px rgba(30, 2, 6, .12); }
-  dialog .err { color: #c0392b; }
+  dialog .btn.primary { background: var(--red); border-color: var(--red); color: #fff; }
+  dialog .btn.primary:hover { background: var(--red-d); }
+  dialog .muted { color: var(--ink3); }
+  dialog .seg { background: var(--field); border-color: var(--line); padding: 4px; }
+  dialog .seg button { height: 46px; font-size: 16px; color: var(--ink2); }
+  dialog .seg button.on { background: #fff; color: var(--ink); box-shadow: 0 2px 8px rgba(70, 20, 25, .1); }
+  dialog .err { color: var(--red-d); }
   dialog input { height: 54px; }
   .clist { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; padding: 2px; }
-  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 16px 18px; border: 1px solid #efe3e3; background: #fff; color: #2a0508; text-align: left; cursor: pointer; font-size: 16px; }
-  .crow:hover { background: #fdf5f4; }
-  .crow.on { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 16px 18px; border: 1px solid var(--line); background: #fff; color: var(--ink); text-align: left; cursor: pointer; font-size: 16px; }
+  .crow:hover { background: #fdf8f7; }
+  .crow.on { border-color: var(--red); box-shadow: inset 0 0 0 1px var(--red); }
   .crow .nm { font-size: 19px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .crow .st2 { justify-self: end; font-size: 15px; color: var(--blue); }
-  .crow .sub { color: #846669; font-size: 14px; grid-column: 1 / -1; }
+  .crow .st2 { justify-self: end; font-size: 15px; color: var(--red); }
+  .crow .sub { color: var(--ink3); font-size: 14px; grid-column: 1 / -1; }
 
   /* ---------- smaller screens ---------- */
-  @media (max-width: 1440px) { .top2 { padding: 0 22px; gap: 14px; } .top2 .logo { height: 26px; } .top2 .flow .st { width: 92px; } .top2 .flow .ln { max-width: 64px; } }
-  @media (max-width: 1180px) { .top2 .flow .lbl { display: none; } .top2 .flow .st { width: 46px; } .top2 .flow .ln { flex-basis: 22px; min-width: 14px; max-width: 34px; } :root { --tb: 80px; } }
-  @media (max-width: 1180px) { .pk { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); max-width: 1000px; margin: 0 auto; width: 100%; } .thanks { padding: 40px 34px; gap: 32px; } .thanks .sbtn { height: 52px; padding: 0 22px; font-size: 16px; } .slipimg { width: 220px; } }
-  @media (max-height: 860px) and (min-width: 641px) { .pcard { min-height: 0; padding: 24px 20px 20px; } .pcard p { margin-bottom: 14px; } .pcard .price { font-size: 36px; } .spage { padding-top: 30px; } .phead { margin-bottom: 22px; } .picks { margin-top: 12px; } .picks img { width: 44px; height: 55px; } }
-  @media (max-width: 900px) { .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .thanks { grid-template-columns: minmax(0, 1fr); padding: 34px 26px; text-align: center; } .thanks .nos, .thanks .row2 { justify-content: center; } .slipimg { justify-self: center; } }
-  @media (max-width: 760px) { .top2 .logo { height: 22px; } .spage { padding: 30px 16px 160px; } .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .look { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .start { padding: 28px 20px 24px; } .paycard { padding: 30px 20px 26px; } .viewer .stage { padding: 20px 12px 0; } .viewer .nav2 { width: 48px; height: 48px; } .viewer .prev { left: 8px; } .viewer .next { right: 8px; } }
-  @media (max-width: 640px) { :root { --tb: 68px; } .top2 { grid-template-columns: minmax(0, 1fr) auto; padding: 0 14px; } .top2 .flow, .top2 .snav { display: none; } .top2 .logo { height: 18px; } .top2 .plate { padding: 8px 12px; }
+  @media (max-width: 1440px) { .top2 { padding: 0 22px; gap: 14px; } .top2 .logo { height: 28px; } .top2 .flow .st { width: 100px; } }
+  @media (max-width: 1280px) { .cbtn > span { display: none; } .cbtn { padding: 0 14px; } }   /* Customers: the icon and the count only */
+  @media (max-width: 1180px) { .top2 .flow .lbl { display: none; } .top2 .flow .st { width: 64px; } :root { --tb: 76px; } }
+  @media (max-width: 1180px) { .pk { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); max-width: 1000px; margin: 0 auto; width: 100%; } .thanks { padding: 40px 34px; gap: 32px; } .thanks .sbtn { height: 52px; padding: 0 22px; font-size: 16px; } .receipt { width: clamp(280px, 32vw, 360px); } }
+  @media (max-height: 860px) and (min-width: 641px) { .pcard { min-height: 0; padding: 24px 20px 20px; } .pcard p { margin-bottom: 14px; } .pcard .price { font-size: 34px; } .spage { padding-top: 30px; } .phead { margin-bottom: 22px; } .picks { margin-top: 12px; } .picks img { width: 44px; height: 55px; } }
+  @media (max-width: 900px) { .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); } .thanks { grid-template-columns: minmax(0, 1fr); padding: 34px 26px; text-align: center; } .thanks .nos, .thanks .row2 { justify-content: center; } .receipt-wrap { justify-self: center; } }
+  @media (max-width: 760px) { .top2 .logo { height: 24px; } .spage { padding: 30px 16px 160px; } .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .look { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .start { padding: 30px 20px 24px; } .paycard { padding: 30px 20px 26px; } .viewer .stage { padding: 20px 12px 0; } .viewer .nav2 { width: 48px; height: 48px; } .viewer .prev { left: 8px; } .viewer .next { right: 8px; } }
+  @media (max-width: 640px) { :root { --tb: 66px; } .top2 { grid-template-columns: minmax(0, 1fr) auto; padding: 0 14px; } .top2 .flow, .top2 .snav { display: none; } .top2 .logo { height: 20px; }
     .cbtn { height: 42px; padding: 0 16px; font-size: 15px; } .rbtn { width: 42px; height: 42px; }
     .dobrow { gap: 8px; padding-left: 16px; } .dobrow span { font-size: 17px; } .start .dobrow input.dob { font-size: 17px; padding-right: 12px; }
-    .bar { padding: 0 10px 10px; } .bar .barin { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 10px 10px 16px; } .bar .bc { display: none; } .bar .n span { font-size: 15px; }
+    .bar { padding: 30px 14px 14px; } .bar .barin { grid-template-columns: minmax(0, 1fr) auto; } .bar .bc { display: none; } .bar .n span { font-size: 15px; }
     .sbtn { height: 54px; padding: 0 24px; font-size: 17px; } .sbtn.xl { height: 62px; padding: 0 38px; } .tbtn { font-size: 15px; }
     .pk { grid-template-columns: minmax(0, 1fr); } .pcard { min-height: 0; padding: 26px 20px 22px; } .pcard .price { margin-top: 6px; }
-    .qr { width: 210px; height: 210px; } .thanks { padding: 28px 18px; } .slipimg { width: min(280px, 80vw); } }
+    .qr { width: 210px; height: 210px; } .thanks { padding: 28px 18px; } .receipt { width: min(320px, 86vw); } }
 </style>
 </head>
 <body>
@@ -292,7 +399,7 @@
 const { h } = SF;
 const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get('k') || '';
 // the logo sits on a small white plate (its red square blends into the red background), so the dark lettered copy
-const LOGO = '/static/img/paramount-logo-ink.png';
+const LOGO = '/static/img/paramount-logo-ink.png';   // the logo in its own colours on the light screen
 let pkGroup = '';
 // want: a step the customer moved back to by hand (2 Photos, 3 Package); 0 = the step the order is at
 let state = null, want = 0, chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
@@ -332,10 +439,10 @@ async function load() {
   render();
 }
 
-async function post(path, body) {
+async function post(path, body, quiet) {        // quiet: the page shows the error itself (the forms), no pop-up
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s: S, k: K, c: cur() }, body)) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { SF.toast(d.error || 'Something went wrong', true); throw new Error(d.error); }
+  if (!r.ok) { if (!quiet) SF.toast(d.error || 'Something went wrong', true); throw new Error(d.error || 'Something went wrong'); }
   return d;
 }
 const refresh = () => { lastJson = ''; return load(); };
@@ -374,6 +481,9 @@ async function keepOrder() {                       // forward again without a ch
 }
 
 const SVG = {
+  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15M13 6l6 6-6 6"/></svg>',
+  people: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.6c2.3.1 4.2 1.6 4.7 4.4"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
 const icon = name => { const s = h('span', { class: 'ic' }); s.innerHTML = SVG[name]; return s.firstChild; };
@@ -382,7 +492,7 @@ function render() {
   const now = stepNow();
   if (now !== 5) { clearTimeout(thanksTimer); thanksFor = null; }
   // somebody is typing their details: only the top is drawn again, taking the boxes out and back would stop the typing
-  const typing = !state.session && !intro && welcomeEl && app.contains(welcomeEl);
+  const typing = ((!state.session && !intro) || editing) && welcomeEl && app.contains(welcomeEl);
   if (typing) app.querySelectorAll('.top2').forEach(t => t.remove()); else renderBody(now);
   const flow = h('div', { class: 'flow' });
   const onWelcome = !state.session && intro;
@@ -397,42 +507,60 @@ function render() {
     if (i) flow.append(h('i', { class: 'ln' + (i < shownNow - 1 || (shownNow === last && i === last - 1) ? ' done' : '') }));
     const done = i + 1 < shownNow || (shownNow === last && i === last - 1);
     const go = canGo(n);
-    flow.append(h('span', { class: 'st' + (i + 1 === shownNow && !done ? ' on' : '') + (done ? ' done' : '') + (go ? ' go' : ''), role: go ? 'button' : null, title: label, onclick: go ? () => goStep(n) : null },
+    flow.append(h('span', { class: 'st' + (i + 1 === shownNow && !done ? ' on' : '') + (done ? ' done' : '') + (go ? ' go' : ''), role: go ? 'button' : null, onclick: go ? () => goStep(n) : null },
       h('span', { class: 'dot' }, done ? '' : String(i + 1)), h('span', { class: 'lbl' }, label)));
   });
   // back and forth on the touch screen (a full screen browser has no back button): back is the step before while it
   // can change (Welcome <- Your details; Photos <- Package <- Payment or Thank you), forth is the page's main button
-  const canBack = (!state.session && !intro) || (!!state.session && changeable() && now >= 3);
-  const goBack = () => { if (!state.session) { intro = true; welcomeEl = null; return render(); } goStep(now === 3 ? 2 : 3); };
-  const main = () => [...document.querySelectorAll('#app .sbtn.prime')].filter(b => !b.disabled && b.offsetParent).pop();
+  // the arrows (18 Dec 2026, the owner: "the arrow on top is not working"): back is always the step before
+  // (Welcome <- Your details <- Photos <- Package <- Payment; Thank you -> Photos to add or change), forward is only
+  // the page's own Next or Start, never a payment button
+  const unpaid = !state.order || (state.order.status === 'picked' || (state.order.status === 'billed' && !(state.order.paid_amount > 0)));
+  let back = null;
+  if (!state.session) back = intro ? null : () => { intro = true; welcomeEl = null; render(); };
+  else if (editing) back = () => { editing = false; welcomeEl = null; render(); };
+  else if (now === 2) back = unpaid ? () => { editing = true; welcomeEl = null; render(); } : null;
+  else if (now === 3 && changeable()) back = () => goStep(2);
+  else if (now >= 4 && changeable()) back = () => goStep(now === 4 ? 3 : 2);
+  const fwd = () => [...document.querySelectorAll('#app .fwd')].filter(b => !b.disabled && b.offsetParent).pop();
   const arrows = h('span', { class: 'snav' },
-    h('button', { class: 'rbtn', 'aria-label': 'Back', disabled: canBack ? null : true, onclick: goBack }, h('span', { class: 'chev' }, '‹')),
-    h('button', { class: 'rbtn', 'aria-label': 'Forward', onclick: () => { const b = main(); if (b) b.click(); } }, h('span', { class: 'chev' }, '›')));
+    h('button', { class: 'rbtn', 'aria-label': 'Back', disabled: back ? null : true, onclick: () => back && back() }, h('span', { class: 'chev' }, '‹')),
+    h('button', { class: 'rbtn', 'aria-label': 'Forward', disabled: fwd() ? null : true, onclick: () => { const b = fwd(); if (b) b.click(); } }, h('span', { class: 'chev' }, '›')));
   const gear = h('a', { class: 'rbtn', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, icon('gear'));
-  app.prepend(h('div', { class: 'top2' },
+  app.prepend(h('div', { class: 'top2' + (onWelcome ? ' bare' : '') },   // Welcome: no line under the top (the owner)
     h('div', { class: 'brand' }, onWelcome ? null : h('span', { class: 'plate' }, h('img', { class: 'logo', src: LOGO, alt: state.studio }))),   // Welcome shows it big
     onWelcome ? h('div', { class: 'flow' }) : flow,
-    h('div', { class: 'end' }, arrows, h('button', { class: 'cbtn', onclick: customersDialog }, 'Customers'), gear)));
+    // the arrows only where they help (the owner: "no need for arrows on this page"): not on Welcome, not on Thank you
+    h('div', { class: 'end' }, onWelcome || now === 5 ? null : arrows,
+      h('button', { class: 'cbtn', onclick: customersDialog }, icon('people'), h('span', {}, 'Customers'),
+        state.waiting ? h('b', { class: 'cnt' }, String(state.waiting)) : null), gear)));
+  fitGrid();
 }
 
 // ---------------------------------------------------------------- Customers: switch, or a new one
 // 17 Dec 2026, the owner: "one is midway, his payment is not working, I can do another customer, and when the payment is
 // complete I can come back". The list is today's customers on this station who are not finished.
+// Customers (18 Dec 2026, the owner: "give customers a better option"): a panel from the right with today's customers
+// who are not finished, the one on this screen marked; tap one to switch to them, or start a new customer
 async function customersDialog() {
   let list = [];
   try { list = (await fetch(`/api/screen/customers?s=${S}&k=${encodeURIComponent(K)}`).then(r => r.json())).customers || []; } catch (e) { }
   const here = state.session ? state.session.id : null;
-  let closeIt = () => { };
-  const ends = p => { const d = String(p || '').replace(/\D/g, ''); return d ? `phone ending ${d.slice(-4)}` : ''; };
-  const body = h('div', { class: 'clist' }, list.length
-    ? list.map(c => h('button', { class: 'crow' + (c.id === here ? ' on' : ''), onclick: async () => { closeIt(); await switchTo(c.id); } },
-        h('span', { class: 'nm' }, c.name), h('span', { class: 'st2' }, c.step),
-        h('span', { class: 'sub' }, [ends(c.phone), plural(c.photos, 'photo'), c.at ? `came at ${c.at}` : '',
-          c.id === here ? 'on this screen' : '', c.camera ? 'camera photos go here' : ''].filter(Boolean).join(' · '))))
-    : h('p', { class: 'muted', style: { margin: 0 } }, 'No customers waiting today'));
-  SF.dialog('Customers', body, close => { closeIt = close; return [
-    h('button', { class: 'btn', onclick: close }, 'Close'),
-    h('button', { class: 'btn primary', onclick: () => { close(); newCustomer(); } }, 'New customer')]; });
+  const ends = p => { const d = String(p || '').replace(/\D/g, ''); return d ? `•••• ${d.slice(-4)}` : ''; };
+  const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const shade = el => { el.classList.remove('on'); setTimeout(() => el.remove(), 220); };
+  const wrap = h('div', { class: 'drawer', onclick: e => { if (e.target === wrap) shade(wrap); } });
+  const panel = h('div', { class: 'dpanel' },
+    h('div', { class: 'dhead' }, h('div', {}, h('h2', {}, 'Customers'), h('p', {}, list.length ? `${plural(list.length, 'customer')} today, not finished` : 'Nobody waiting today')),
+      h('button', { class: 'rbtn', 'aria-label': 'Close', onclick: () => shade(wrap) }, h('span', { class: 'chev' }, '×'))),
+    h('button', { class: 'sbtn prime dnew', onclick: () => { shade(wrap); newCustomer(); } }, icon('plus'), 'New customer'),
+    h('div', { class: 'dlist' }, list.map(c => h('button', { class: 'dcust' + (c.id === here ? ' on' : ''), onclick: async () => { shade(wrap); await switchTo(c.id); } },
+      h('span', { class: 'av' }, initials(c.name)),
+      h('span', { class: 'who' }, h('span', { class: 'nm' }, c.name), h('span', { class: 'sub' }, [ends(c.phone), plural(c.photos, 'photo'), c.at].filter(Boolean).join('  ·  '))),
+      h('span', { class: 'tags' }, h('span', { class: 'stp' }, c.step), c.id === here ? h('span', { class: 'here' }, 'On this screen') : c.camera ? h('span', { class: 'here' }, 'Camera') : null)))));
+  wrap.append(panel); document.body.append(wrap);
+  const esc = e => { if (e.key === 'Escape') { shade(wrap); removeEventListener('keydown', esc); } }; addEventListener('keydown', esc);
+  requestAnimationFrame(() => wrap.classList.add('on'));
 }
 async function switchTo(id) {
   try { await post('/api/screen/switch', { to: id }); } catch (e) { return; }
@@ -454,6 +582,7 @@ async function finish() {                            // Done: this customer is f
 function renderBody(now) {
   const s = state.session, o = state.order;
   if (!s) return app.replaceChildren(intro ? splash() : details());
+  if (editing) return app.replaceChildren(details());
   if (now === 2) { app.replaceChildren(gallery()); state.photos.forEach(p => shown.add(p.id)); if (viewerAt >= 0) app.append(viewer()); return; }
   if (now === 3) return app.replaceChildren(packages());
   if (now === 4) return app.replaceChildren(pay(o));
@@ -470,40 +599,96 @@ const bar = (left, middle, right) => h('div', { class: 'bar' }, h('div', { class
 // small arrow and Start"
 function splash() {
   return h('div', { class: 'center splash' }, h('div', { class: 'hero' },
-    h('span', { class: 'plate' }, h('img', { class: 'hero-logo', src: LOGO, alt: state.studio })),
+    h('img', { class: 'hero-mark', src: '/static/img/paramount-mark.png', alt: '' }),
     h('h1', {}, h('span', { class: 'l1' }, 'Welcome to'), h('span', { class: 'l2' }, state.studio)),
-    h('button', { class: 'sbtn xl prime', onclick: () => { intro = false; welcomeEl = null; render(); } }, 'Start', h('span', { class: 'arr' }, '→'))));
+    h('div', { class: 'tag' }, 'Image makers since 1950'),
+    h('button', { class: 'sbtn xl prime fwd', onclick: () => { intro = false; welcomeEl = null; render(); } }, 'Start', icon('arrow'))));
 }
 
 // ---------------------------------------------------------------- step 1, Your details
 let welcomeEl = null, idleTimer = null;
+const cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+let editing = false;
+// our own drop down (18 Dec 2026, the owner: "make the dropdowns our theme"): a box that opens a white panel of choices
+// in a grid; .value reads and sets it like a select, and it sends 'change'
+function picker({ cls, ph, opts, cols = 1, near }) {
+  let val = '', panel = null;
+  const label = h('span', { class: 'pv' });
+  const el = h('div', { class: 'pick2 ' + cls, tabindex: 0, role: 'button', 'aria-label': ph });
+  const draw = () => { const o = opts.find(o => o.v === val); label.textContent = o ? (o.s || o.t) : ph; el.classList.toggle('set', !!o); };
+  Object.defineProperty(el, 'value', { get: () => val, set: v => { val = v || ''; draw(); } });
+  const out = e => { if (panel && !el.contains(e.target)) close(); };
+  const close = () => { if (!panel) return; panel.remove(); panel = null; el.classList.remove('open'); document.removeEventListener('pointerdown', out, true); };
+  el.addEventListener('click', () => {
+    if (panel) return close();
+    document.querySelectorAll('.pick2.open').forEach(o => o.click());
+    panel = h('div', { class: 'pop2', style: { gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }, onclick: e => e.stopPropagation() },
+      opts.map(o => h('button', { type: 'button', class: 'po' + (o.v === val ? ' on' : ''), onclick: () => { val = o.v; draw(); close(); el.dispatchEvent(new Event('change')); } }, o.t)));
+    el.append(panel); el.classList.add('open'); document.addEventListener('pointerdown', out, true);
+    const at = panel.querySelector('.on') || (near && [...panel.children].find(b => b.textContent === near));
+    if (at) panel.scrollTop = at.offsetTop - panel.clientHeight / 2 + at.offsetHeight / 2;
+  });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } if (e.key === 'Escape') close(); });
+  el.append(label, h('span', { class: 'car' }));
+  draw();
+  return el;
+}
+const CODES = [['+91', 'IN'], ['+971', 'AE'], ['+966', 'SA'], ['+974', 'QA'], ['+968', 'OM'], ['+965', 'KW'], ['+973', 'BH'],
+  ['+1', 'US'], ['+44', 'UK'], ['+61', 'AU'], ['+64', 'NZ'], ['+65', 'SG'], ['+60', 'MY'], ['+94', 'LK'], ['+977', 'NP'],
+  ['+49', 'DE'], ['+33', 'FR'], ['+39', 'IT'], ['+353', 'IE'], ['+27', 'ZA']];                                // Back from Photos: change the details of the customer on screen
 function details() {
   if (welcomeEl && document.body.contains(welcomeEl)) return welcomeEl;      // keep what is being typed
+  const was = editing && state.session ? state.session : null;
   const name = h('input', { type: 'text', placeholder: 'Your name', autocomplete: 'off' });
   const phone = h('input', { type: 'tel', placeholder: 'WhatsApp number', autocomplete: 'off', inputmode: 'tel' });
+  // 18 Dec 2026, the owner: the country code in its own box, India by default, can be changed
+  const cc = picker({ cls: 'cc', ph: '+91', opts: CODES.map(([c, n]) => ({ v: c, t: `${c}   ${n}`, s: c })) });
+  cc.value = '+91';
+  const phoneRow = h('div', { class: 'phonerow' }, cc, phone);
   const email = h('input', { type: 'email', placeholder: 'Email (optional)', autocomplete: 'off', inputmode: 'email' });
   const idno = h('input', { type: 'text', placeholder: 'ID number (optional)', autocomplete: 'off' });
   // 17 Dec 2026, the owner: the date of birth from a calendar; sent as ddmmyyyy (17121990), as the studio's file names use it
   const today = new Date(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const dob = h('input', { type: 'date', min: '1901-01-01', max: iso(today), 'aria-label': 'Date of birth', class: 'dob' });
-  dob.addEventListener('click', () => { try { dob.showPicker(); } catch (e) { } });
-  const dobVal = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob.value || ''); return m ? m[3] + m[2] + m[1] : ''; };
-  const dobRow = h('label', { class: 'dobrow' }, h('span', {}, 'Date of birth'), dob);
+  // 18 Dec 2026, the owner: "dob fix it": the calendar opened at this year and showed month/day. Three clear boxes in
+  // Indian order instead: Day, Month by name, Year counting back from this year. Sent as ddmmyyyy (17121990).
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const dd = picker({ cls: 'dsel dday', ph: 'Day', cols: 7, opts: Array.from({ length: 31 }, (_, i) => ({ v: String(i + 1).padStart(2, '0'), t: String(i + 1) })) });
+  const mm = picker({ cls: 'dsel dmon', ph: 'Month', cols: 3, opts: MONTHS.map((m, i) => ({ v: String(i + 1).padStart(2, '0'), t: m })) });
+  const yy = picker({ cls: 'dsel dyear', ph: 'Year', cols: 4, near: '1995', opts: Array.from({ length: today.getFullYear() - 1919 }, (_, i) => ({ v: String(today.getFullYear() - i), t: String(today.getFullYear() - i) })) });
+  const dob = { set value(v) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (m) { yy.value = m[1]; mm.value = m[2]; dd.value = m[3]; } } };
+  const dobBad = () => {
+    if (!dd.value || !mm.value || !yy.value) return 'Choose your date of birth: day, month and year';
+    const d = new Date(+yy.value, +mm.value - 1, +dd.value);
+    if (d.getMonth() !== +mm.value - 1) return 'That date does not exist, check the day';
+    if (d >= new Date(today.getFullYear(), today.getMonth(), today.getDate())) return 'The date of birth must be before today';
+    return '';
+  };
+  const dobVal = () => dobBad() ? '' : dd.value + mm.value + yy.value;
+  const dobRow = h('div', { class: 'dobrow3' }, h('span', { class: 'dl' }, 'Date of birth'), h('div', { class: 'dsels' }, dd, mm, yy));
+  if (was) { const p = String(was.phone || '').trim(), m = CODES.find(([c]) => p.startsWith(c + ' ') || p.startsWith(c));
+    if (m && p.startsWith('+')) { cc.value = m[0]; phone.value = p.slice(m[0].length).trim(); } else phone.value = p; }
+  if (was) { name.value = was.name || ''; email.value = was.email || ''; idno.value = was.id_no || ''; dob.value = was.dob || ''; }
   const err = h('div', { class: 'err' });
   const go = async ev => {
     err.textContent = '';
     if (!name.value.trim()) { err.textContent = 'Type your name'; return name.focus(); }
-    if (!dobVal()) { err.textContent = 'Choose your date of birth'; return; }
+    const digits = phone.value.replace(/\D/g, '');
+    if (cc.value === '+91' ? digits.length !== 10 : digits.length < 6) { err.textContent = cc.value === '+91' ? 'Type the 10 digit WhatsApp number' : 'Type your WhatsApp number'; return phone.focus(); }
+    if (dobBad()) { err.textContent = dobBad(); return; }
     const btn = ev && ev.currentTarget; if (btn) btn.disabled = true;
-    try { const r = await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value, id_no: idno.value, dob: dobVal() }); setC(r.id); want = 0; welcomeEl = null; clearTimeout(idleTimer); await refresh(); }
-    catch (e) { err.textContent = e.message; }
+    const body = { name: name.value, phone: `${cc.value} ${digits}`, email: email.value, id_no: idno.value, dob: dobVal() };
+    try {
+      if (was) { await post('/api/screen/details', body, true); editing = false; welcomeEl = null; await refresh(); }
+      else { const r = await post('/api/screen/start', body, true); setC(r.id); want = 0; welcomeEl = null; clearTimeout(idleTimer); await refresh(); }
+    }
+    catch (e) { err.textContent = cap(e.message); }
     if (btn) btn.disabled = false;
   };
   idno.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   setTimeout(() => name.focus(), 50);
-  const el = h('div', { class: 'center' }, h('div', { class: 'gcard start' }, h('h1', {}, 'Your details'), name, phone, dobRow, email, idno, err,
-    h('div', { class: 'acts' }, h('button', { class: 'sbtn ghost', onclick: () => { intro = true; welcomeEl = null; render(); } }, 'Back'),
-      h('button', { class: 'sbtn prime', onclick: go }, 'Next', h('span', { class: 'arr' }, '→')))));
+  const el = h('div', { class: 'center' }, h('div', { class: 'gcard start' }, h('h1', {}, 'Your details'), name, phoneRow, dobRow, email, idno, err,
+    h('div', { class: 'acts' }, h('button', { class: 'sbtn ghost', onclick: () => { if (was) { editing = false; welcomeEl = null; return render(); } intro = true; welcomeEl = null; render(); } }, 'Back'),
+      h('button', { class: 'sbtn prime fwd', onclick: go }, 'Next', h('span', { class: 'arr' }, '→')))));
   // left alone (nobody typing for a while): back to Welcome, so the next person starts clean
   const idle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (welcomeEl === el && !state.session) { intro = true; welcomeEl = null; render(); } }, Math.max(60, (state && state.idle_seconds) || 90) * 1000); };
   ['input', 'pointerdown', 'keydown'].forEach(t => el.addEventListener(t, idle, true));
@@ -516,27 +701,50 @@ const addBtn = (cls = 'sbtn ghost sm') => h('button', { class: cls, onclick: () 
 const linkBtn = (cls = 'sbtn ghost sm') => h('button', { class: cls, onclick: linkDialog }, 'Paste a link');
 
 // ---------------------------------------------------------------- step 2, Photos
+// the photos fill the screen (18 Dec 2026, the owner: "if 2 photos side by side, if 3 side by side, if 10 like that"):
+// pick the number of columns that makes every photo as big as it can be with all of them on the screen at once
+// (equal cards, 4:5); with very many it stops at a readable size and the page scrolls
+function fitGrid() {
+  const g = document.querySelector('.grid.fit');
+  if (!g) return;
+  const n = +g.dataset.n || 1, gap = 14, ratio = 5 / 4;
+  const W = Math.min(g.parentElement.clientWidth, 1500);
+  const H = Math.max(240, innerHeight - (g.getBoundingClientRect().top + window.scrollY) - 112);   // down to the bottom buttons
+  let best = { w: 0, c: 1 };
+  for (let c = 1; c <= n; c++) {
+    const rows = Math.ceil(n / c), w = Math.min((W - gap * (c - 1)) / c, ((H - gap * (rows - 1)) / rows) / ratio);
+    if (w > best.w + 0.5) best = { w, c };
+  }
+  const minW = Math.min(140, (W - gap) / 2);           // never smaller than this: then the page scrolls
+  const w = best.w >= minW ? Math.floor(best.w) : Math.floor(minW);
+  const c = best.w >= minW ? best.c : Math.max(1, Math.min(n, Math.floor((W + gap) / (w + gap))));
+  g.style.gridTemplateColumns = `repeat(${c}, ${w}px)`;
+  g.style.gap = gap + 'px';
+}
+addEventListener('resize', () => fitGrid());
+
 function gallery() {
   const s = state.session, n = picked().length;
   const grid = state.photos.length
-    ? h('div', { class: 'grid' }, state.photos.map((p, i) => h('div', { class: 'tile' + (p.picked ? ' on' : '') + (shown.has(p.id) ? '' : ' new'), onclick: () => { viewerAt = i; render(); } },
+    ? h('div', { class: 'grid fit', 'data-n': state.photos.length }, state.photos.map((p, i) => h('div', { class: 'tile' + (p.picked ? ' on' : '') + (shown.has(p.id) ? '' : ' new'), onclick: () => { viewerAt = i; render(); } },
         h('img', { src: p.thumb, loading: 'lazy', alt: '' }),
         h('div', { class: 'pick', onclick: e => { e.stopPropagation(); togglePick(p); } }))))
     : state.photos_pc ? h('div', { class: 'empty2' }, 'Your photos are on their way')
     : h('div', { class: 'empty2' }, 'Your photos come here as they are taken', h('div', { class: 'row2', style: { marginTop: 0 } }, addBtn(), linkBtn()));
   return h('div', {},
-    h('div', { class: 'spage' },
+    h('div', { class: 'spage galpage' },
       h('div', { class: 'phead' }, h('h1', {}, changing() ? 'Pick more or fewer photos' : 'Pick your photos'),
         h('p', {}, state.photos.length ? `Hi ${s.name}. Touch a photo to see it big.` : `Hi ${s.name}. Smile, your photos come here in a moment.`),
         state.photos.length && !state.photos_pc ? h('div', { class: 'tools' }, addBtn(), linkBtn()) : null),
       camHint(), progress(), grid),
     bar(changing() ? h('button', { class: 'tbtn', onclick: keepOrder }, 'Keep my order as it was') : h('button', { class: 'tbtn', onclick: startOver }, 'Start over'),
       h('div', { class: 'n num' }, n, h('span', {}, n === 1 ? ' photo picked' : ' photos picked')),
-      h('button', { class: 'sbtn prime', disabled: n ? null : true, onclick: () => goStep(3) }, 'Next', h('span', { class: 'arr' }, '→'))));
+      h('button', { class: 'sbtn prime fwd', disabled: n ? null : true, onclick: () => goStep(3) }, 'Next', h('span', { class: 'arr' }, '→'))));
 }
 
 // the camera's new photos go to one customer per station: say so when that is not the one on this screen
 function camHint() {
+  return null;   // 18 Dec 2026, the owner did not want this note: the camera follows whoever was last started or picked in Customers
   const s = state.session;
   if (!s || state.camera === s.id || state.photos_pc) return null;
   return h('div', { class: 'camhint' }, h('span', {}, 'New camera photos are going to another customer.'),
@@ -648,13 +856,13 @@ function packages() {
     return t > paidBefore ? `Next · ${SF.money(t - paidBefore)} more` : 'Next';
   };
   return h('div', {},
-    h('div', { class: 'spage pkpage' },
+    h('div', { class: 'spage pkpage' + (groups.length > 1 ? ' manyp' : '') },
       h('div', { class: 'phead' }, h('h1', {}, 'Choose a package'), h('p', {}, `${plural(n, 'photo')} picked`),
         h('div', { class: 'picks' }, picked().slice(0, 10).map(p => h('img', { src: p.thumb, alt: '' })))),
       tabs, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
       state.consent ? h('div', { class: 'consent' }, state.consent) : null),
     bar(h('button', { class: 'sbtn ghost', onclick: () => goStep(2) }, 'Back'), null,
-      h('button', { class: 'sbtn prime', disabled: pk ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_id: chosen }); want = 0; } catch (e) { } await refresh(); } },
+      h('button', { class: 'sbtn prime fwd', disabled: pk ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_id: chosen }); want = 0; } catch (e) { } await refresh(); } },
         nextLabel(), h('span', { class: 'arr' }, '→'))));
 }
 
@@ -673,24 +881,17 @@ function pay(o) {
     h('p', {}, `${plural(o.n, 'photo')} · ${o.package}`),
     extra ? h('p', {}, `${SF.money(o.total)} in all, ${SF.money(o.paid_amount)} already paid`) : null,
     o.upi ? h('div', { class: 'qr' }, h('img', { src: `/api/screen/upi.png?s=${S}&k=${encodeURIComponent(K)}${cq()}&b=${o.bill_no}&t=${o.total}`, alt: 'UPI code' })) : null,
-    h('div', { class: 'row2' },
-      h('button', { class: 'sbtn ghost', onclick: () => goStep(3) }, 'Change'),
-      h('button', { class: 'sbtn prime', onclick: () => paidDialog(o) }, 'Paid'))));
+    // 18 Dec 2026, the owner: no "How did you pay?" pop-up; one tap on how they paid records it
+    h('div', { class: 'pl' }, 'Paid by'),
+    h('div', { class: 'row2 pays' }, [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(([k, t]) =>
+      h('button', { class: 'sbtn prime', onclick: ev => payBy(k, ev.currentTarget) }, t))),
+    h('button', { class: 'tbtn chg', onclick: () => goStep(3) }, 'Change the package')));
 }
-function paidDialog(o) {
-  let method = o.upi ? 'upi' : 'cash';
-  const seg = h('div', { class: 'seg', style: { width: '100%', display: 'flex' } });
-  const drawSeg = () => seg.replaceChildren(...[['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(([k, t]) => h('button', { class: k === method ? 'on' : '', style: { flex: 1 }, onclick: () => { method = k; drawSeg(); } }, t)));
-  drawSeg();
-  const err = h('div', { class: 'err' });
-  const go = async (close) => {
-    err.textContent = '';
-    try { await post('/api/screen/paid', { method }); close(); await refresh(); }
-    catch (e) { err.textContent = e.message; }
-  };
-  SF.dialog(`Paid ${SF.money(dueOf(o))}`, h('div', { class: 'stack' }, h('p', { class: 'muted', style: { margin: 0 } }, 'How did you pay?'), seg, err), close => {
-    return [h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => go(close) }, 'Confirm')];
-  });
+async function payBy(method, btn) {
+  const all = [...btn.parentNode.querySelectorAll('button')];
+  all.forEach(b => b.disabled = true);
+  try { await post('/api/screen/paid', { method }); await refresh(); }
+  catch (e) { all.forEach(b => b.disabled = false); }
 }
 
 // ---------------------------------------------------------------- the edits (only when the customer checks them, Settings)
@@ -770,16 +971,18 @@ function thanks(o) {
     thanksTimer = setTimeout(async () => { if (state.order && state.order.id === o.id && stepNow() === 5) { await finish().catch(() => { }); } }, 60000);
   }
   const nos = (o.nos || []).filter(Boolean);
-  return h('div', { class: 'center' }, h('div', { class: 'gcard thanks' },
+  return h('div', { class: 'center' }, h('div', { class: 'thanks' },
     h('div', { class: 'tleft' },
       h('h1', {}, `Thank you, ${state.session.name}`),
       h('p', {}, 'Take your slip to the editor. Your photos are ready to edit.'),
-      nos.length ? h('div', { class: 'nos' }, nos.map(n => h('span', {}, n))) : h('div', { class: 'nos muted' }, 'Getting your photos ready…'),
+      nos.length ? h('div', { class: 'nos' }, nos.map(n => h('span', {}, n))) : null,   // the owner: no "Getting your photos ready"
       h('div', { class: 'row2' },
         o.changeable ? h('button', { class: 'sbtn ghost', onclick: () => { clearTimeout(thanksTimer); goStep(2); } }, 'Add or change photos') : null,
         h('button', { class: 'sbtn ghost', onclick: async () => { try { await post('/api/screen/slip', {}); SF.toast('Printing the slip'); } catch (e) { } } }, 'Print the slip again'),
         h('button', { class: 'sbtn', onclick: async () => { clearTimeout(thanksTimer); await finish(); } }, 'Done'))),
-    o.slip ? h('img', { class: 'slipimg', src: o.slip, alt: 'Your slip' }) : null));
+    o.slip ? h('div', { class: 'receipt-wrap' }, h('div', { class: 'receipt' },
+      h('div', { class: 'rh' }, h('img', { src: LOGO, alt: state.studio })),
+      h('img', { class: 'slipimg', src: o.slip, alt: 'Your slip' }))) : null));
 }
 
 function ready(o) {

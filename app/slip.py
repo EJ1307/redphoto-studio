@@ -59,7 +59,10 @@ def make(order_id):
     for label, value in (('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or ''), ('Package', pkg.get('name') or '')):
         if value:
             d.text((24, y), label, font=_font(22), fill=0)
-            d.text((150, y), str(value)[:34], font=_font_for(value, 24, True), fill=0)
+            f, v = _font_for(value, 24, True), str(value)
+            while len(v) > 1 and d.textlength(v, font=f) > W - 24 - 150:     # a long name ends 24 px from the edge
+                v = v[:-1].rstrip()
+            d.text((150, y), v, font=f, fill=0)
             y += 34
     y += 8
     d.line((20, y, W - 20, y), fill=0, width=2)

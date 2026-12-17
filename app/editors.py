@@ -238,31 +238,85 @@ def their_way():
     return (settings().get('folders') or {}).get('style') == 'paramount'
 
 
-def _names(top, depth):
-    out = []
-    try:
-        for e in os.scandir(top):
-            out.append(e.name)
-            if depth and e.is_dir() and not e.name.startswith('.'):
-                out += _names(e.path, depth - 1)
-    except OSError:
-        pass
+_cols_ok = False
+
+
+def _cols():
+    """Two columns this way of working needs (18 Dec 2026): when each photo went to the editors (edits.handed_at),
+    and where each print file was put for the person at the printer (prints.shared). Prints made before are left
+    as they are ('before'), never copied again."""
+    global _cols_ok
+    if _cols_ok:
+        return
+    have = {r['name'] for r in q('PRAGMA table_info(prints)')}
+    if 'shared' not in have:
+        x('ALTER TABLE prints ADD COLUMN shared TEXT')
+        x("UPDATE prints SET shared='before' WHERE shared IS NULL", quiet=True)
+    if 'handed_at' not in {r['name'] for r in q('PRAGMA table_info(edits)')}:
+        x('ALTER TABLE edits ADD COLUMN handed_at REAL')
+    _cols_ok = True
+
+
+_listing = {}            # folder: (time, every name under it)
+
+
+def _all_names(top, fresh=False):
+    """Every file and folder name under this folder, at any depth (names only, nothing opened). The print folder is
+    left out: bill numbers there are not job numbers. Kept 15 seconds; raises when the folder cannot be read."""
+    hit = _listing.get(top)
+    if hit and not fresh and time.time() - hit[0] < 15:
+        return hit[1]
+    skip = {os.path.normcase(os.path.abspath(place('print')))}
+    out, todo = [], [top]
+    while todo:
+        d = todo.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    out.append(e.name)
+                    try:
+                        if e.is_dir() and not e.name.startswith('.') and os.path.normcase(os.path.abspath(e.path)) not in skip:
+                            todo.append(e.path)
+                    except OSError:
+                        pass
+        except OSError:
+            if d == top:
+                raise
+    _listing[top] = (time.time(), out)
     return out
 
 
+def _share_names(fresh=False):
+    """The names in the folder for photos to edit (Studio) and the finished folder (STUDIO SITTING), every depth."""
+    a, b = place('edit'), place('edited')
+    names = list(_all_names(a, fresh))
+    if not os.path.normcase(os.path.abspath(b)).startswith(os.path.normcase(os.path.abspath(a)) + os.sep):
+        try:
+            names += _all_names(b, fresh)
+        except OSError:
+            pass
+    return names
+
+
+def _number_seen(no, names):
+    rx = re.compile(r'(?<![A-Za-z0-9])' + re.escape(no) + r'(?!\d)', re.I)
+    return any(rx.search(n) for n in names)
+
+
 def next_job_no():
-    """The next job number of this month, after the highest already in their folders (the counter at the desk keeps
-    going by hand too) and after the last one this app gave."""
+    """The next job number of this month, after the highest anywhere in their folders, at any depth (18 Dec 2026: an
+    old edit three folders down with the same number was printed for a new customer; the desk numbers by hand too)
+    and after the last one this app gave. Raises OSError when their folder cannot be read: no number is guessed."""
     from .common import next_counter, tx
     pre = str((settings().get('folders') or {}).get('prefix') or 'MG').strip()
     now = time.localtime()
     mmyy = f'{now.tm_mon:02d}{now.tm_year % 100:02d}'
     with _numbers:
         top = 0
-        for n in _names(place('edit'), 0) + _names(place('edited'), 2):
-            m = JOB.search(n)
-            if m and m.group(1).upper() == pre.upper() and m.group(2) + m.group(3) == mmyy:
-                top = max(top, int(m.group(4)))
+        for n in _share_names():
+            for m in JOB.finditer(n):
+                if m.group(1).upper() == pre.upper() and m.group(2) + m.group(3) == mmyy:
+                    top = max(top, int(m.group(4)))
         with tx() as c:
             v = next_counter(c, f'job:{pre}{mmyy}')
             if v <= top:
@@ -281,43 +335,136 @@ def job_name(no, s, ext='.jpg'):
 
 def _hand_over_their_way(o, s):
     """Each chosen photo into the folder for photos to edit, under its own new job number. No folders, no note: the
-    details are on the card at the desk, as now."""
+    details are on the card at the desk, as now. When their folder cannot be reached the job waits and tries again
+    every 30 seconds (jobs.ShareDown) until it can; a copy that has gone missing is made again."""
+    from .jobs import ShareDown
+    _cols()
     dest = place('edit')
     if not os.path.isdir(dest):
-        raise OSError(f'the folder {dest} cannot be opened')
-    for pid in jl(o['photo_ids'], []):
-        p = q1('SELECT * FROM photos WHERE id=?', (pid,))
-        if not p or not os.path.exists(p['orig'] or ''):
-            raise RuntimeError(f'photo {pid} is missing on disk')
-        e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid))
-        if e and e.get('photo_no'):
-            continue
-        no = next_job_no()
-        target = os.path.join(dest, job_name(no, s, os.path.splitext(p['orig'])[1].lower() or '.jpg'))
-        shutil.copyfile(p['orig'], target + '.part')
-        os.replace(target + '.part', target)
-        if e:
-            x('UPDATE edits SET photo_no=? WHERE id=?', (no, e['id']))
-        else:
-            x("INSERT INTO edits(order_id, photo_id, recipe, auto, source, flags, note, edited, preview, version, updated_at, photo_no) "
-              "VALUES(?,?,?,?,?,?,?,?,?,0,?,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s(), no))
+        raise ShareDown(f'the folder {dest} cannot be opened')
+    try:
+        for pid in jl(o['photo_ids'], []):
+            p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+            if not p or not os.path.exists(p['orig'] or ''):
+                raise RuntimeError(f'photo {pid} is missing on disk')
+            ext = os.path.splitext(p['orig'])[1].lower() or '.jpg'
+            e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid))
+            if e and e.get('photo_no'):
+                if not e.get('edited'):
+                    _copy_again(o, e['photo_no'], s, p, dest, ext)
+                continue
+            for _ in range(20):                          # never over a file already there
+                no = next_job_no()
+                target = os.path.join(dest, job_name(no, s, ext))
+                if not os.path.exists(target):
+                    break
+            else:
+                raise RuntimeError('no free job number could be found')
+            shutil.copyfile(p['orig'], target + '.part')
+            os.replace(target + '.part', target)
+            if e:
+                x('UPDATE edits SET photo_no=?, handed_at=? WHERE id=?', (no, time.time(), e['id']))
+            else:
+                x("INSERT INTO edits(order_id, photo_id, recipe, auto, source, flags, note, edited, preview, version, updated_at, photo_no, handed_at) "
+                  "VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s(), no, time.time()))
+    except OSError as ex:
+        raise ShareDown(f'the folder {dest} cannot be reached ({getattr(ex, "strerror", None) or ex})')
     nos = [e['photo_no'] for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],)) if e['photo_no']]
     event('to edit', f"{len(nos)} photo(s) to edit: {', '.join(nos)}", o['id'])
     _slip_once(o)
     return dest
 
 
+def _copy_again(o, no, s, p, dest, ext):
+    """The photo's copy in the folder for photos to edit is gone (and its number is nowhere in their folders, so no
+    editor moved it away): it is made again."""
+    target = os.path.join(dest, job_name(no, s, ext))
+    if os.path.exists(target) or _number_seen(no, _share_names(fresh=True)):
+        return
+    shutil.copyfile(p['orig'], target + '.part')
+    os.replace(target + '.part', target)
+    _listing.clear()
+    event('to edit', f'{no} was missing from {label("edit")}: copied there again', o['id'])
+
+
+def _handed(o, e):
+    """When the photo went to the editors (seconds); for photos handed over before 18 Dec 2026, the payment time."""
+    if e.get('handed_at'):
+        return float(e['handed_at'])
+    try:
+        return time.mktime(time.strptime(str(o['paid_at'] or now_s())[:19].replace('T', ' '), '%Y-%m-%d %H:%M:%S'))
+    except ValueError:
+        return 0.0
+
+
 def _their_matches(o, recent):
     """The editor's file of each photo: any picture in the finished folder with that photo's job number in its name
-    (with the size or not); the newest when there are several."""
+    (with the size or not), saved after the photo went to the editors (an older file with the number is someone
+    else's: 18 Dec 2026); the newest when there are several."""
+    _cols()
     out = {}
-    for e in q('SELECT photo_id, photo_no FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],)):
+    for e in q('SELECT photo_id, photo_no, handed_at FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],)):
         rx = re.compile(r'(?<![A-Za-z0-9])' + re.escape(e['photo_no']) + r'(?!\d)', re.I)
-        hits = [f for f in recent if rx.search(os.path.basename(f))]
+        since = _handed(o, e) - 120                     # two minutes for an editing computer's clock
+        hits = []
+        for f in recent:
+            if rx.search(os.path.basename(f)):
+                try:
+                    st = os.stat(f)
+                except OSError:
+                    continue
+                if max(st.st_mtime, getattr(st, 'st_birthtime', 0) or st.st_ctime) >= since:
+                    hits.append(f)
         ready = _ready_files(hits)
         if ready:
             out[e['photo_id']] = max(ready, key=lambda r: r[1])
     return out
+
+
+def drop_copies(o, s, pids, why, keep_edited=False):
+    """Their way (18 Dec 2026): photos taken out of a paid order, or a paid order voided: the app's own copies in the
+    folder for photos to edit go, so no editor edits them. Only a file the app made (still the camera photo's size;
+    one an editor saved over stays) and, with keep_edited (a void), only while no edit has come for it. A copy that
+    cannot go (open on an editing computer) is told to the staff. Returns the numbers taken out."""
+    if not their_way():
+        return []
+    _cols()
+    gone, done_names = [], None
+    for pid in pids:
+        p = q1('SELECT * FROM photos WHERE id=?', (pid,)) or {}
+        e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid)) or {}
+        no = e.get('photo_no')
+        if not no:
+            continue
+        if keep_edited:
+            if e.get('edited'):
+                continue
+            if done_names is None:
+                try:
+                    done_names = _all_names(place('edited'), fresh=True)
+                except OSError:
+                    done_names = None
+                    log.warning('editors: %s cannot be read: the copies of bill %s stay', place('edited'), o['bill_no'] or o['id'])
+                    return gone
+            if _number_seen(no, done_names):
+                continue
+        f = os.path.join(place('edit'), job_name(no, s, os.path.splitext(p.get('orig') or '')[1].lower() or '.jpg'))
+        try:
+            if not os.path.isfile(f):
+                continue
+            if not os.path.exists(p.get('orig') or '') or os.path.getsize(f) != os.path.getsize(p['orig']):
+                event('to edit', f'{no} stays in {label("edit")}: an editor has saved over it', o['id'])
+                continue
+            os.remove(f)
+            gone.append(no)
+        except OSError as ex:
+            log.warning('editors: %s could not be taken out of %s: %s', no, place('edit'), ex)
+            event('to edit', f'{no} could not be taken out of {label("edit")} ({getattr(ex, "strerror", None) or ex}): '
+                  'it may be open on an editing computer; do not edit it', o['id'])
+    if gone:
+        _listing.clear()
+        event('to edit', f"{', '.join(gone)} taken out of {label('edit')} ({why})", o['id'])
+    return gone
 
 
 def preset_paramount(server):
@@ -382,21 +529,47 @@ def _stem(n):
 
 def _recent(since):
     """Every picture in the finished folder, in folders touched since then (the editors may save beside, or make their
-    own folders): a drive full of old years is not read through."""
+    own folders): a drive full of old years is not read through. A folder's own date changes only when something
+    is added right inside it, so an old folder is still looked through for newer folders inside (18 Dec 2026: an edit
+    in STUDIO SITTING\\1  back\\16-12-2026 was never seen once "1  back" was two days old); its list of folders is
+    kept until its date changes."""
     base, skip, out = place('edited'), not_for('edited'), []
-    for d, dirs, files in os.walk(base):
-        deep = os.path.relpath(d, base).count(os.sep) + (d != base)
-        keep = []
-        for n in dirs:
-            f = os.path.join(d, n)
+
+    def visit(d, deep):
+        try:
+            mt = os.stat(d).st_mtime
+        except OSError:
+            return
+        fresh = deep == 0 or mt >= since
+        was = _subdirs.get(d)
+        if fresh or not was or was[0] != mt:
+            subs = []
             try:
-                if not n.startswith('.') and deep < 4 and _key(f) not in skip and os.stat(f).st_mtime >= since:
-                    keep.append(n)
+                with os.scandir(d) as it:
+                    for e in it:
+                        try:
+                            if e.is_dir():
+                                if not e.name.startswith('.') and _key(e.path) not in skip:
+                                    subs.append(e.path)
+                            elif fresh and e.name.lower().endswith(PICS):
+                                out.append(e.path)
+                        except OSError:
+                            pass
             except OSError:
-                pass
-        dirs[:] = keep
-        out += [os.path.join(d, n) for n in files if n.lower().endswith(PICS)]
+                return
+            if len(_subdirs) > 20000:
+                _subdirs.clear()
+            _subdirs[d] = (mt, subs)
+        else:
+            subs = was[1]
+        if deep < 4:
+            for sd in subs:
+                visit(sd, deep + 1)
+    visit(base, 0)
     return out
+
+
+_subdirs = {}            # folder in the finished folder: (its date, the folders inside it)
 
 
 def _files_for(o, photos, recent, stems):
@@ -561,16 +734,58 @@ def scan():
                         approve(o['id'])
                     except Exception as e:
                         log.error('editors: bill %s could not go to print: %s', o['bill_no'] or o['id'], e)
+        if their_way():
+            took += _saved_again(recent if waiting else None)
         return took
     finally:
         _lock.release()
+
+
+def _saved_again(recent=None):
+    """Their way, 18 Dec 2026: the edit goes to print as soon as it is saved, so an editor's corrected save that comes
+    after that (and before the customer has the photos) replaces the edit and the print file, under the same name in
+    the print folder. Nothing is sent to a printer again by itself."""
+    import datetime as _dt
+    cut = (_dt.datetime.now() - _dt.timedelta(days=3)).isoformat(sep=' ')[:19]
+    later = q("SELECT * FROM orders WHERE status IN ('printing','sending','ready') AND paid_at>=? ORDER BY id", (cut,))
+    later = [o for o in later if q1('SELECT id FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],))]
+    if not later:
+        return 0
+    if recent is None:
+        recent = _recent(time.time() - 2 * 86400)
+    took = 0
+    for o in later:
+        rows = {e['photo_id']: e for e in q('SELECT * FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],))}
+        for pid, hit in _their_matches(o, recent).items():
+            e = rows.get(pid) or {}
+            was = jl(e.get('auto'), {}) or {}
+            if not e.get('edited') or float(was.get('editor_mtime') or 0) >= hit[1]:
+                continue
+            p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+            if not p:
+                continue
+            try:
+                _take(o, p, hit[0], hit[1])
+                from .jobs import remake_print
+                n = remake_print(o['id'], pid)
+                event('edited', f"{e['photo_no']} was saved again by the editor: " +
+                      ('its print file was replaced in the print folder' if n else 'the new edit is used'), o['id'])
+                took += 1
+            except Exception as ex:
+                log.warning('editors: the new save of %s could not be used: %s', e['photo_no'], ex)
+                event('to edit', f"{e['photo_no']} was saved again but could not be used ({str(ex)[:120]})", o['id'])
+    return took
 
 
 def bank_save(o, files=None):
     """The customer's details and finished photos in 5 Bank, one folder per customer (WhatsApp number and name),
     a folder per visit inside. Updated every time an order is sent."""
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
-    ensure()
+    if (settings().get('folders') or {}).get('bank'):    # only the bank's own folder counts (18 Dec 2026: a print
+        if not os.path.isdir(place('bank')):             # folder that was down kept the bank from being saved)
+            raise OSError(f"the folder {place('bank')} cannot be opened")
+    else:
+        os.makedirs(place('bank'), exist_ok=True)
     who = _safe(f"{re.sub(r'[^0-9]', '', s.get('phone') or '') or 'no number'} {s.get('name') or ''}", 80)
     base = folder('bank', who)
     visit = os.path.join(base, _safe(f"{(o['paid_at'] or now_s())[:10]} {o['bill_no'] or o['id']}", 60))
@@ -622,7 +837,8 @@ def mark_taken(o):
 # the folder ... in settings, so even if we put it wrong, we can change it later"). Settings, Studio folders, Print
 # folders: a folder per size (passport sheets are their own row); empty = the folder for photos to print. A folder may
 # carry {date} (17-12-2026), {bill}, {name} and {phone}, as their Noritsu queue does: Noritsu\{date}\{bill} {name}.
-PRINT_KEYS = ('passport', '6x4', '5x7', '6x8', '8x10', '8x12', 'A4', '12x18')
+from .common import PRINT_SIZES as _SIZES
+PRINT_KEYS = ('passport',) + tuple(_SIZES)          # every size of the rate card (18 Dec 2026), passport sheets first
 
 
 def print_key(path):
@@ -633,9 +849,22 @@ def print_key(path):
     return m.group(1) if m else ''
 
 
+def _size_folder(key):
+    """The folder chosen for this size as typed in Settings (with any {date} {bill} left in), or ''."""
+    return str(((settings().get('folders') or {}).get('print_by_size') or {}).get(key) or '').strip()
+
+
+def _size_base(want):
+    """The part of a size's folder that must be there already (the rest, {date}\\{bill} {name}, is made per order)."""
+    if '{' not in want:
+        return os.path.normpath(want)
+    cut = want.rfind('\\', 0, want.index('{')) if '\\' in want[:want.index('{')] else want.rfind('/', 0, want.index('{'))
+    return os.path.normpath(want[:cut])
+
+
 def print_place(o, key, s=None):
     """The folder chosen for this size, with its {date} {bill} {name} {phone} filled in; None = the usual folder."""
-    want = str(((settings().get('folders') or {}).get('print_by_size') or {}).get(key) or '').strip()
+    want = _size_folder(key)
     if not want:
         return None
     s = s or q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -674,47 +903,88 @@ def choose_print(key, path):
     return cur
 
 
-def print_copy(o, paths):
-    """The order's print files into 4 Print, for the person at the printer; a size with its own folder goes there."""
+def _print_dests(o, rows, s):
+    """Where each print file goes for the person at the printer, and its name, the same every time it is asked:
+    their way "<bill>  <size>  <n>" ("<bill>  passport  1" for a passport sheet), "  x3" when each is printed 3
+    times, "  R2" on a reprint; a size with its own folder: "<bill>  <size>  <n>" there. Returns {print id: (folder,
+    name, the part that must already be there)}."""
+    bill = o['bill_no'] or str(o['id'])
+    groups, out = {}, {}
+    for r in rows:
+        groups.setdefault(r.get('reprint_id') or 0, []).append(r)
+    for rid, rs in groups.items():
+        count = {}
+        for k, r in enumerate(sorted(rs, key=lambda r: r['id']), 1):
+            key = print_key(r['file'])
+            tail = (f"  x{int(r['copies'])}" if int(r.get('copies') or 1) > 1 else '') + (f'  R{rid}' if rid else '')
+            want = _size_folder(key) if key else ''
+            if want:
+                count[key] = count.get(key, 0) + 1
+                out[r['id']] = (print_place(o, key, s), f'{bill}  {key}  {count[key]}{tail}.jpg', _size_base(want))
+            elif their_way():
+                out[r['id']] = (place('print'), f"{bill}  {key or 'print'}  {k}{tail}.jpg", place('print'))
+            else:
+                own = bool((settings().get('folders') or {}).get('print'))
+                out[r['id']] = (folder('print', bill_folder(o, s)), os.path.basename(r['file']), place('print') if own else None)
+    return out
+
+
+_share_lock = threading.Lock()
+WAIT_NOTE = 'could not go to the print folder'
+
+
+def share_prints(order_id=None):
+    """Print files not yet in the studio's print folders go there now (18 Dec 2026: a print folder that was down
+    lost the file, and the order still said sent). One that cannot go is tried again every 30 seconds (start()),
+    never given up; meanwhile the order says why, for the staff. A file is put there once; a corrected edit
+    (_saved_again) replaces it under the same name."""
+    from .jobs import set_order
+    _cols()
+    with _share_lock:
+        rows = q("SELECT p.* FROM prints p JOIN orders o ON o.id=p.order_id WHERE p.shared IS NULL AND o.status!='void'"
+                 + (' AND p.order_id=?' if order_id else '') + ' ORDER BY p.id', (order_id,) if order_id else ())
+        by = {}
+        for r in rows:
+            by.setdefault(r['order_id'], []).append(r)
+        left = 0
+        for oid, rs in by.items():
+            o = q1('SELECT * FROM orders WHERE id=?', (oid,))
+            s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+            dests = _print_dests(o, q('SELECT * FROM prints WHERE order_id=?', (oid,)), s)
+            bad = []
+            for r in rs:
+                if not os.path.exists(r['file']):
+                    x("UPDATE prints SET shared='no file' WHERE id=?", (r['id'],), quiet=True)
+                    continue
+                d, name, must = dests[r['id']]
+                try:
+                    if must and not os.path.isdir(must):
+                        raise OSError(f'the folder {must} cannot be opened')
+                    os.makedirs(d, exist_ok=True)
+                    dest = os.path.join(d, name)
+                    shutil.copyfile(r['file'], dest + '.part')
+                    os.replace(dest + '.part', dest)
+                    x('UPDATE prints SET shared=? WHERE id=?', (dest, r['id']), quiet=True)
+                    log.info('print: %s to %s', name, d)
+                except OSError as ex:
+                    bad.append(str(ex) if str(ex).startswith('the folder') else f'{must or d}: {getattr(ex, "strerror", None) or ex}')
+            left += len(bad)
+            if bad:
+                msg = f'{len(bad)} print file(s) {WAIT_NOTE} ({bad[0]}): trying again every 30 seconds'
+                if o['error'] != msg:
+                    set_order(oid, error=msg)
+                    event('print', msg, oid)
+                    log.warning('print: bill %s: %s', o['bill_no'] or oid, msg)
+            elif WAIT_NOTE in (o['error'] or ''):
+                set_order(oid, error=None)
+                event('print', 'the print files are in the print folder now', oid)
+        return left
+
+
+def print_copy(o, paths=None):
+    """The order's print files into the print folders (kept for older callers: share_prints does the work)."""
     try:
-        s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
-        rest, count = [], {}
-        for p in paths:
-            key = print_key(p)
-            d = print_place(o, key, s) if p and os.path.exists(p) else None
-            if not d:
-                rest.append(p)
-                continue
-            count[key] = count.get(key, 0) + 1
-            os.makedirs(d, exist_ok=True)
-            base = f"{o['bill_no'] or o['id']}  {key}  {count[key]}"
-            dest, n = os.path.join(d, base + '.jpg'), 1
-            while os.path.exists(dest):
-                n += 1
-                dest = os.path.join(d, f'{base} ({n}).jpg')
-            shutil.copyfile(p, dest + '.part')
-            os.replace(dest + '.part', dest)
-            log.info('print: %s to %s', os.path.basename(dest), d)
-        paths = rest
-        if not paths:
-            return
-        if their_way():                                   # their way: "<bill>  <size>  <n>.jpg", loose in the print folder
-            d = place('print')
-            for k, p in enumerate(paths, 1):
-                if p and os.path.exists(p):
-                    size = (re.search(r'_([0-9A-Za-z.]+)\.jpe?g$', os.path.basename(p)) or [None, 'print'])[1]
-                    base = f"{o['bill_no'] or o['id']}  {size}  {k}"
-                    dest, n = os.path.join(d, base + '.jpg'), 1
-                    while os.path.exists(dest):
-                        n += 1
-                        dest = os.path.join(d, f'{base} ({n}).jpg')
-                    shutil.copyfile(p, dest)
-            return
-        d = folder('print', bill_folder(o))
-        os.makedirs(d, exist_ok=True)
-        for p in paths:
-            if p and os.path.exists(p):
-                shutil.copyfile(p, os.path.join(d, os.path.basename(p)))
+        return share_prints(o['id'])
     except Exception as e:
         log.error('editors: print folder: %s', e)
 
@@ -723,10 +993,17 @@ def start(stop, every=None):
     every = float(every or os.environ.get('REDPHOTO_EDITORS_SCAN_S') or 2.5)
 
     def loop():
+        last = 0.0
         while not stop.is_set():
             try:
                 scan()
             except Exception:
                 log.exception('editors: the look for edited files failed')
+            if time.time() - last > 30:                    # print files that could not go yet (a folder was down)
+                last = time.time()
+                try:
+                    share_prints()
+                except Exception:
+                    log.exception('editors: the print folders')
             stop.wait(every)
     threading.Thread(target=loop, name='editors', daemon=True).start()

@@ -31,6 +31,14 @@ class Retry(Exception):
     """Try again later (a network or printer hiccup)."""
 
 
+SHARE_NOTE = 'waiting for the studio folder: '
+
+
+class ShareDown(Exception):
+    """The studio's shared folder cannot be reached (18 Dec 2026: an order paid while it was down stayed stuck after
+    3 tries). The job tries again every 30 seconds and never gives up; the order says why meanwhile."""
+
+
 def _dumps(v):
     return json.dumps(v, ensure_ascii=False)
 
@@ -142,7 +150,10 @@ def do_edit(job):
     if o['status'] in ('void', 'given'):
         return
     from . import editors
-    editors.hand_over(o)
+    try:
+        editors.hand_over(o)
+    except OSError as e:                          # the shared folder: waits and tries again (ShareDown), never fails
+        raise ShareDown(str(e))
     return
 
 
@@ -383,8 +394,8 @@ def _fit(im, aspect):
     return im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
 
 
-def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
-    """Makes the print files (once) and their rows."""
+def _print_rows_for(o, pkg, photo_ids, copies, reprint_id, insert=True):
+    """Makes the print files (once) and their rows. insert False: only the files again, at the same paths."""
     st = settings()
     dpi = int(st['printing'].get('dpi') or 300)
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -431,6 +442,8 @@ def _print_rows_for(o, pkg, photo_ids, copies, reprint_id):
             cp = copies or int(pkg.get('copies') or 1)
         path = session_dir(o['session_id'], 'print', name)
         imaging.save_jpeg(out, path, quality=95, dpi=dpi)
+        if not insert:
+            continue
         x('INSERT INTO prints(order_id, photo_id, file, size, copies, status, reprint_id, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
           (o['id'], pid, path, size, cp, 'ready', reprint_id, now_s(), now_s()))
 
@@ -458,8 +471,8 @@ def do_print(job):
     if missing:
         _print_rows_for(o, pkg, missing, copies, rid)
         rows = q(f'SELECT * FROM prints WHERE order_id=? AND {cond} ORDER BY id', args)
-        from . import editors
-        editors.print_copy(o, [r['file'] for r in rows])          # 4 Print, for the person at the printer
+    from . import editors
+    waiting = editors.share_prints(o['id'])                        # 4 Print, for the person at the printer
     if any(r['status'] == 'unknown' for r in rows):
         raise Waiting('the power or the program stopped while a print was going out: check the printer, then say if it came out')
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -480,12 +493,29 @@ def do_print(job):
             x("UPDATE prints SET status='ready', detail=?, updated_at=? WHERE id=?", (str(e)[:300], now_s(), r['id']))
             raise
         x("UPDATE prints SET status='sent', detail=?, updated_at=? WHERE id=?", (detail[:300], now_s(), r['id']))
-    event('print', f'{total} print file(s) sent' + (f' (reprint {rid})' if rid else ''), o['id'])
+    event('print', f'{total} print file(s) sent' + (f' (reprint {rid})' if rid else '') +
+          (f'; {waiting} not in the print folder yet: trying again every 30 seconds' if waiting else ''), o['id'])
     if not rid:
         o = _order(o['id'])
         if o['status'] == 'printing':
             set_order(o['id'], status='sending')
             enqueue(o['id'], 'deliver')
+
+
+def remake_print(order_id, pid):
+    """The editor saved a photo again after it went to print (editors._saved_again): its print file is made again at
+    the same path and put in the print folder again under the same name. Never sent to a printer again by itself.
+    Returns how many print files were made again."""
+    o = _order(order_id)
+    rows = q('SELECT * FROM prints WHERE order_id=? AND photo_id=? AND reprint_id IS NULL', (order_id, pid))
+    if not rows:
+        return 0
+    from . import editors
+    editors._cols()
+    _print_rows_for(o, jl(o['package'], {}), [pid], rows[0]['copies'], None, insert=False)
+    x('UPDATE prints SET shared=NULL, updated_at=? WHERE order_id=? AND photo_id=? AND reprint_id IS NULL', (now_s(), order_id, pid))
+    editors.share_prints(order_id)
+    return len(rows)
 
 
 def confirm_prints(order_id, came_out):
@@ -622,7 +652,9 @@ def do_deliver(job, only=None):
         raise Retry('; '.join(errors))
     o = _order(o['id'])
     if o['status'] == 'sending':
-        set_order(o['id'], status='ready', ready_at=now_s(), error='; '.join(errors) or None)
+        from .editors import WAIT_NOTE                # print files still waiting for the print folder: still said
+        keep = o['error'] if WAIT_NOTE in (o['error'] or '') else None
+        set_order(o['id'], status='ready', ready_at=now_s(), error='; '.join(errors) or keep)
         event('ready', 'ready for the customer' + (f' (not sent: {"; ".join(errors)})' if errors else ''), o['id'])
     elif errors:
         set_order(o['id'], error='; '.join(errors))
@@ -662,6 +694,20 @@ class Runner(threading.Thread):
         try:
             HANDLERS[job['kind']](job)
             x("UPDATE jobs SET status='done', error=NULL, updated_at=? WHERE id=?", (now_s(), job['id']))
+            if job.get('error') and str(job['error']).startswith(SHARE_NOTE):     # the folder is back
+                o = q1('SELECT error FROM orders WHERE id=?', (job['order_id'],)) or {}
+                if str(o.get('error') or '').startswith(SHARE_NOTE):
+                    set_order(job['order_id'], error=None)
+                event(job['kind'], 'the studio folder is back: carried on', job['order_id'])
+        except ShareDown as e:                       # never given up: again in 30 seconds, the order says why
+            msg = f'{SHARE_NOTE}{e}: trying again every 30 seconds'
+            ra = (now() + dt.timedelta(seconds=30)).isoformat(sep=' ')
+            x("UPDATE jobs SET status='queued', attempts=0, error=?, run_after=?, updated_at=? WHERE id=?", (msg[:500], ra, now_s(), job['id']))
+            o = q1('SELECT error FROM orders WHERE id=?', (job['order_id'],)) or {}
+            if o.get('error') != msg[:500]:
+                set_order(job['order_id'], error=msg[:500])
+                event('waiting', msg, job['order_id'])
+                log.warning('job %s %s: %s', job['id'], job['kind'], msg)
         except Waiting as e:
             x("UPDATE jobs SET status='waiting', error=?, updated_at=? WHERE id=?", (str(e), now_s(), job['id']))
             set_order(job['order_id'], error=str(e))

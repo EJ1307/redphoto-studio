@@ -88,20 +88,20 @@
   .pane-body .list .item { min-height: 60px; }
 
   /* rounded corners on this page (app.css squares everything with !important, so these need it too) */
-  .snav, .spanel { border-radius: 20px !important; }
-  .pane-foot { border-radius: 0 0 20px 20px !important; }
-  .si, .sback { border-radius: 10px !important; }
+  .snav, .spanel { border-radius: 12px !important; }
+  .pane-foot { border-radius: 0 0 12px 12px !important; }
+  .si, .sback { border-radius: 8px !important; }
   .si .dd, .setx .dotok { border-radius: 50% !important; }
-  .setx .btn, body.setpage dialog .btn { border-radius: 10px !important; }
-  .setx .btn.big { border-radius: 12px !important; }
-  .setx input:not([type=checkbox]), .setx select, body.setpage dialog input:not([type=checkbox]), body.setpage dialog select { border-radius: 10px !important; }
+  .setx .btn, body.setpage dialog .btn { border-radius: 8px !important; }
+  .setx .btn.big { border-radius: 8px !important; }
+  .setx input:not([type=checkbox]), .setx select, body.setpage dialog input:not([type=checkbox]), body.setpage dialog select { border-radius: 6px !important; }
   .setx input[type=checkbox], body.setpage dialog input[type=checkbox] { border-radius: 4px !important; }
-  .setx .item, .pk, .soft, .mv, .plist { border-radius: 14px !important; }
-  .setx .chip, .setx .chip::before { border-radius: 99px !important; }
-  .setx .qr { border-radius: 12px !important; }
-  body.setpage dialog { border-radius: 18px !important; }
-  body.setpage dialog .foot { border-radius: 0 0 18px 18px !important; }
-  body.setpage .toast { border-radius: 12px !important; }
+  .setx .item, .pk, .soft, .mv, .plist { border-radius: 8px !important; }
+  .setx .chip, .setx .chip::before { border-radius: 6px !important; }
+  .setx .qr { border-radius: 8px !important; }
+  body.setpage dialog { border-radius: 12px !important; }
+  body.setpage dialog .foot { border-radius: 0 0 12px 12px !important; }
+  body.setpage .toast { border-radius: 8px !important; }
 
   @media (max-width: 1180px) {
     .setx { grid-template-columns: 240px minmax(0, 1fr); gap: 18px; }
@@ -320,7 +320,8 @@ function printingBody() {
 }
 
 function camerasBody() {
-  return [note('Point the camera’s tether software at the camera folder.'),
+  return [inp('screen.camera_auto', 'New camera photos come into the customer screen by themselves (off: they are added with Add photos)', 'check'),
+    note('Point the camera’s tether software at the camera folder.'),
     h('div', {}, st.stations.map((s, i) => h('div', { class: 'fields', style: { marginBottom: '12px' } },
       h('label', { class: 'f' }, h('span', {}, `Station ${s.id} name`), h('input', { type: 'text', 'data-st': 'name', 'data-i': i, value: s.name })),
       !i ? null : h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
@@ -495,7 +496,7 @@ function drawFolders() {
       h('select', { onchange: e => SF.act(() => set({ customer: e.target.value }), 'Changed') }, names.map(([v, t]) => h('option', { value: v, selected: v === fold.customer ? true : null }, t)))));
 }
 // Print folders by size (17 Dec 2026): each size can go to its own folder; {date} {bill} {name} make folders inside
-const PRINT_KEYS = [['passport', 'Passport sheets'], ['6x4', '6x4'], ['5x7', '5x7'], ['6x8', '6x8'], ['8x10', '8x10'], ['8x12', '8x12'], ['A4', 'A4'], ['12x18', '12x18']];
+const PRINT_KEYS = [['passport', 'Passport sheets'], ['6x4', '6x4'], ['5x7', '5x7'], ['6x8', '6x8'], ['8x10', '8x10'], ['8x12', '8x12'], ['A4', 'A4'], ['12x18', '12x18'], ['6x9', '6x9'], ['6x12', '6x12'], ['6x18', '6x18'], ['10x12', '10x12'], ['12x12', '12x12'], ['12x15', '12x15'], ['15x20', '15x20'], ['16x20', '16x20'], ['20x24', '20x24'], ['20x30', '20x30'], ['24x30', '24x30'], ['24x36', '24x36'], ['30x40', '30x40']];   // every size the studio prints (18 Dec 2026: the rate card sizes too)
 function printFolders() {
   const by = (st.folders && st.folders.print_by_size) || {}, usual = ((fold && fold.rows) || []).find(r => r.kind === 'print') || {};
   const box = h('div', { class: 'pfold' });
