@@ -205,21 +205,26 @@ const SF = (() => {
     if (inAdmin) {
       const tabs = [['/admin', 'Overview', null], ['/desk', 'Customers', 'desk'], ['/cashier', 'Payments', 'cashier'], ['/agent', 'Editing', 'agent'],
         ['/pickup', 'Pickup', 'pickup'], ['/report', 'End of day', 'report'], ['/settings', 'Settings', 'settings'], ['/support', 'Support', null]]
-        .filter(([, , a]) => !a || areas.has(a));
+        .filter(([, , a]) => !a || areas.has(a))
+        .filter(([href]) => !(href === '/cashier' && me.money && !me.money.cashier) && !(href === '/report' && me.money && !me.money.report));      // payments off (17 Dec 2026)
       const n = { '/cashier': 'pay', '/agent': 'agent', '/pickup': 'pickup' };
       middle = h('nav', { class: 'atabs' }, me.admin || !me.admin_door ? tabs.map(([href, label]) => h('a', { href, class: href === active ? 'on' : '' }, label,
         href === '/support' ? supportN : n[href] ? (counts[n[href]] = h('span', { class: 'count hide' })) : null)) : []);
     }
     const right = inAdmin
-      ? h('div', { class: 'tb-right' }, h('button', { class: 'btn', onclick: async () => { await api('/api/admin/lock', {}); location.href = '/'; } }, 'Lock'),
+      ? h('div', { class: 'tb-right' },          // 17 Dec 2026, the owner: no Lock button
           h('a', { class: 'btn primary', href: '/' }, 'Back to studio'))
       : h('div', { class: 'tb-right' }, person, adminBtn);
-    const top = h('header', { class: 'topbar' + (inAdmin ? ' admin' : '') }, h('a', { class: 'brand', href: '/' }, wordmark(), inAdmin ? h('span', { class: 'atag' }, 'Admin') : null), middle, right);
+    // 17 Dec 2026, the owner: "add navigation buttons to go back and forth" (a full screen browser has none)
+    const arrows = h('div', { class: 'navarrows' }, h('button', { class: 'btn flat', title: 'Back', 'aria-label': 'Back', onclick: () => history.back() }, '\u2039'),
+      h('button', { class: 'btn flat', title: 'Forward', 'aria-label': 'Forward', onclick: () => history.forward() }, '\u203a'));
+    const top = h('header', { class: 'topbar' + (inAdmin ? ' admin' : '') }, h('div', { class: 'tb-left' }, arrows, h('a', { class: 'brand', href: '/' }, wordmark(), inAdmin ? h('span', { class: 'atag' }, 'Admin') : null)), middle, right);
     const page = document.querySelector('main.page') || h('main', { class: 'page' });
     if (now) page.classList.add('in-flow');
     if (inAdmin) page.classList.add('in-admin');
     const body = h('div', { class: 'page-body scroll' }, page);
-    document.body.prepend(h('div', { class: 'shell flowshell' }, top, h('div', { class: 'main' }, body)));
+    const files = me.admin ? fileExplorer() : null;
+    document.body.prepend(h('div', { class: 'shell flowshell' }, top, files ? files.strip : null, h('div', { class: 'main' + (files ? ' withfiles' : '') }, files ? files.panel : null, body)));
     const found = FLOW.find(f => f[0] === now);
     document.title = (found ? found[1] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : active === '/report' ? 'End of day' : 'Admin') + ' \u00b7 Paramount Studios';
     const sideCounts = () => { const any = (Number(supportN.textContent) || 0) > 0 || !upd.classList.contains('hide'); dotN.classList.toggle('hide', !any); };
@@ -252,9 +257,47 @@ const SF = (() => {
     const hello = () => api('/api/device/hello', { page: location.pathname, order_id: openOrder }).catch(() => { });
     hello();
     setInterval(hello, 8000);
-    if (!me.device.name) setTimeout(() => nameComputer(me, true), 300);
+    // 17 Dec 2026: no pop up asking a new computer its name (its choice changed the touchscreen's job): Admin names
+    // computers and gives them jobs in Settings, Computers in the studio
     me.areas = areas;
     return me;
+  }
+
+  // 17 Dec 2026, the owner: "show file destinations as well on the nav bar" and "for where edited files are, where raw
+  // files are and all, add a file explorer as well on the left of the app". Admin only; it only looks.
+  function fileExplorer() {
+    let kind = localStorage.getItem('filesKind') || 'edited', sub = '', open = localStorage.getItem('filesOpen') !== '0';
+    const strip = h('div', { class: 'deststrip' }), panel = h('aside', { class: 'files' + (open ? '' : ' hide') });
+    const size = n => n > 1e6 ? (n / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB';
+    const when = t => { const d = new Date(t * 1000), now = new Date(); return d.toDateString() === now.toDateString() ? d.toTimeString().slice(0, 5) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+    const pic = n => /\.(jpe?g|png|webp|gif|tiff?)$/i.test(n);
+    const url = it => `/media/file?kind=${kind}&sub=${encodeURIComponent(it.sub)}`;
+    const show = it => {
+      const d = h('div', { class: 'fviewer', onclick: e => { if (e.target === d) d.remove(); } },
+        h('div', { class: 'fvbar' }, h('span', { class: 'ellipsis' }, it.name), h('a', { class: 'btn sm', href: url(it), target: '_blank' }, 'Open'), h('button', { class: 'btn sm', onclick: () => d.remove() }, 'Close')),
+        h('img', { src: url(it), alt: '' }));
+      document.body.append(d);
+    };
+    async function draw() {
+      let d;
+      try { d = await api(`/api/files?kind=${kind}&sub=${encodeURIComponent(sub)}`); } catch (e) { panel.replaceChildren(h('div', { class: 'fempty' }, e.message)); return; }
+      const where = d.kinds.find(k => k.kind === kind) || {};
+      strip.replaceChildren(...[h('button', { class: 'btn sm flat ftoggle', onclick: () => { open = !open; localStorage.setItem('filesOpen', open ? '1' : '0'); panel.classList.toggle('hide', !open); } }, open ? 'Hide files' : 'Files'),
+        ...d.kinds.map((k, i) => [i ? h('span', { class: 'arrow' }, '\u2192') : null,
+          h('button', { class: 'dest' + (k.kind === kind ? ' on' : ''), title: k.path, onclick: () => { kind = k.kind; sub = ''; localStorage.setItem('filesKind', kind); open = true; localStorage.setItem('filesOpen', '1'); panel.classList.remove('hide'); draw(); } },
+            h('b', {}, k.label), h('span', {}, k.path.split(/[\\/]/).filter(Boolean).slice(-1)[0] || k.path))]).flat()].filter(Boolean));
+      panel.replaceChildren(...[
+        h('div', { class: 'fhead' }, h('b', {}, where.label || ''), h('span', { class: 'fpath', title: d.path }, d.path)),
+        d.up !== null ? h('button', { class: 'frow fup', onclick: () => { sub = d.up; draw(); } }, '\u2190 Up one folder') : null,
+        d.error ? h('div', { class: 'fempty' }, d.error) : !d.items.length ? h('div', { class: 'fempty' }, 'Nothing here yet') : null,
+        ...d.items.map(it => h('button', { class: 'frow' + (it.dir ? ' fdir' : ''), title: it.name, onclick: () => { if (it.dir) { sub = it.sub; draw(); } else if (pic(it.name)) show(it); else window.open(url(it), '_blank'); } },
+          it.dir ? h('span', { class: 'ficon' }, '\u25a0') : pic(it.name) ? h('img', { src: url(it), loading: 'lazy', alt: '' }) : h('span', { class: 'ficon' }, '\u25a1'),
+          h('span', { class: 'fname' }, it.name), h('span', { class: 'fmeta' }, it.dir ? when(it.mtime) : `${size(it.size)} \u00b7 ${when(it.mtime)}`))),
+        d.more ? h('div', { class: 'fempty' }, `and ${d.more} more`) : null].filter(Boolean));
+    }
+    draw();
+    setInterval(() => { if (open && !document.hidden) draw(); }, 8000);
+    return { strip, panel };
   }
 
   // the sidebar card for the desktop app's updates (it downloads them by itself; see desktop/tracker.cjs)

@@ -127,6 +127,7 @@ def order_json(o, full=False):
     d['package'] = pkg_json(jl(o['package'], {}))
     d['photo_ids'] = jl(o['photo_ids'], [])
     d['n'] = len(d['photo_ids'])
+    d['items'] = jl(o.get('items'), [])
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],))
     d['session'] = session_json(s, counts=False)
     first = d['photo_ids'][0] if d['photo_ids'] else None
@@ -300,7 +301,8 @@ def api_me(h, m, b, qs):
     return {'ok': True, 'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'admin': h.admin(),
             'admin_password': staff.admin_password_set(), 'can_admin': bool(set(staff.roles_of(me)) & {'owner', 'manager'}),
             'staff': sj, 'device': {'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])},
-            'stations': [{'id': s['id'], 'name': s['name'], 'screen': f"/screen?s={s['id']}&k={screen_key(s['id'])}"} for s in st['stations']]}
+            'stations': [{'id': s['id'], 'name': s['name'], 'screen': f"/screen?s={s['id']}&k={screen_key(s['id'])}"} for s in st['stations']],
+            'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step', 'cashier', 'report')}}
 
 
 @route('POST', '/api/admin/unlock', auth=False)
@@ -446,7 +448,7 @@ def api_config(h, m, b, qs):
     st = settings()
     return {'packages': [pkg_json(p) for p in st['packages']], 'billing': {k: st['billing'].get(k) for k in ('tax_rate', 'tax_inclusive', 'tax_label', 'prefix')},
             'email': {'enabled': bool(st['email'].get('enabled'))}, 'whatsapp': {'mode': st['whatsapp'].get('mode')},
-            'studio': st['studio']}
+            'studio': st['studio'], 'rate_card': st.get('rate_card') or []}
 
 
 @route('GET', '/api/counts')
@@ -516,7 +518,8 @@ def api_screen(h, m, b, qs):
            'session': None, 'photos': [], 'order': None, 'packages': [pkg_json(p) for p in st['packages']],
            'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev(),
            # a photos computer in the studio adds the photos and starts the customer (7 Dec 2026): the screen only picks
-           'photos_pc': bool(q1("SELECT id FROM devices WHERE home='desk' LIMIT 1"))}
+           'photos_pc': bool(q1("SELECT id FROM devices WHERE home='desk' LIMIT 1")),
+           'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step')}}
     if s:
         out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status']}
         out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
@@ -588,6 +591,11 @@ def api_screen_order(h, m, b, qs):
     # 7 Dec 2026: the customer does the five steps on this screen, so the bill is made at once (step 3, Pay)
     if b.get('bill', True):
         billing.make_bill(oid)
+    from .common import money_on
+    if not money_on('pay_step'):                     # payments off (17 Dec 2026): the money is taken outside the app
+        staff.current.staff = None
+        billing.pay(oid, 'none')
+        jobs.on_paid(oid)
     return {'ok': True, 'order_id': oid}
 
 
@@ -1041,7 +1049,7 @@ def _oid(m):
 @route('POST', r'/api/orders/(\d+)/reprice', area='cashier')
 def api_reprice(h, m, b, qs):
     _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
-    billing.reprice(_oid(m), b.get('package_id'), b.get('discount'), b.get('photo_ids'))
+    billing.reprice(_oid(m), b.get('package_id'), b.get('discount'), b.get('photo_ids'), b.get('items'))
     return {'ok': True}
 
 
@@ -1455,7 +1463,11 @@ def api_save_settings(h, m, b, qs):
                 if k in p:
                     p[k] = max(0 if k == 'photos' else 1, int(p.get(k) or 0))
         replace_settings_key('packages', pk)
-    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders')}
+    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders', 'money')}
+    if isinstance(b.get('rate_card'), list):         # the studio's price list (their RATE CARD, 17 Dec 2026)
+        replace_settings_key('rate_card', [{'group': str(r.get('group') or ''), 'code': str(r.get('code') or ''), 'name': str(r.get('name') or ''),
+                                            'rate': (float(r['rate']) if r.get('rate') not in (None, '') else None), 'unit': str(r.get('unit') or '')}
+                                           for r in b['rate_card'] if r.get('code') or r.get('name')])
     if isinstance(rest.get('folders'), dict):
         rest['folders'] = {'root': str(rest['folders'].get('root') or '').strip().strip('"')}      # the rest: /api/folders/choose
     if rest:
@@ -1474,6 +1486,70 @@ def api_folders_check(h, m, b, qs):
     return editors.view()
 
 
+# 17 Dec 2026, the owner: "for where edited files are, where raw files are and all, add a file explorer as well on the
+# left of the app". It only looks: it lists the studio's folders and shows a picture, never changes or deletes a file.
+FILE_KINDS = (('camera', 'Camera (raw)'), ('edit', 'To edit'), ('edited', 'Edited'), ('print', 'Print'), ('bank', 'Photo bank'))
+
+
+def _file_place(kind, sub):
+    from . import editors
+    if kind not in dict(FILE_KINDS):
+        raise ValueError('which folder?')
+    top = editors.place(kind)
+    full = os.path.normpath(os.path.join(top, sub or ''))
+    try:
+        inside = os.path.commonpath([full.lower(), top.lower()]) == top.lower()
+    except ValueError:
+        inside = False
+    if not inside:
+        raise PermissionError('only inside the studio folders')
+    return top, full
+
+
+@route('GET', '/api/files', area='settings')
+def api_files(h, m, b, qs):
+    from . import editors
+    kind = (qs.get('kind') or ['edited'])[0]
+    sub = (qs.get('sub') or [''])[0]
+    top, full = _file_place(kind, sub)
+    items = []
+    try:
+        with os.scandir(full) as it:
+            for e in it:
+                if e.name.startswith(('.', '~')) or e.name in ('Thumbs.db', 'desktop.ini') or e.name.endswith(('.part', '.tmp')):
+                    continue
+                try:
+                    st = e.stat()
+                except OSError:
+                    continue
+                items.append({'name': e.name, 'dir': e.is_dir(), 'size': 0 if e.is_dir() else st.st_size, 'mtime': st.st_mtime,
+                              'sub': os.path.relpath(e.path, top)})
+    except OSError:
+        return {'kind': kind, 'kinds': [{'kind': k, 'label': l, 'path': editors.place(k)} for k, l in FILE_KINDS], 'path': full, 'sub': sub,
+                'up': None, 'items': [], 'error': 'this folder cannot be opened from the main computer'}
+    items.sort(key=lambda i: (not i['dir'], -i['mtime']))
+    up = os.path.dirname(sub.rstrip('\\/')) if sub else None
+    return {'kind': kind, 'kinds': [{'kind': k, 'label': l, 'path': editors.place(k)} for k, l in FILE_KINDS], 'path': full,
+            'sub': sub, 'up': up, 'items': items[:400], 'more': max(0, len(items) - 400)}
+
+
+@route('GET', '/media/file', area='settings')
+def media_file(h, m, b, qs):
+    _, full = _file_place((qs.get('kind') or [''])[0], (qs.get('sub') or [''])[0])
+    if not os.path.isfile(full):
+        raise FileNotFoundError('not there')
+    if not full.lower().endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif', '.tif', '.tiff', '.txt', '.pdf')):
+        raise PermissionError('only pictures, notes and bills open here')
+    if full.lower().endswith(('.tif', '.tiff')):
+        from . import imaging
+        import io as _io
+        im = imaging.load(full, 2400)
+        buf = _io.BytesIO()
+        im.save(buf, 'JPEG', quality=88)
+        return Raw(buf.getvalue(), 'image/jpeg')
+    return FileResp(full, None, cache=0)
+
+
 @route('POST', '/api/folders/choose', area='settings')
 def api_folders_choose(h, m, b, qs):
     """One job gets a folder (blank path: back to the usual one), or the customers' folders get another name."""
@@ -1483,6 +1559,13 @@ def api_folders_choose(h, m, b, qs):
     else:
         editors.choose(b.get('kind'), b.get('path'))
     return dict(editors.view(), stations=settings()['stations'])
+
+
+@route('POST', '/api/folders/print', area='settings')
+def api_folders_print(h, m, b, qs):
+    """Settings, Print folders: the folder for one print size, or blank for the usual one."""
+    from . import editors
+    return {'ok': True, 'print_by_size': editors.choose_print(b.get('key'), b.get('path'))}
 
 
 @route('POST', '/api/folders/paramount', area='settings')
@@ -1608,7 +1691,8 @@ def api_connections(h, m, b, qs):
     bad = [r['path'] for r in fv if not r['ok']]
     rows.append({'key': 'folders', 'name': 'Studio folders', 'ok': not bad, 'text': 'cannot open ' + ', '.join(bad) if bad else ', '.join(r['name'] for r in fv), 'go': 'Set up', 'sec': 'Studio folders'})
     upi = st['billing'].get('upi_id') or ''
-    rows.append({'key': 'upi', 'name': 'UPI QR on the Pay step', 'ok': bool(upi), 'text': upi or 'no UPI id yet', 'go': 'Add UPI id', 'sec': 'Billing'})
+    if (st.get('money') or {}).get('on'):
+        rows.append({'key': 'upi', 'name': 'UPI QR on the Pay step', 'ok': bool(upi), 'text': upi or 'no UPI id yet', 'go': 'Add UPI id', 'sec': 'Billing'})
     for name, sec, go in (('Printer', 'Printing', 'Choose'), ('WhatsApp', 'WhatsApp', 'Set up'), ('Email', 'Email', 'Set up')):
         c = by.get(name) or {}
         ok = bool(c.get('ok')) and not (name == 'Email' and (c.get('text') or '') == 'off')

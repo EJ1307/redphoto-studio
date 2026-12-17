@@ -8,6 +8,9 @@
   .mini { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
   .mini img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: #e9eee8; display: block; }
   .total-big { font-size: 40px; font-weight: 400; }
+  .additem { display: grid; gap: 6px; }
+  .addres { display: grid; max-height: 320px; overflow: auto; }
+  .addres .item { border: 0; background: none; text-align: left; width: 100%; }
 </style>
 </head>
 <body>
@@ -64,6 +67,9 @@ async function loadDetail() {
   const lines = h('table', { class: 'lines' },
     h('tr', {}, h('td', {}, `${o.package.name}`, h('div', { class: 'muted small' }, o.package.label)), h('td', {}, SF.money(o.package.price))),
     o.extra_count ? h('tr', {}, h('td', {}, `${o.extra_count} extra photo${o.extra_count > 1 ? 's' : ''} at ${SF.money(o.package.extra_price)}`), h('td', {}, SF.money(o.extra_amount))) : null,
+    ...(o.items || []).map((it, i) => h('tr', {}, h('td', {}, it.name, h('span', { class: 'muted small' }, ` ${it.code}${it.qty > 1 ? ' \u00d7 ' + it.qty : ''}`),
+      editable ? h('button', { class: 'btn flat sm', onclick: () => SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, items: o.items.filter((_, j) => j !== i) })) }, 'Remove') : null),
+      h('td', {}, SF.money(it.rate * it.qty)))),
     o.discount ? h('tr', {}, h('td', {}, 'Discount'), h('td', {}, '-' + SF.money(o.discount))) : null,
     h('tr', { class: 'total' }, h('td', {}, 'Total'), h('td', {}, SF.money(o.total))),
     o.tax ? h('tr', {}, h('td', { class: 'muted small' }, `${st.billing.tax_inclusive ? 'Includes ' : ''}${st.billing.tax_label} ${st.billing.tax_rate}%`), h('td', { class: 'muted small' }, SF.money(o.tax))) : null);
@@ -95,6 +101,7 @@ async function loadDetail() {
       h('div', { style: { textAlign: 'right' } }, h('div', { class: 'muted small' }, o.bill_no ? 'Bill' : 'Number'), h('div', { class: 'num', style: { fontSize: '22px' } }, o.bill_no || o.session.token))),
     h('div', { class: 'mini' }, o.photos.map(p => h('img', { src: p.thumb, alt: '' }))),
     h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Package'), pkSel), h('label', { class: 'f' }, h('span', {}, 'Discount'), disc)),
+    editable ? addItem(o, v, st.rate_card || []) : null,
     lines,
     action,
     h('div', { class: 'row wrap' },
@@ -104,6 +111,30 @@ async function loadDetail() {
     const el = box.querySelector(`[data-k="${was.k}"]`);
     if (el && !el.disabled) { el.focus(); try { el.setSelectionRange(was.a, was.b); } catch (e) { const t = el.value; el.value = ''; el.value = t; } }   // a number box: caret to the end
   }
+}
+
+// 17 Dec 2026: anything from the studio's price list (lamination, frames, extra copies, gifts ...) on the bill
+function addItem(o, v, card) {
+  const box = h('div', { class: 'additem' }), q = h('input', { type: 'text', placeholder: 'Add from the price list: code or name, like L812C or mug', autocomplete: 'off', 'data-k': 'additem' });
+  const res = h('div', { class: 'addres' });
+  const add = async (r) => {
+    let rate = r.rate;
+    if (rate == null || r.unit) {
+      const said = window.prompt(`${r.name}${r.unit ? ' (' + r.unit + ', ' + SF.money(r.rate || 0) + ')' : ''}: the price for this order`, r.unit && r.rate ? '' : '');
+      if (said === null) return;
+      rate = Number(said);
+    }
+    const qty = Number(window.prompt(`How many: ${r.name}`, '1') || 1);
+    await SF.act(() => api(`/api/orders/${o.id}/reprice`, { ...v, items: [...(o.items || []), { code: r.code, name: r.name, qty, rate }] }), 'Added');
+  };
+  q.addEventListener('input', () => {
+    const t = q.value.trim().toLowerCase();
+    res.replaceChildren(...(t.length < 2 ? [] : card.filter(r => (r.code + ' ' + r.name + ' ' + r.group).toLowerCase().includes(t)).slice(0, 12).map(r =>
+      h('button', { class: 'item', onclick: () => add(r) }, h('div', { class: 'grow' }, h('div', { class: 't' }, r.name), h('div', { class: 's' }, `${r.code} \u00b7 ${r.group}`)),
+        h('div', { class: 'num' }, r.rate == null ? 'price' : SF.money(r.rate) + (r.unit ? ' ' + r.unit : ''))))));
+  });
+  box.append(q, res);
+  return box;
 }
 
 function voidDialog(o) {

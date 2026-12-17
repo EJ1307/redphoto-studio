@@ -10,7 +10,10 @@
   body { background: var(--bg); color: var(--text); overflow-x: hidden; user-select: none; -webkit-user-select: none; font-size: 17px; }
   input { user-select: text; -webkit-user-select: text; }
   .top2 { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) minmax(120px, 220px); align-items: center; gap: 16px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
-  .top2 .studio { font-weight: 500; font-size: 17px; }
+  .top2 .studio { font-weight: 500; font-size: 17px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .snav { display: flex; gap: 4px; flex: none; }
+  .sarrow { width: 48px; height: 48px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font-size: 28px; line-height: 1; cursor: pointer; }
+  .sarrow[disabled] { opacity: .3; cursor: default; }
   .top2 .end { justify-self: end; display: flex; align-items: center; gap: 12px; }
   .top2 .tok { color: var(--text-3); font-size: 15px; white-space: nowrap; }
   .top2 .tok b { color: var(--text); font-size: 24px; font-weight: 500; margin-left: 6px; }
@@ -108,6 +111,11 @@
   .picks img { width: 64px; height: 80px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); box-shadow: var(--sh-1); display: block; }
   .pk { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 8px; }
   .pcard { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 30px; min-height: 250px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; color: var(--text); box-shadow: var(--sh-1); }
+  .pgroups { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+  .pgroup { height: 52px; padding: 0 20px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font-size: 17px; cursor: pointer; }
+  .pgroup.on { background: #1d1d1b; border-color: #1d1d1b; color: #fff; }
+  .pk.many .pcard { min-height: 180px; padding: 22px; }
+  .pk.many .pcard h2 { font-size: 21px; }
   .pcard.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand); }
   .pcard h2 { font-size: 25px; font-weight: 500; letter-spacing: -0.02em; }
   .pcard p { color: var(--text-2); margin: 8px 0 20px; font-size: 16px; line-height: 1.45; }
@@ -128,10 +136,12 @@
 <script>
 const { h } = SF;
 const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get('k') || '';
+let pkGroup = '';
 let state = null, view = 'photos', chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
 const shown = new Set();
 const app = document.getElementById('app');
-const STEPS = ['Your photos', 'Frame', 'Pay', 'Editing', 'Done'];
+const STEPS5 = ['Your photos', 'Frame', 'Pay', 'Editing', 'Done'];
+const payOn = () => !!(state && state.money && state.money.pay_step), pricesOn = () => !!(state && state.money && state.money.prices);
 
 async function load() {
   let next;
@@ -176,12 +186,21 @@ function render() {
   const typing = !state.session && welcomeEl && app.contains(welcomeEl);
   if (typing) app.querySelectorAll('.top2').forEach(t => t.remove()); else renderBody(now);
   const flow = h('div', { class: 'flow' });
+  // payments off (17 Dec 2026): no Pay step, so four steps
+  const STEPS = payOn() ? STEPS5 : STEPS5.filter(s => s !== 'Pay'), shownNow = payOn() || now < 3 ? now : now - 1, last = STEPS.length;
   STEPS.forEach((label, i) => {
-    if (i) flow.append(h('i', { class: 'ln' + (i < now - 1 ? ' done' : '') }));
-    const done = i + 1 < now || (now === 5 && state.order && ['ready', 'given'].includes(state.order.status) && i === 4);
-    flow.append(h('span', { class: 'st' + (i + 1 === now && !done ? ' on' : '') + (done ? ' done' : '') }, h('span', { class: 'dot' }, done ? '' : String(i + 1)), h('span', { class: 'lbl' }, label)));
+    if (i) flow.append(h('i', { class: 'ln' + (i < shownNow - 1 ? ' done' : '') }));
+    const done = i + 1 < shownNow || (shownNow === last && state.order && ['ready', 'given'].includes(state.order.status) && i === last - 1);
+    flow.append(h('span', { class: 'st' + (i + 1 === shownNow && !done ? ' on' : '') + (done ? ' done' : '') }, h('span', { class: 'dot' }, done ? '' : String(i + 1)), h('span', { class: 'lbl' }, label)));
   });
-  app.prepend(h('div', { class: 'top2' }, h('span', { class: 'studio' }, state.studio), flow,
+  // 17 Dec 2026: back and forth on the touch screen (a full screen browser has no back button): back is the step before
+  // when it can be changed (photos <- frame <- pay), forth is the page's own main button
+  const canBack = now === 2 || (now === 3 && state.order && state.order.status === 'billed');
+  const goBack = async () => { if (now === 2) { view = 'photos'; render(); } else if (now === 3) { await post('/api/screen/back', {}); view = 'packages'; await refresh(); } };
+  const main = () => [...document.querySelectorAll('.bar .sbtn, .cmp .foot .sbtn')].filter(b => !b.disabled && !b.classList.contains('ghost')).pop();
+  const arrows = h('span', { class: 'snav' }, h('button', { class: 'sarrow', 'aria-label': 'Back', disabled: canBack ? null : true, onclick: goBack }, '\u2039'),
+    h('button', { class: 'sarrow', 'aria-label': 'Forward', onclick: () => { const b = main(); if (b) b.click(); } }, '\u203a'));
+  app.prepend(h('div', { class: 'top2' }, h('span', { class: 'studio' }, arrows, h('span', {}, state.studio)), flow,
     h('div', { class: 'end' }, state.session ? h('span', { class: 'tok' }, 'No.', h('b', { class: 'num' }, state.session.token)) : null,
       h('a', { class: 'adminbtn', href: '/admin', title: 'Admin' }, SF.icon('lock'), h('span', {}, 'Admin')))));
 }
@@ -323,23 +342,27 @@ function priceFor(pk, n) {
 }
 function packages() {
   const n = picked().length;
-  const cards = state.packages.map(pk => {
+  const groups = [...new Set(state.packages.map(p => p.group || ''))];
+  if (!groups.includes(pkGroup)) pkGroup = (state.packages.find(p => p.id === chosen) || {}).group || groups[0];
+  const shown = groups.length > 1 ? state.packages.filter(p => (p.group || '') === pkGroup) : state.packages;
+  const tabs = groups.length > 1 ? h('div', { class: 'pgroups' }, groups.map(g => h('button', { class: 'pgroup' + (g === pkGroup ? ' on' : ''), onclick: () => { pkGroup = g; render(); } }, g || 'Packages'))) : null;
+  const cards = shown.map(pk => {
     const pr = priceFor(pk, n);
     return h('button', { class: 'pcard' + (chosen === pk.id ? ' on' : ''), onclick: () => { chosen = pk.id; render(); } },
-      h('h2', {}, pk.name), h('p', {}, pk.label),
-      h('div', { class: 'price num' }, SF.money(pr.total)),
-      h('div', { class: 'ex' }, pr.extra ? `includes ${pr.extra} extra photo${pr.extra > 1 ? 's' : ''} at ${SF.money(pk.extra_price)}` : ''));
+      h('h2', {}, pk.name), h('p', {}, pk.note || pk.label),
+      pricesOn() ? h('div', { class: 'price num' }, SF.money(pr.total)) : null,
+      h('div', { class: 'ex' }, pricesOn() && pr.extra ? `includes ${pr.extra} extra photo${pr.extra > 1 ? 's' : ''} at ${SF.money(pk.extra_price)}` : ''));
   });
   const pk = state.packages.find(p => p.id === chosen);
   return h('div', {},
     h('div', { class: 'wrap pkpage' },
       h('div', { class: 'hello' }, h('h1', {}, 'Choose a package'), h('div', { class: 'picks' }, picked().slice(0, 8).map(p => h('img', { src: p.thumb, alt: '' })))),
-      h('div', { class: 'pk' }, cards),
+      tabs, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
       state.consent ? h('div', { class: 'consent' }, state.consent) : null),
     h('div', { class: 'bar' },
       h('button', { class: 'sbtn ghost', onclick: () => { view = 'photos'; render(); } }, 'Back'),
       h('button', { class: 'sbtn', disabled: pk ? null : true, onclick: async () => { await post('/api/screen/order', { package_id: chosen }); view = 'photos'; await refresh(); } },
-        pk ? `Next · ${SF.money(priceFor(pk, n).total)}` : 'Next')));
+        pk && pricesOn() ? `Next · ${SF.money(priceFor(pk, n).total)}` : 'Next')));
 }
 
 // ---------------------------------------------------------------- step 3

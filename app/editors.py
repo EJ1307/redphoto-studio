@@ -602,9 +602,86 @@ def mark_taken(o):
         log.warning('editors: the taken note: %s', e)
 
 
+# Where each print size goes (17 Dec 2026, the owner: "it should automatically go to the printing folder according to
+# the folder ... in settings, so even if we put it wrong, we can change it later"). Settings, Studio folders, Print
+# folders: a folder per size (passport sheets are their own row); empty = the folder for photos to print. A folder may
+# carry {date} (17-12-2026), {bill}, {name} and {phone}, as their Noritsu queue does: Noritsu\{date}\{bill} {name}.
+PRINT_KEYS = ('passport', '6x4', '5x7', '6x8', '8x10', '8x12', 'A4', '12x18')
+
+
+def print_key(path):
+    n = os.path.basename(path or '')
+    if '_passport_' in n:
+        return 'passport'
+    m = re.search(r'_([0-9A-Za-z.]+)(?:_c\d+)?\.jpe?g$', n)
+    return m.group(1) if m else ''
+
+
+def print_place(o, key, s=None):
+    """The folder chosen for this size, with its {date} {bill} {name} {phone} filled in; None = the usual folder."""
+    want = str(((settings().get('folders') or {}).get('print_by_size') or {}).get(key) or '').strip()
+    if not want:
+        return None
+    s = s or q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    have = {'date': time.strftime('%d-%m-%Y'), 'bill': o['bill_no'] or str(o['id']), 'name': s.get('name') or '',
+            'phone': re.sub(r'[^0-9]', '', s.get('phone') or '')}
+    if '{' not in want:
+        return os.path.normpath(want)
+    cut = want.rfind('\\', 0, want.index('{')) if '\\' in want[:want.index('{')] else want.rfind('/', 0, want.index('{'))
+    base, rest = want[:cut], want[cut + 1:]
+    filled = [_safe(re.sub(r'\{(\w+)\}', lambda m: have.get(m.group(1), ''), part), 80) for part in re.split(r'[\\/]+', rest) if part]
+    return os.path.normpath(os.path.join(base, *filled))
+
+
+def choose_print(key, path):
+    """Settings: the folder for one print size (blank: back to the folder for photos to print)."""
+    if key not in PRINT_KEYS:
+        raise ValueError('which print size?')
+    path = str(path or '').strip().strip('"')
+    if path:
+        if set(re.findall(r'\{(.*?)\}', path)) - {'date', 'bill', 'name', 'phone'}:
+            raise ValueError('only {date}, {bill}, {name} and {phone} can be used')
+        base = path.split('{')[0].rstrip('\\/ ')
+        base = os.path.dirname(base) if '{' in path and not path.split('{')[0].endswith(('\\', '/')) else base
+        if not os.path.isabs(base) or not os.path.isdir(base):
+            raise ValueError(f'there is no folder {base or path} that this computer can open')
+    cur = dict((settings().get('folders') or {}).get('print_by_size') or {})
+    if path:
+        cur[key] = path
+    else:
+        cur.pop(key, None)
+    from .common import replace_settings_key
+    fo = dict((jload(SETTINGS_FILE, {}) or {}).get('folders') or {})
+    fo['print_by_size'] = cur
+    replace_settings_key('folders', fo)
+    event('settings', f'print folder for {key} changed')
+    return cur
+
+
 def print_copy(o, paths):
-    """The order's print files into 4 Print, for the person at the printer."""
+    """The order's print files into 4 Print, for the person at the printer; a size with its own folder goes there."""
     try:
+        s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+        rest, count = [], {}
+        for p in paths:
+            key = print_key(p)
+            d = print_place(o, key, s) if p and os.path.exists(p) else None
+            if not d:
+                rest.append(p)
+                continue
+            count[key] = count.get(key, 0) + 1
+            os.makedirs(d, exist_ok=True)
+            base = f"{o['bill_no'] or o['id']}  {key}  {count[key]}"
+            dest, n = os.path.join(d, base + '.jpg'), 1
+            while os.path.exists(dest):
+                n += 1
+                dest = os.path.join(d, f'{base} ({n}).jpg')
+            shutil.copyfile(p, dest + '.part')
+            os.replace(dest + '.part', dest)
+            log.info('print: %s to %s', os.path.basename(dest), d)
+        paths = rest
+        if not paths:
+            return
         if their_way():                                   # their way: "<bill>  <size>  <n>.jpg", loose in the print folder
             d = place('print')
             for k, p in enumerate(paths, 1):

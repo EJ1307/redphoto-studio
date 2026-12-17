@@ -67,6 +67,10 @@ def today_s():
 PRINT_SIZES = {          # name: (short inches, long inches)
     '6x4': (4.0, 6.0), '5x7': (5.0, 7.0), '6x8': (6.0, 8.0), '8x10': (8.0, 10.0), '8x12': (8.0, 12.0),
     'A4': (8.27, 11.69), '12x18': (12.0, 18.0),
+    # Paramount's rate card sizes (17 Dec 2026)
+    '6x9': (6.0, 9.0), '6x12': (6.0, 12.0), '6x18': (6.0, 18.0), '10x12': (10.0, 12.0), '12x12': (12.0, 12.0), '12x15': (12.0, 15.0),
+    '15x20': (15.0, 20.0), '16x20': (16.0, 20.0), '20x24': (20.0, 24.0), '20x30': (20.0, 30.0), '24x30': (24.0, 30.0), '24x36': (24.0, 36.0),
+    '30x40': (30.0, 40.0),
 }
 PASSPORT_SPECS = {       # name: (width mm, height mm, label)
     '35x45': (35.0, 45.0, 'Passport / visa 35 x 45 mm'),
@@ -88,7 +92,10 @@ DEFAULTS = {
     'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
     'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(default_shared_root(), '1 Camera', 'Studio 1')}],
     # any job can use any folder (16 Dec 2026): blank = the name in app/editors.py inside root; the camera's is the station's
-    'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': [], 'style': '', 'prefix': 'MG'},
+    'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': [], 'style': '', 'prefix': 'MG', 'print_by_size': {}},
+    # 17 Dec 2026, the owner: payments as one switch in Settings, off and hidden by default (their own billing
+    # computers take the money); on, each money part has its own switch
+    'money': {'on': False, 'prices': True, 'pay_step': True, 'cashier': True, 'report': True},
     'packages': [
         {'id': 'classic', 'name': 'Classic', 'kind': 'print', 'price': 499, 'photos': 2, 'print_size': '6x4', 'copies': 1, 'digital': True, 'extra_price': 150},
         {'id': 'family', 'name': 'Family', 'kind': 'print', 'price': 1499, 'photos': 5, 'print_size': '8x10', 'copies': 1, 'digital': True, 'extra_price': 200},
@@ -185,6 +192,12 @@ def screen_key_ok(station_id, key):
     return bool(want and key and hmac.compare_digest(str(want), str(key)))
 
 
+def money_on(part=None, st=None):
+    """Is this money part on? Off whenever the Payments switch is off."""
+    m = (st or settings()).get('money') or {}
+    return bool(m.get('on')) and (part is None or bool(m.get(part, True)))
+
+
 def package_by_id(pid, st=None):
     for p in (st or settings())['packages']:
         if p.get('id') == pid:
@@ -271,7 +284,7 @@ ADDED_COLUMNS = {
     'events': [('staff_id', 'INTEGER'), ('device_id', 'INTEGER'), ('who', 'TEXT')],
     'orders': [('version', 'INTEGER DEFAULT 1'), ('billed_by', 'TEXT'), ('paid_by', 'TEXT'), ('paid_by_id', 'INTEGER'),
                ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT'),
-               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT')],
+               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT'), ('items', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
     'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],

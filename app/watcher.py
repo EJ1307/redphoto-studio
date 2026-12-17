@@ -67,8 +67,10 @@ class Watcher(threading.Thread):
                     stt = os.stat(p)
                 except OSError:
                     continue
-                born = max(stt.st_mtime, getattr(stt, 'st_birthtime', stt.st_ctime))
-                if (first and stt.st_mtime < cutoff) or born < cutoff:     # moved in from an older folder: not a new shot
+                # when the file came to this folder, by the folder's own clock (17 Dec 2026, live at the studio: their camera's
+                # clock runs 2 h 20 min fast, so its file times look new for hours); a file moved in keeps its old time
+                born = getattr(stt, 'st_birthtime', None) or stt.st_ctime
+                if born < cutoff:                     # there before, or moved in from an older folder: not a new shot
                     self.done.add(p)                 # old files already in the folder when it was first watched
                     continue
                 if p not in self.owner:              # the shot belongs to whoever is on the station as it appears, asked now:

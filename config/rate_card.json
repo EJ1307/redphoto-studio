@@ -1,0 +1,3677 @@
+[
+ {
+  "group": "Studio package",
+  "code": "S1",
+  "name": "JANATHA PACKAGE 8PP",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "S2",
+  "name": "REGULAR PACKAGE (SIZE:8X6)(12-PP,6 STAMP)",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "GP",
+  "name": "GOLDEN PACKAGE (SIZE:6X18) (8X6-1, 18PP,6 STAMP)",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "SV",
+  "name": "SILVER VISA PACKAGE",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "VIP",
+  "name": "VISA PACKAGE",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "SP",
+  "name": "SEPCIAL PASSPORT (3.5X4.5) (8PP)",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "SJ",
+  "name": "JOINT PASSPORT (4JPP+C)",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "S4",
+  "name": "4 PASSPORT",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "VIP4",
+  "name": "4PP VISA",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "PPS",
+  "name": "PASSPORT SOFT COPY",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Studio package",
+  "code": "SC/S6",
+  "name": "6 STAMP",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Single package",
+  "code": "SINA",
+  "name": "8 X 6 - 1 PRINT WITH A GRADE FRAME",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Single package",
+  "code": "SINW",
+  "name": "WITHOUT PRINT - 1 NO",
+  "rate": 310,
+  "unit": ""
+ },
+ {
+  "group": "Single package",
+  "code": "SINW3",
+  "name": "WITHOUT PRINT - 3 & ABOVE QUANTITY",
+  "rate": 250,
+  "unit": ""
+ },
+ {
+  "group": "Single package",
+  "code": "SINB",
+  "name": "4 X 6-2 PRINTS & 8 X 6-1 PRINT",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Single package",
+  "code": "SINC",
+  "name": "8 X 12 - 1 PRINT",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUA",
+  "name": "8 X 12 - PRINT & B GRADE FRAME",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUW",
+  "name": "WITHOUT PRINT - 1 NO",
+  "rate": 420,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUW3",
+  "name": "WITHOUT PRINT - 3 & ABOVE",
+  "rate": 370,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUB",
+  "name": "8 X 6 - 3 PRINTS",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUC",
+  "name": "8 X 12 - 2 PRINTS",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUD",
+  "name": "18 X 12 - 1 OR 15 X 20 - 1 PRINT",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Couple package",
+  "code": "COUE",
+  "name": "8 X 6 - 1 & 18 X 12/15 X 20 - 1 PRINT",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Family package",
+  "code": "FAMA",
+  "name": "15 X 12-1 PRINT & C GRADE FRAME",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Family package",
+  "code": "FAMW",
+  "name": "WITHOUT PRINT - 1 NO",
+  "rate": 730,
+  "unit": ""
+ },
+ {
+  "group": "Family package",
+  "code": "FAMW3",
+  "name": "WITHOUT PRINT - 3 & ABOVE QUANTITY",
+  "rate": 610,
+  "unit": ""
+ },
+ {
+  "group": "Family package",
+  "code": "FAMB",
+  "name": "8 X 10 - 3 OR 8 X 12 - 3 PRINTS",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Family package",
+  "code": "FAMC",
+  "name": "18 X 12 - 2 OR 15 X 20 - 2 PRINTS",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Profile package",
+  "code": "PROA",
+  "name": "4 X 6-3 COPIES + MAIL",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Golden package",
+  "code": "GPC",
+  "name": "20 X 30 - 1 PRINT WITH C GRADE LAMINATION",
+  "rate": 3630,
+  "unit": ""
+ },
+ {
+  "group": "Golden package",
+  "code": "GPD",
+  "name": "20 X 30 - 1 PRINT WITH D GRADE LAMINATION",
+  "rate": 4840,
+  "unit": ""
+ },
+ {
+  "group": "Golden package",
+  "code": "GPE",
+  "name": "20 X 30 - 1 PRINT WITH E GRADE LAMINATION",
+  "rate": 6050,
+  "unit": ""
+ },
+ {
+  "group": "Platinum package",
+  "code": "GPC",
+  "name": "24 X 36 - 1 PRINT WITH C GRADE LAMINATION",
+  "rate": 4840,
+  "unit": ""
+ },
+ {
+  "group": "Platinum package",
+  "code": "GPD",
+  "name": "24 X 36 - 1 PRINT WITH D GRADE LAMINATION",
+  "rate": 6050,
+  "unit": ""
+ },
+ {
+  "group": "Platinum package",
+  "code": "GPE",
+  "name": "24 X 36 - 1 PRINT WITH E GRADE LAMINATION",
+  "rate": 7260,
+  "unit": ""
+ },
+ {
+  "group": "Diamond package",
+  "code": "GPC",
+  "name": "30 X 40 - 1 PRINT WITH C GRADE LAMINATION",
+  "rate": 7260,
+  "unit": ""
+ },
+ {
+  "group": "Diamond package",
+  "code": "GPD",
+  "name": "30 X 40 - 1 PRINT WITH D GRADE LAMINATION",
+  "rate": 8470,
+  "unit": ""
+ },
+ {
+  "group": "Diamond package",
+  "code": "GPE",
+  "name": "30 X 40 - 1 PRINT WITH E GRADE LAMINATION",
+  "rate": 9680,
+  "unit": ""
+ },
+ {
+  "group": "Group photo",
+  "code": "GR 1",
+  "name": "GROUP PHOTO (8 X 12 -4)",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Group photo",
+  "code": "GR 2",
+  "name": "GROUP PHOTO (8 X 12 -6)",
+  "rate": 2200,
+  "unit": ""
+ },
+ {
+  "group": "Group photo",
+  "code": "PRT",
+  "name": "PORTRAIT",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Group photo",
+  "code": "SPM",
+  "name": "SPECIAL PORTRAIT ON MEDIUM FORMAT",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S4E",
+  "name": "4PP EXTRA",
+  "rate": 100,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S1E",
+  "name": "JOINT PASSPORT (4JPP)",
+  "rate": 130,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "SJE",
+  "name": "JOINT PASSPORT (8JPP)",
+  "rate": 190,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S6E",
+  "name": "6 STAMP",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S8E",
+  "name": "8PP EXTRA",
+  "rate": 190,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S12E",
+  "name": "12 PP EXTRA",
+  "rate": 290,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S16E",
+  "name": "16 PP EXTRA",
+  "rate": 380,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S24E",
+  "name": "24 PP EXTRA",
+  "rate": 580,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "S32E",
+  "name": "32 PP EXTRA",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "46E",
+  "name": "4 X 6",
+  "rate": 70,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "57E",
+  "name": "5 X 7",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "86E",
+  "name": "8 X 6",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "96E",
+  "name": "9 X 6",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "612E",
+  "name": "6 X 12",
+  "rate": 160,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "810E",
+  "name": "8 X 10",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "812E",
+  "name": "8 X 12",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "1210E",
+  "name": "12 X 10",
+  "rate": 260,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "1215E",
+  "name": "12 X 15",
+  "rate": 420,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "1218E",
+  "name": "12 X 18",
+  "rate": 420,
+  "unit": ""
+ },
+ {
+  "group": "Extra copies (taken at our studio)",
+  "code": "VPE",
+  "name": "VISA PACKAGE EXTRA",
+  "rate": 200,
+  "unit": ""
+ },
+ {
+  "group": "Stencil print",
+  "code": "SPBW",
+  "name": "STENCIL PRINT BLACK & WHITE",
+  "rate": 2,
+  "unit": ""
+ },
+ {
+  "group": "Stencil print",
+  "code": "SPC",
+  "name": "STENCIL PRINT COLOR",
+  "rate": 3,
+  "unit": ""
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMA",
+  "name": "LAMINATION A GRADE",
+  "rate": 5,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMB",
+  "name": "LAMINATION B GRADE",
+  "rate": 6,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMC",
+  "name": "LAMINATION C GRADE",
+  "rate": 7,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMD",
+  "name": "LAMINATION D GRADE",
+  "rate": 8,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LME",
+  "name": "LAMINATION E GRADE",
+  "rate": 9,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMF",
+  "name": "LAMINATION F GRADE",
+  "rate": 10,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination, unsized",
+  "code": "LMG",
+  "name": "LAMINATION G GRADE",
+  "rate": 10,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Mounting charge",
+  "code": "MC 1",
+  "name": "MOUNTING CHARGE 1",
+  "rate": 2,
+  "unit": ""
+ },
+ {
+  "group": "Mounting charge",
+  "code": "MC 2",
+  "name": "MOUNTING CHARGE 2",
+  "rate": 3,
+  "unit": ""
+ },
+ {
+  "group": "Mounting charge",
+  "code": "MC 3",
+  "name": "MOUNTING CHARGE 3",
+  "rate": 4,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame, unsized",
+  "code": "LBF",
+  "name": "LAMINATION BOX FRAME (SQ RATE)",
+  "rate": 6,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Lamination box frame, unsized",
+  "code": "LBFS",
+  "name": "LAMINATION BOX FRAME (SMALL)",
+  "rate": 5,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 4X6",
+  "rate": 110,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 5X7",
+  "rate": 140,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 8X6",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 8X10",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 8X12",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 12X10",
+  "rate": 360,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 8X18",
+  "rate": 500,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 12X15",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 12X18",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Economy frame (with print)",
+  "code": "Ef46",
+  "name": "ECONOMY FRAMES 15X20",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L86BX",
+  "name": "8X6 BOX FRAME",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L96BX",
+  "name": "9X6 BOX FRAME",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L810BX",
+  "name": "8X10 BOX FRAME",
+  "rate": 760,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L812BX",
+  "name": "8X12 BOX FRAME",
+  "rate": 870,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L1210BX",
+  "name": "12X10 BOX FRAME",
+  "rate": 1070,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L1512BX",
+  "name": "15X12 BOX FRAME",
+  "rate": 1320,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L1812BX",
+  "name": "18X12 BOX FRAME",
+  "rate": 1600,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L1520BX",
+  "name": "15X120 BOX FRAME",
+  "rate": 2060,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L2030BX",
+  "name": "20X30 BOX FRAME",
+  "rate": 3340,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (stretching)",
+  "code": "L2436BX",
+  "name": "24X36 BOX FRAME",
+  "rate": 4750,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L86BXO",
+  "name": "8X6 BOX FRAME",
+  "rate": 370,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L96BXO",
+  "name": "9X6 BOX FRAME",
+  "rate": 370,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L810BXO",
+  "name": "8X10 BOX FRAME",
+  "rate": 510,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L812BXO",
+  "name": "8X12 BOX FRAME",
+  "rate": 590,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L1210BXO",
+  "name": "12X10 BOX FRAME",
+  "rate": 640,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L1512BXO",
+  "name": "15X12 BOX FRAME",
+  "rate": 930,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L1812BXO",
+  "name": "18X12 BOX FRAME",
+  "rate": 1070,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L1520BXO",
+  "name": "15X120 BOX FRAME",
+  "rate": 1380,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L2030BXO",
+  "name": "20X30 BOX FRAME",
+  "rate": 2210,
+  "unit": ""
+ },
+ {
+  "group": "Lamination box frame (ordinary)",
+  "code": "L2436BXO",
+  "name": "24X36 BOX FRAME",
+  "rate": 3330,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC46",
+  "name": "MATTE COATING 4X6",
+  "rate": 10,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC57",
+  "name": "MATTE COATING 5X7",
+  "rate": 20,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC86",
+  "name": "MATTE COATING 8X6",
+  "rate": 30,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC96",
+  "name": "MATTE COATING 9X6",
+  "rate": 30,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC810",
+  "name": "MATTE COATING 8X10",
+  "rate": 60,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC812",
+  "name": "MATTE COATING 8X12",
+  "rate": 60,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC1210",
+  "name": "MATTE COATING 12X10",
+  "rate": 70,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC1215",
+  "name": "MATTE COATING 12X15",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC1218",
+  "name": "MATTE COATING 12X18",
+  "rate": 100,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC1520",
+  "name": "MATTE COATING 15X20",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC1620",
+  "name": "MATTE COATING 16X20",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC2024",
+  "name": "MATTE COATING 20X24",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC2030",
+  "name": "MATTE COATING 20X30",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC2430",
+  "name": "MATTE COATING 24X30",
+  "rate": 610,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC2436",
+  "name": "MATTE COATING 24X36",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC3040",
+  "name": "MATTE COATING 30X40",
+  "rate": 800,
+  "unit": ""
+ },
+ {
+  "group": "Matte coating",
+  "code": "UVC3050",
+  "name": "MATTE COATING 30X50",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF86",
+  "name": "ACRYLIC FRAMING 8X6",
+  "rate": 150,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF810",
+  "name": "ACRYLIC FRAMING 8X10",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF812",
+  "name": "ACRYLIC FRAMING 8X12",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF1210",
+  "name": "ACRYLIC FRAMING 12X10",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF1512",
+  "name": "ACRYLIC FRAMING 15X12",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF1812",
+  "name": "ACRYLIC FRAMING 18X12",
+  "rate": 500,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF1520",
+  "name": "ACRYLIC FRAMING 15X20",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF2030",
+  "name": "ACRYLIC FRAMING 20X30",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF2430",
+  "name": "ACRYLIC FRAMING 24X30",
+  "rate": 1980,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF2436",
+  "name": "ACRYLIC FRAMING 24X36",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic framing",
+  "code": "ASF3040",
+  "name": "ACRYLIC FRAMING 30X40",
+  "rate": 2750,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS46",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 4X6",
+  "rate": 200,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS57",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 5X7",
+  "rate": 250,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS86",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 8X6",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS810",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 8X10",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS812",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 8X12",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS1212",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 12X12",
+  "rate": 830,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS1512",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 15X12",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Light weight sticky wall mounting",
+  "code": "LWS1812",
+  "name": "LIGHT WEIGHT STICKY WALL MOUNTING 18X12",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Calendar",
+  "code": "CL 1",
+  "name": "CALENDER 18X12(1 LEAF)",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Calendar",
+  "code": "CL 2",
+  "name": "TABLE TOP CALENDER (6 LEAVES)",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Calendar",
+  "code": "CL 3",
+  "name": "CALENDER 18X12(3 LEAVES)",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Calendar",
+  "code": "CL 4",
+  "name": "GOLDEN TABLE TOP CALENDER (6 LEAVES)",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Calendar",
+  "code": "CL 5",
+  "name": "CALENDER 18X12(6 LEAVES)",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "LL46FB",
+  "name": "4X6 FOREX BOARD",
+  "rate": 140,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L57FB",
+  "name": "5X7 FOREX BOARD",
+  "rate": 160,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L86FB",
+  "name": "8X6 FOREX BOARD",
+  "rate": 180,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L812FB",
+  "name": "8X12 FOREX BOARD",
+  "rate": 340,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L1512FB",
+  "name": "15X12 FOREX BOARD",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L1812FB",
+  "name": "18X12 FOREX BOARD",
+  "rate": 880,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "L1520FB",
+  "name": "15X20 FOREX BOARD",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Forex board (print with board)",
+  "code": "LFBU",
+  "name": "LAMINATION FOREX BOARD (UNSIZE)",
+  "rate": 5.5,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L46MB",
+  "name": "4X6 MULTI BOARD",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L57MB",
+  "name": "5X7 MULTI BOARD",
+  "rate": 200,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L86MB",
+  "name": "8X6 MULTI BOARD",
+  "rate": 270,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L812MB",
+  "name": "8X12 MULTI BOARD",
+  "rate": 530,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L1210MB",
+  "name": "12X10 MULTI BOARD",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L1512MB",
+  "name": "15X12 MULTI BOARD",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L1812MB",
+  "name": "18X12 MULTI BOARD",
+  "rate": 1190,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "L1520MB",
+  "name": "15X20 MULTI BOARD",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Multi board (print with board)",
+  "code": "LMBU",
+  "name": "LAMINATION MULTI BOARD (UNSIZE)",
+  "rate": 7.7,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Forex board, unsized",
+  "code": "LFB",
+  "name": "LAMINATION FOREX BOARD WITHOUT FRAME",
+  "rate": 4,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Teak wood frame",
+  "code": "TWF1512",
+  "name": "TEAKWOOD FRAME 15X12",
+  "rate": 1320,
+  "unit": ""
+ },
+ {
+  "group": "Teak wood frame",
+  "code": "TWF1520",
+  "name": "TEAKWOOD FRAME 15X20",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP1215",
+  "name": "12 x 15",
+  "rate": 5500,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP1215E (Extra Copy)",
+  "name": "12 x 15 (Extra Copy)",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2015",
+  "name": "20 x 15",
+  "rate": 11000,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2015E(Extra Copy)",
+  "name": "20 x 15 (Extra Copy)",
+  "rate": 5500,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2024",
+  "name": "20 x 24",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2024E (Extra Copy)",
+  "name": "20 x 24 (Extra Copy)",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2030",
+  "name": "20 x 30",
+  "rate": 22000,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2030E (Extra Copy)",
+  "name": "20 x 30 (Extra Copy)",
+  "rate": 8250,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2436",
+  "name": "24 x 36",
+  "rate": 26400,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP2436E (Extra Copy)",
+  "name": "24 x 36 (Extra Copy)",
+  "rate": 11000,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP3040",
+  "name": "30 x 40",
+  "rate": 33000,
+  "unit": ""
+ },
+ {
+  "group": "Digital painting",
+  "code": "DP3040E (Extra Copy)",
+  "name": "30 x 40 (Extra Copy)",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR",
+  "name": "SCANNING CHARGES (COMMON RATE)",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR4",
+  "name": "4PP",
+  "rate": 150,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR8",
+  "name": "8PP",
+  "rate": 210,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR16",
+  "name": "16PP",
+  "rate": 370,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR46",
+  "name": "4X6",
+  "rate": 70,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR57",
+  "name": "5X7",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR86",
+  "name": "8X6",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR69",
+  "name": "6X9",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR810",
+  "name": "8X10",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR812",
+  "name": "8X12",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR1210",
+  "name": "12X10",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR1512",
+  "name": "15X12",
+  "rate": 370,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR1812",
+  "name": "18X12",
+  "rate": 510,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR1520",
+  "name": "15X20",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR4J",
+  "name": "4JP",
+  "rate": 150,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR8J",
+  "name": "8JP",
+  "rate": 190,
+  "unit": ""
+ },
+ {
+  "group": "Scanning (outside photos)",
+  "code": "PR6S",
+  "name": "6 STAMP - SCAN",
+  "rate": 150,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "P",
+  "name": "PLASTIC TUMBLER",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "D",
+  "name": "DESIGNING CHARGE",
+  "rate": 60,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "MB",
+  "name": "MUG BLACK",
+  "rate": 530,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "MC",
+  "name": "MUG INSIDE COLOR",
+  "rate": 470,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "MM",
+  "name": "MUG MAGIC",
+  "rate": 600,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "MW",
+  "name": "MUG WHITE",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "G3",
+  "name": "WOODEN FRAME WITH PHOTO (COUPLE) TL-27",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Photo gifts",
+  "code": "PL",
+  "name": "PHOTO LOCKET",
+  "rate": 200,
+  "unit": ""
+ },
+ {
+  "group": "Collage",
+  "code": "COD1",
+  "name": "COLLAGE DESIGNING 1 (UPTO 18X12)",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Collage",
+  "code": "COD2",
+  "name": "COLLAGE DESIGNING 2 (UPTO 24X36)",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Collage",
+  "code": "COD3",
+  "name": "COLLAGE DESIGNING 3 (ABOVE 24X36)",
+  "rate": 2200,
+  "unit": ""
+ },
+ {
+  "group": "Fridge magnet",
+  "code": "P",
+  "name": "PHOTO FRIDGE MAGNET - HIGH",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Fridge magnet",
+  "code": "D",
+  "name": "PHOTO FRIDGE MAGNET - MEDIUM",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Fridge magnet",
+  "code": "MB",
+  "name": "PHOTO FRIDGE MAGNET - NORMAL",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL4672",
+  "name": "4X6 ALBUM 72 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL46108",
+  "name": "4X6 ALBUM 108 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL46150",
+  "name": "4X6 ALBUM 150 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL46200",
+  "name": "4X6 ALBUM 200 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL46OR",
+  "name": "4X6 ALBUM 40 PIX ORION",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL46WI",
+  "name": "4X6 ALBUM 40 PIX WINDOW",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL57WI",
+  "name": "5X7 ALBUM 40 PIX WINDOW",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL57100",
+  "name": "5X7 ALBUM 100 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL5748",
+  "name": "5X7 ALBUM 48 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL5772",
+  "name": "5X7 ALBUM 72 PIX",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS10",
+  "name": "SELF STICK ALBUM 10 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS15",
+  "name": "SELF STICK ALBUM 15 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS20",
+  "name": "SELF STICK ALBUM 20 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS25",
+  "name": "SELF STICK ALBUM 25 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS30",
+  "name": "SELF STICK ALBUM 30 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "ALS10N",
+  "name": "SELF STICK ALBUM NEW 10 LEAVES",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL4648OR",
+  "name": "4X6 - 48 ORION",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Albums",
+  "code": "AL4680OR",
+  "name": "4X6 - 80 ORION",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "T",
+  "name": "TAG",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "TP",
+  "name": "TAG PRINTING",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "FT",
+  "name": "FLAT TAG",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "FT1",
+  "name": "FLAT TAG",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "H",
+  "name": "HOLDER",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "H1",
+  "name": "HOLDER PLASTIC",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "H2",
+  "name": "HOLDER GLASS",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID CARD",
+  "name": "ID CARD ( SPECIAL RATE FOR SREE PADMANABHA)",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID1",
+  "name": "ID CARD PRINTING",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID2",
+  "name": "ID CARD PRINTING",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID3",
+  "name": "ID CARD PRINTING",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID4",
+  "name": "ID CARD PRINTING",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "IDTH",
+  "name": "ID CARD WITH TAG AND HOLDER",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "IDTH1",
+  "name": "ID CARD WITH TAG AND HOLDER",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "JC",
+  "name": "JOLTON CLIP",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "PL",
+  "name": "POUCH LAMINATION",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "RC",
+  "name": "RC LAMINATION",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "ID5",
+  "name": "PRINTING (ID CARD)",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "TIMP",
+  "name": "TAG SILICONE",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "YOR",
+  "name": "YOYO ROUND",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "ID card",
+  "code": "YOV",
+  "name": "YOYO OVAL",
+  "rate": null,
+  "unit": ""
+ },
+ {
+  "group": "Tags",
+  "code": "FTP",
+  "name": "FLAT TAG WITH PRINT",
+  "rate": 60,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "M",
+  "name": "MAIL CHARGES",
+  "rate": 50,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "SC",
+  "name": "STAMP - 6",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "CD",
+  "name": "CD WRITING CHARGES",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "DVD",
+  "name": "DVD WRITING CHARGES",
+  "rate": 160,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "NS1",
+  "name": "NEGATIVE SCAN 1",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "NS2",
+  "name": "NEGATIVE SCAN 2",
+  "rate": 30,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "PS",
+  "name": "PRODUCT SHOOT",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "E",
+  "name": "GATE/ ENTRANCE EXAM PACKAGE",
+  "rate": 300,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "BC",
+  "name": "BACKGROUND CHANGE/ EDITING",
+  "rate": 70,
+  "unit": ""
+ },
+ {
+  "group": "Other services",
+  "code": "EC",
+  "name": "EDITING ADDITIONAL CHARGES",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Other services",
+  "code": "ENP1",
+  "name": "ENLARGEMENT PRINT/ UNSIZE",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD812",
+  "name": "8 X 12 PERSONAL DIGITAL ALBUM",
+  "rate": 500,
+  "unit": ""
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD1212",
+  "name": "12 X 12 PERSONAL DIGITAL ALBUM",
+  "rate": 610,
+  "unit": ""
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD12126",
+  "name": "12 X 12 PERSONAL DIGITAL ALBUM",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD1512",
+  "name": "15 X 12 PERSONAL DIGITAL ALBUM",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD15127",
+  "name": "15 X 12 PERSONAL DIGITAL ALBUM",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Personalised digital album",
+  "code": "PD1218",
+  "name": "12 X 18 PERSONAL DIGITAL ALBUM",
+  "rate": 880,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L46A",
+  "name": "Lamination 4x6, A grade",
+  "rate": 150,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L46B",
+  "name": "Lamination 4x6, B grade",
+  "rate": 250,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L46C",
+  "name": "Lamination 4x6, C grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L57A",
+  "name": "Lamination 5x7, A grade",
+  "rate": 190,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L57B",
+  "name": "Lamination 5x7, B grade",
+  "rate": 270,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L57C",
+  "name": "Lamination 5x7, C grade",
+  "rate": 350,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L86A",
+  "name": "Lamination 8x6, A grade",
+  "rate": 250,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L86B",
+  "name": "Lamination 8x6, B grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L86C",
+  "name": "Lamination 8x6, C grade",
+  "rate": 420,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L96A",
+  "name": "Lamination 9x6, A grade",
+  "rate": 250,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L96B",
+  "name": "Lamination 9x6, B grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L96C",
+  "name": "Lamination 9x6, C grade",
+  "rate": 420,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L810A",
+  "name": "Lamination 8x10, A grade",
+  "rate": 310,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L810B",
+  "name": "Lamination 8x10, B grade",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L810C",
+  "name": "Lamination 8x10, C grade",
+  "rate": 610,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L510A",
+  "name": "Lamination 5x10, A grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L610A",
+  "name": "Lamination 6x10, A grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L612A",
+  "name": "Lamination 6x12, A grade",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L818A",
+  "name": "Lamination 8x18, A grade",
+  "rate": 710,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L812A",
+  "name": "Lamination 8x12, A grade",
+  "rate": 380,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L812B",
+  "name": "Lamination 8x12, B grade",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L812C",
+  "name": "Lamination 8x12, C grade",
+  "rate": 720,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "6812D",
+  "name": "Lamination 8x12, D grade",
+  "rate": 830,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1210A",
+  "name": "Lamination 12x10, A grade",
+  "rate": 410,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1210B",
+  "name": "Lamination 12x10, B grade",
+  "rate": 610,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1210C",
+  "name": "Lamination 12x10, C grade",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1215A",
+  "name": "Lamination 12x15, A grade",
+  "rate": 590,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1215B",
+  "name": "Lamination 12x15, B grade",
+  "rate": 880,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1215C",
+  "name": "Lamination 12x15, C grade",
+  "rate": 1070,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1215D",
+  "name": "Lamination 12x15, D grade",
+  "rate": 1670,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1215E",
+  "name": "Lamination 12x15, E grade",
+  "rate": 2090,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1218A",
+  "name": "Lamination 12x18, A grade",
+  "rate": 710,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1218B",
+  "name": "Lamination 12x18, B grade",
+  "rate": 1010,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1218C",
+  "name": "Lamination 12x18, C grade",
+  "rate": 1240,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1218D",
+  "name": "Lamination 12x18, D grade",
+  "rate": 1820,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1218E",
+  "name": "Lamination 12x18, E grade",
+  "rate": 2180,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1620A",
+  "name": "Lamination 15x20/16x20, A grade",
+  "rate": 1230,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1620B",
+  "name": "Lamination 15x20/16x20, B grade",
+  "rate": 1430,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1620C",
+  "name": "Lamination 15x20/16x20, C grade",
+  "rate": 1600,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1620D",
+  "name": "Lamination 15x20/16x20, D grade",
+  "rate": 1930,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1620E",
+  "name": "Lamination 15x20/16x20, E grade",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "1620F",
+  "name": "Lamination 15x20/16x20, F grade",
+  "rate": 4710,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1624C",
+  "name": "Lamination 16x24, C grade",
+  "rate": 1930,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L1624D",
+  "name": "Lamination 16x24, D grade",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "1624E",
+  "name": "Lamination 16x24, E grade",
+  "rate": 3190,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "1624F",
+  "name": "Lamination 16x24, F grade",
+  "rate": 6050,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2024C",
+  "name": "Lamination 20x24, C grade",
+  "rate": 2430,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2024D",
+  "name": "Lamination 20x24, D grade",
+  "rate": 3040,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2024E",
+  "name": "Lamination 20x24, E grade",
+  "rate": 3690,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "2024F",
+  "name": "Lamination 20x24, F grade",
+  "rate": 7540,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030A",
+  "name": "Lamination 20x30, A grade",
+  "rate": 1560,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030B",
+  "name": "Lamination 20x30, B grade",
+  "rate": 2180,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030C",
+  "name": "Lamination 20x30, C grade",
+  "rate": 2540,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030D",
+  "name": "Lamination 20x30, D grade",
+  "rate": 3770,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030E",
+  "name": "Lamination 20x30, E grade",
+  "rate": 4730,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2030F",
+  "name": "Lamination 20x30, F grade",
+  "rate": 9410,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2430A",
+  "name": "Lamination 24x30, A grade",
+  "rate": 1900,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2430B",
+  "name": "Lamination 24x30, B grade",
+  "rate": 2510,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2430C",
+  "name": "Lamination 24x30, C grade",
+  "rate": 3030,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2430D",
+  "name": "Lamination 24x30, D grade",
+  "rate": 4180,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2430E",
+  "name": "Lamination 24x30, E grade",
+  "rate": 5060,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436A",
+  "name": "Lamination 24x36, A grade",
+  "rate": 2320,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436B",
+  "name": "Lamination 24x36, B grade",
+  "rate": 2930,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436C",
+  "name": "Lamination 24x36, C grade",
+  "rate": 3520,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436D",
+  "name": "Lamination 24x36, D grade",
+  "rate": 4350,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436E",
+  "name": "Lamination 24x36, E grade",
+  "rate": 5450,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L2436F",
+  "name": "Lamination 24x36, F grade",
+  "rate": 8360,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040A",
+  "name": "Lamination 30x40, A grade",
+  "rate": 3050,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040B",
+  "name": "Lamination 30x40, B grade",
+  "rate": 3850,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040C",
+  "name": "Lamination 30x40, C grade",
+  "rate": 4510,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040D",
+  "name": "Lamination 30x40, D grade",
+  "rate": 5020,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040E",
+  "name": "Lamination 30x40, E grade",
+  "rate": 6990,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3040F",
+  "name": "Lamination 30x40, F grade",
+  "rate": 10450,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3050D",
+  "name": "Lamination 30x50, D grade",
+  "rate": 8350,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3050E",
+  "name": "Lamination 30x50, E grade",
+  "rate": 9240,
+  "unit": ""
+ },
+ {
+  "group": "Lamination",
+  "code": "L3050F",
+  "name": "Lamination 30x50, F grade",
+  "rate": 10890,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML46",
+  "name": "Acrylic wall mounting 4x6, light",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS46",
+  "name": "Acrylic wall mounting 4x6, sticking",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML57",
+  "name": "Acrylic wall mounting 5x7, light",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS57",
+  "name": "Acrylic wall mounting 5x7, sticking",
+  "rate": 230,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML86",
+  "name": "Acrylic wall mounting 8x6, light",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS86",
+  "name": "Acrylic wall mounting 8x6, sticking",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML810",
+  "name": "Acrylic wall mounting 8x10, light",
+  "rate": 715,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS810",
+  "name": "Acrylic wall mounting 8x10, sticking",
+  "rate": 530,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMP812",
+  "name": "Acrylic wall mounting 8x12, premium",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML812",
+  "name": "Acrylic wall mounting 8x12, light",
+  "rate": 880,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS812",
+  "name": "Acrylic wall mounting 8x12, sticking",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1012",
+  "name": "Acrylic wall mounting 10x12, light",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS1012",
+  "name": "Acrylic wall mounting 10x12, sticking",
+  "rate": 1190,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1212",
+  "name": "Acrylic wall mounting 12x12, light",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS1212",
+  "name": "Acrylic wall mounting 12x12, sticking",
+  "rate": 970,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMP1215",
+  "name": "Acrylic wall mounting 15x12, premium",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1512",
+  "name": "Acrylic wall mounting 15x12, light",
+  "rate": 1650,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS41512",
+  "name": "Acrylic wall mounting 15x12, sticking",
+  "rate": 1190,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMP1812",
+  "name": "Acrylic wall mounting 18x12, premium",
+  "rate": 3630,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1812",
+  "name": "Acrylic wall mounting 18x12, light",
+  "rate": 1980,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMS1812",
+  "name": "Acrylic wall mounting 18x12, sticking",
+  "rate": 1430,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMP1520",
+  "name": "Acrylic wall mounting 15x20, premium",
+  "rate": 4950,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1520",
+  "name": "Acrylic wall mounting 15x20, light",
+  "rate": 2750,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AMP1624",
+  "name": "Acrylic wall mounting 16x24, premium",
+  "rate": 6380,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML1624",
+  "name": "Acrylic wall mounting 16x24, light",
+  "rate": 3520,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML2030",
+  "name": "Acrylic wall mounting 20x30, light",
+  "rate": 5500,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AML2436",
+  "name": "Acrylic wall mounting 24x36, light",
+  "rate": 7700,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "ABMH",
+  "name": "Acrylic wall mounting Above 24x36, light",
+  "rate": 10,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF46A",
+  "name": "Light weight frame 4x6, A grade",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF46B",
+  "name": "Light weight frame 4x6, B grade",
+  "rate": 260,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF46C",
+  "name": "Light weight frame 4x6, C grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF57A",
+  "name": "Light weight frame 5x7, A grade",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF57B",
+  "name": "Light weight frame 5x7, B grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF57C",
+  "name": "Light weight frame 5x7, C grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF86A",
+  "name": "Light weight frame 8x6, A grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF86B",
+  "name": "Light weight frame 8x6, B grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF86C",
+  "name": "Light weight frame 8x6, C grade",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF96A",
+  "name": "Light weight frame 9x6, A grade",
+  "rate": 280,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF96B",
+  "name": "Light weight frame 9x6, B grade",
+  "rate": 330,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF96C",
+  "name": "Light weight frame 9x6, C grade",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF810A",
+  "name": "Light weight frame 8x10, A grade",
+  "rate": 390,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF810B",
+  "name": "Light weight frame 8x10, B grade",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF810C",
+  "name": "Light weight frame 8x10, C grade",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF812A",
+  "name": "Light weight frame 8x12, A grade",
+  "rate": 440,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF812B",
+  "name": "Light weight frame 8x12, B grade",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF812C",
+  "name": "Light weight frame 8x12, C grade",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1210A",
+  "name": "Light weight frame 12x10, A grade",
+  "rate": 480,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1210B",
+  "name": "Light weight frame 12x10, B grade",
+  "rate": 590,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1210C",
+  "name": "Light weight frame 12x10, C grade",
+  "rate": 700,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1215A",
+  "name": "Light weight frame 12x15, A grade",
+  "rate": 660,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1215B",
+  "name": "Light weight frame 12x15, B grade",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1215C",
+  "name": "Light weight frame 12x15, C grade",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1218A",
+  "name": "Light weight frame 12x18, A grade",
+  "rate": 770,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1218B",
+  "name": "Light weight frame 12x18, B grade",
+  "rate": 990,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1218C",
+  "name": "Light weight frame 12x18, C grade",
+  "rate": 1320,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1520A",
+  "name": "Light weight frame 15x20, A grade",
+  "rate": 1320,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1520B",
+  "name": "Light weight frame 15x20, B grade",
+  "rate": 1430,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF1520C",
+  "name": "Light weight frame 15x20, C grade",
+  "rate": 1600,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2030A",
+  "name": "Light weight frame 20x30, A grade",
+  "rate": 1760,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2030B",
+  "name": "Light weight frame 20x30, B grade",
+  "rate": 2090,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2030C",
+  "name": "Light weight frame 20x30, C grade",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2430A",
+  "name": "Light weight frame 24x30, A grade",
+  "rate": 2090,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2430B",
+  "name": "Light weight frame 24x30, B grade",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2430C",
+  "name": "Light weight frame 24x30, C grade",
+  "rate": 2750,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2436A",
+  "name": "Light weight frame 24x36, A grade",
+  "rate": 2530,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2436B",
+  "name": "Light weight frame 24x36, B grade",
+  "rate": 2750,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF2436C",
+  "name": "Light weight frame 24x36, C grade",
+  "rate": 3190,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF3040A",
+  "name": "Light weight frame 30x40, A grade",
+  "rate": 3190,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF3040B",
+  "name": "Light weight frame 30x40, B grade",
+  "rate": 3630,
+  "unit": ""
+ },
+ {
+  "group": "Light weight frame",
+  "code": "LF3040C",
+  "name": "Light weight frame 30x40, C grade",
+  "rate": 4400,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R46N",
+  "name": "Restoration 4x6, normal",
+  "rate": 490,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R46M",
+  "name": "Restoration 4x6, medium",
+  "rate": 730,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R46H",
+  "name": "Restoration 4x6, high",
+  "rate": 970,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R46",
+  "name": "Restoration 4x6, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R57N",
+  "name": "Restoration 5x7, normal",
+  "rate": 730,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R57M",
+  "name": "Restoration 5x7, medium",
+  "rate": 970,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R57H",
+  "name": "Restoration 5x7, high",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R57",
+  "name": "Restoration 5x7, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R86N",
+  "name": "Restoration 8x6, normal",
+  "rate": 730,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R86M",
+  "name": "Restoration 8x6, medium",
+  "rate": 1090,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R86H",
+  "name": "Restoration 8x6, high",
+  "rate": 1540,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R86",
+  "name": "Restoration 8x6, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R96N",
+  "name": "Restoration 9x6, normal",
+  "rate": 850,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R96M",
+  "name": "Restoration 9x6, medium",
+  "rate": 1090,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R96H",
+  "name": "Restoration 9x6, high",
+  "rate": 1540,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R96",
+  "name": "Restoration 9x6, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R812N",
+  "name": "Restoration 8x10/8x12, normal",
+  "rate": 970,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R812M",
+  "name": "Restoration 8x10/8x12, medium",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R812H",
+  "name": "Restoration 8x10/8x12, high",
+  "rate": 1760,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R812",
+  "name": "Restoration 8x10/8x12, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R1210N",
+  "name": "Restoration 12x10, normal",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1210M",
+  "name": "Restoration 12x10, medium",
+  "rate": 1450,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1210H",
+  "name": "Restoration 12x10, high",
+  "rate": 1940,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1210",
+  "name": "Restoration 12x10, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R1512N",
+  "name": "Restoration 15x12, normal",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1512M",
+  "name": "Restoration 15x12, medium",
+  "rate": 1700,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1512H",
+  "name": "Restoration 15x12, high",
+  "rate": 2180,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1512",
+  "name": "Restoration 15x12, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R1812N",
+  "name": "Restoration 18x12, normal",
+  "rate": 1450,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1812M",
+  "name": "Restoration 18x12, medium",
+  "rate": 1940,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1812H",
+  "name": "Restoration 18x12, high",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R1812",
+  "name": "Restoration 18x12, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R2015N",
+  "name": "Restoration 20x15, normal",
+  "rate": 1940,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2015M",
+  "name": "Restoration 20x15, medium",
+  "rate": 2300,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2015H",
+  "name": "Restoration 20x15, high",
+  "rate": 2910,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2015",
+  "name": "Restoration 20x15, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R2024N",
+  "name": "Restoration 20x25, normal",
+  "rate": 2200,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2024M",
+  "name": "Restoration 20x25, medium",
+  "rate": 2420,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2024H",
+  "name": "Restoration 20x25, high",
+  "rate": 2860,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2024",
+  "name": "Restoration 20x25, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R2030N",
+  "name": "Restoration 20x30, normal",
+  "rate": 2180,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2030M",
+  "name": "Restoration 20x30, medium",
+  "rate": 2670,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2030H",
+  "name": "Restoration 20x30, high",
+  "rate": 3630,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2030",
+  "name": "Restoration 20x30, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Restoration",
+  "code": "R2436N",
+  "name": "Restoration 24x36, normal",
+  "rate": 2910,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2436M",
+  "name": "Restoration 24x36, medium",
+  "rate": 3630,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2436H",
+  "name": "Restoration 24x36, high",
+  "rate": 4600,
+  "unit": ""
+ },
+ {
+  "group": "Restoration",
+  "code": "R2436",
+  "name": "Restoration 24x36, manual",
+  "rate": null,
+  "unit": "manual"
+ },
+ {
+  "group": "Travel album",
+  "code": "T81210",
+  "name": "Travel album 8x12, 10 leaves",
+  "rate": 2200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T81220",
+  "name": "Travel album 8x12, 20 leaves",
+  "rate": 4400,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T81230",
+  "name": "Travel album 8x12, 30 leaves",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T81240",
+  "name": "Travel album 8x12, 40 leaves",
+  "rate": 8800,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T81250",
+  "name": "Travel album 8x12, 50 leaves",
+  "rate": 11000,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T81260",
+  "name": "Travel album 8x12, 60 leaves",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121010",
+  "name": "Travel album 12x10, 10 leaves",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121020",
+  "name": "Travel album 12x10, 20 leaves",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121030",
+  "name": "Travel album 12x10, 30 leaves",
+  "rate": 9900,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121040",
+  "name": "Travel album 12x10, 40 leaves",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121050",
+  "name": "Travel album 12x10, 50 leaves",
+  "rate": 16500,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121210",
+  "name": "Travel album 12x12, 10 leaves",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121220",
+  "name": "Travel album 12x12, 20 leaves",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121230",
+  "name": "Travel album 12x12, 30 leaves",
+  "rate": 9900,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121240",
+  "name": "Travel album 12x12, 40 leaves",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121250",
+  "name": "Travel album 12x12, 50 leaves",
+  "rate": 16500,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121610",
+  "name": "Travel album 12x16, 10 leaves",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121620",
+  "name": "Travel album 12x16, 20 leaves",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121630",
+  "name": "Travel album 12x16, 30 leaves",
+  "rate": 9900,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121640",
+  "name": "Travel album 12x16, 40 leaves",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121650",
+  "name": "Travel album 12x16, 50 leaves",
+  "rate": 16500,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121810",
+  "name": "Travel album 12x18, 10 leaves",
+  "rate": 3300,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121820",
+  "name": "Travel album 12x18, 20 leaves",
+  "rate": 6600,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121830",
+  "name": "Travel album 12x18, 30 leaves",
+  "rate": 9900,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121840",
+  "name": "Travel album 12x18, 40 leaves",
+  "rate": 13200,
+  "unit": ""
+ },
+ {
+  "group": "Travel album",
+  "code": "T121850",
+  "name": "Travel album 12x18, 50 leaves",
+  "rate": 16500,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C46",
+  "name": "Print 4x6",
+  "rate": 30,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C57",
+  "name": "Print 5x7",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C86",
+  "name": "Print 8x6",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C96",
+  "name": "Print 9x6",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C510",
+  "name": "Print 5x10",
+  "rate": 70,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C610",
+  "name": "Print 6x10",
+  "rate": 80,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C612",
+  "name": "Print 6x12",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C810",
+  "name": "Print 8x10",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C812",
+  "name": "Print 8x12",
+  "rate": 90,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C1210",
+  "name": "Print 12x10",
+  "rate": 120,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C1212",
+  "name": "Print 12x12",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C1215",
+  "name": "Print 12x15",
+  "rate": 170,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C818",
+  "name": "Print 8x18",
+  "rate": 210,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C1218",
+  "name": "Print 12x18",
+  "rate": 220,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "C1515",
+  "name": "Print 15x15",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P1520",
+  "name": "Print 15x20",
+  "rate": 550,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P1620",
+  "name": "Print 16x20",
+  "rate": 605,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P1224",
+  "name": "Print 12x24",
+  "rate": 640,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P1230",
+  "name": "Print 12x30",
+  "rate": 800,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P1624",
+  "name": "Print 16x24",
+  "rate": 860,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P2024",
+  "name": "Print 20x24",
+  "rate": 880,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P2030",
+  "name": "Print 20x30",
+  "rate": 1100,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P2430",
+  "name": "Print 24x30",
+  "rate": 1210,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P2436",
+  "name": "Print 24x36",
+  "rate": 1450,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P3040",
+  "name": "Print 30x40",
+  "rate": 2750,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "P3050",
+  "name": "Print 30x50",
+  "rate": 4130,
+  "unit": ""
+ },
+ {
+  "group": "Print",
+  "code": "PRSI",
+  "name": "Print, any size",
+  "rate": 3,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Print",
+  "code": "C3",
+  "name": "Canvas print",
+  "rate": 5,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Print",
+  "code": "P46",
+  "name": "Polaroid photo 4x6",
+  "rate": 40,
+  "unit": ""
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AWMP",
+  "name": "Acrylic wall mounting, any size, premium",
+  "rate": 20,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AWML",
+  "name": "Acrylic wall mounting, any size, light",
+  "rate": 11,
+  "unit": "per sq inch, 3 mm"
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "AWMS",
+  "name": "Acrylic wall mounting, any size, sticking",
+  "rate": 10,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Acrylic wall mounting",
+  "code": "ABMH",
+  "name": "Acrylic wall mounting above 24x36 (5 mm)",
+  "rate": 10,
+  "unit": "per sq inch"
+ },
+ {
+  "group": "Travel album",
+  "code": "T81210E",
+  "name": "Travel album 8x12, extra leaf",
+  "rate": 220,
+  "unit": "per leaf"
+ },
+ {
+  "group": "Travel album",
+  "code": "T121010E",
+  "name": "Travel album 12x10, extra leaf",
+  "rate": 330,
+  "unit": "per leaf"
+ },
+ {
+  "group": "Travel album",
+  "code": "T121210E",
+  "name": "Travel album 12x12, extra leaf",
+  "rate": 330,
+  "unit": "per leaf"
+ },
+ {
+  "group": "Travel album",
+  "code": "T121610E",
+  "name": "Travel album 12x16, extra leaf",
+  "rate": 396,
+  "unit": "per leaf"
+ },
+ {
+  "group": "Travel album",
+  "code": "T121810E",
+  "name": "Travel album 12x18, extra leaf",
+  "rate": 418,
+  "unit": "per leaf"
+ }
+]

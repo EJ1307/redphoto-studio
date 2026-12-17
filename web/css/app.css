@@ -356,3 +356,34 @@ section.sec.flash { outline: 3px solid var(--brand); outline-offset: 6px; border
 .atabs { min-width: 0; overflow-x: auto; scrollbar-width: none; justify-content: safe center; }
 .atabs a { flex: none; }
 @media (max-width: 1200px) { .atabs a { padding: 0 11px; gap: 6px; } }
+
+/* ---------- back and forth, where the files go, and the files themselves (17 Dec 2026) ---------- */
+.tb-left { display: flex; align-items: center; gap: 10px; }
+.navarrows { display: flex; gap: 2px; }
+.navarrows .btn { width: 40px; height: 40px; padding: 0; font-size: 24px; line-height: 1; }
+.deststrip { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 28px; border-bottom: 1px solid var(--line); background: var(--sunken); overflow-x: auto; }
+.deststrip .arrow { color: var(--text-3); }
+.deststrip .dest { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; text-align: left; min-width: 0; }
+.deststrip .dest b { font-weight: 500; font-size: var(--t-xs); color: var(--text-3); }
+.deststrip .dest span { font-size: var(--t-sm); color: var(--text); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.deststrip .dest.on { border-color: var(--brand); }
+.deststrip .ftoggle { margin-right: 6px; }
+.flowshell .main.withfiles { display: flex; flex-direction: row; align-items: stretch; }
+.main.withfiles .page-body { flex: 1; }
+.files { flex: none; width: 320px; border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; display: flex; flex-direction: column; }
+.files .fhead { position: sticky; top: 0; background: var(--panel); padding: 14px 16px 10px; border-bottom: 1px solid var(--line); display: grid; gap: 2px; z-index: 1; }
+.files .fhead b { font-weight: 500; }
+.files .fpath { font-size: var(--t-xs); color: var(--text-3); overflow-wrap: anywhere; }
+.files .frow { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 8px 16px; border: 0; border-bottom: 1px solid var(--line); background: none; text-align: left; cursor: pointer; color: var(--text); }
+.files .frow:hover { background: var(--hover); }
+.files .frow img, .files .frow .ficon { grid-row: span 2; width: 44px; height: 44px; object-fit: cover; background: var(--sunken); display: grid; place-items: center; color: var(--text-3); font-size: 18px; }
+.files .fname { font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .fmeta { font-size: var(--t-xs); color: var(--text-3); }
+.files .fup { display: block; color: var(--brand); font-size: var(--t-sm); }
+.files .fempty { padding: 16px; color: var(--text-3); font-size: var(--t-sm); }
+.fviewer { position: fixed; inset: 0; z-index: 70; background: rgba(22, 22, 21, .92); display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.fviewer .fvbar { display: flex; align-items: center; gap: 10px; padding: 12px 20px; color: #fff; }
+.fviewer .fvbar span { flex: 1; min-width: 0; }
+.fviewer img { width: 100%; height: 100%; object-fit: contain; min-height: 0; padding: 0 20px 20px; }
+@media (max-width: 1100px) { .files { width: 260px; } }
+@media (max-width: 760px) { .files { position: fixed; z-index: 45; top: 120px; bottom: 0; left: 0; box-shadow: var(--sh-pop); } }

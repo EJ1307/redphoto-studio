@@ -12,9 +12,21 @@ import urllib.parse
 from .common import (BILLS_DIR, jl, money, now, now_s, package_by_id, q, q1, settings, tx, next_counter, event)
 
 
-def price(n_photos, pkg, discount=0.0, st=None):
+def items_total(items):
+    return round(sum(float(i.get('rate') or 0) * float(i.get('qty') or 1) for i in (items or [])), 2)
+
+
+def rate_item(code, name=None):
+    """A line of the studio's price list (Settings, rate_card) by its code, and its name when two share a code."""
+    rows = [r for r in (settings().get('rate_card') or []) if r.get('code') == code]
+    if name:
+        rows = [r for r in rows if r.get('name') == name] or rows
+    return dict(rows[0]) if rows else None
+
+
+def price(n_photos, pkg, discount=0.0, st=None, items=None):
     st = st or settings()
-    base = float(pkg.get('price') or 0)
+    base = float(pkg.get('price') or 0) + items_total(items)
     included = int(pkg.get('photos') or 0)
     extra_count = max(0, int(n_photos) - included) if included else 0
     extra_amount = extra_count * float(pkg.get('extra_price') or 0)
@@ -33,7 +45,7 @@ def price(n_photos, pkg, discount=0.0, st=None):
     return {'subtotal': subtotal, 'extra_count': extra_count, 'extra_amount': extra_amount, 'discount': discount, 'tax': tax, 'total': total}
 
 
-def reprice(order_id, package_id=None, discount=None, photo_ids=None):
+def reprice(order_id, package_id=None, discount=None, photo_ids=None, items=None):
     """Cashier changes before payment: another package, a discount, or fewer or more photos."""
     o = q1('SELECT * FROM orders WHERE id=?', (order_id,))
     if not o or o['status'] not in ('picked', 'billed'):
@@ -47,10 +59,26 @@ def reprice(order_id, package_id=None, discount=None, photo_ids=None):
         ids = [int(i) for i in photo_ids if int(i) in own]
         if not ids:
             raise ValueError('choose at least one photo of this customer')
-    p = price(len(ids), pkg, o['discount'] if discount is None else discount)
+    if items is not None:                         # the price list's extras: lamination, frames, extra copies ...
+        clean = []
+        for it in items:
+            row = rate_item(str(it.get('code') or ''), it.get('name'))
+            if not row:
+                raise ValueError(f"{it.get('code')} is not on the price list")
+            qty = max(1, int(it.get('qty') or 1))
+            rate = row.get('rate')
+            if rate is None or row.get('unit'):           # no fixed price, or by the square inch or leaf: the cashier says
+                rate = float(it.get('rate') or 0)
+                if rate <= 0:
+                    raise ValueError(f"type the price for {row['name']}")
+            clean.append({'code': row['code'], 'name': row['name'], 'rate': float(rate), 'qty': qty, 'unit': row.get('unit') or ''})
+        items = clean
+    else:
+        items = jl(o.get('items'), [])
+    p = price(len(ids), pkg, o['discount'] if discount is None else discount, items=items)
     with tx() as c:
-        c.execute('UPDATE orders SET package=?, photo_ids=?, subtotal=?, extra_count=?, extra_amount=?, discount=?, tax=?, total=?, version=COALESCE(version,1)+1 WHERE id=?',
-                  (_dumps(pkg), _dumps(ids), p['subtotal'], p['extra_count'], p['extra_amount'], p['discount'], p['tax'], p['total'], order_id))
+        c.execute('UPDATE orders SET package=?, photo_ids=?, subtotal=?, extra_count=?, extra_amount=?, discount=?, tax=?, total=?, items=?, version=COALESCE(version,1)+1 WHERE id=?',
+                  (_dumps(pkg), _dumps(ids), p['subtotal'], p['extra_count'], p['extra_amount'], p['discount'], p['tax'], p['total'], _dumps(items), order_id))
     if o['status'] == 'billed':
         bill_pdf(order_id)
 
@@ -107,7 +135,7 @@ def make_bill(order_id, typed=None):
 
 def pay(order_id, method):
     method = (method or 'cash').lower()
-    if method not in ('cash', 'upi', 'card', 'other'):
+    if method not in ('cash', 'upi', 'card', 'other', 'none'):
         raise ValueError('pay by cash, upi, card or other')
     with tx() as c:
         o = c.execute('SELECT * FROM orders WHERE id=?', (order_id,)).fetchone()
@@ -261,6 +289,8 @@ def _bill_pdf(order_id):
     row(desc, money(pkg.get('price', 0)))
     if o['extra_count']:
         row(f"{o['extra_count']} extra photo{'s' if o['extra_count'] > 1 else ''}", money(o['extra_amount']))
+    for it in jl(o.get('items'), []):
+        row(f"{it['name']}{' x ' + str(it['qty']) if int(it.get('qty') or 1) > 1 else ''}", money(float(it['rate']) * int(it.get('qty') or 1)))
     if o['discount']:
         row('Discount', '-' + money(o['discount']))
     c.setStrokeColorRGB(*line)

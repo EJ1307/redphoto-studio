@@ -368,6 +368,7 @@ def main():
         'studio': {'name': 'Test Studio', 'phone': '+91 98000 00000', 'address': '1 Test Road', 'currency': '₹'},
         'billing': {'prefix': 'RP', 'tax_rate': 18, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': 'teststudio@upi', 'upi_name': 'Test Studio'},
         'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': hot}],
+        'money': {'on': True},                  # the money screens are tested here; off is the studio's default
         'editing': {'ai': True, 'approve_before_print': True, 'timeout': 20},
         'printing': ({'mode': 'spooler', 'printer': 'Microsoft Print to PDF', 'print_to_file_dir': pdf_dir} if use_pdf else {'mode': 'folder'}),
         'email': {'enabled': True, 'host': '127.0.0.1', 'port': smtp_port, 'security': 'none', 'user': '', 'from_email': 'studio@test.local', 'from_name': 'Test Studio'},
@@ -467,7 +468,10 @@ def main():
         check('7 an editor takes a bill, the others see who has it, and can be given back', mine['mine'] and mine['taken'] and len(note_there) == 1
               and not [f for f in os.listdir(tofolder) if f.startswith('TAKEN by ')] and not next(x for x in app.j('/api/editing')['orders'] if x['id'] == oid)['taken'], (mine['taken'], note_there))
         editor_save(tofolder, ed[0]['edited'], firsts[:2])
-        time.sleep(6)
+        t = time.time()                          # the two saves are taken within a few seconds (slower on a busy PC)
+        while time.time() - t < 30 and len([e for e in app.order(oid)['edits'] if e['preview']]) < 2:
+            time.sleep(0.5)
+        time.sleep(2)
         o = app.order(oid)
         check('7 two of three edited: the order still waits for the editor', o['status'] == 'editing'
               and len([e for e in o['edits'] if e['preview']]) == 2, (o['status'], len([e for e in o['edits'] if e['preview']])))

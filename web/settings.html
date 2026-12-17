@@ -94,7 +94,8 @@ function render() {
       h('div', { class: 'fields' }, inp('studio.name', 'Studio name'), inp('studio.phone', 'Phone'), inp('studio.email', 'Email'), inp('studio.gstin', 'GSTIN')),
       inp('studio.address', 'Address')),
     logoSec(),
-    sec('Billing', 'Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.',
+    moneySec(),
+    !st.money.on ? null : sec('Billing', 'Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.',
       h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
       inp('billing.tax_inclusive', 'Prices already include tax', 'check'),
       h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI id for the QR code (blank = no QR)'), inp('billing.upi_name', 'Name on UPI'))),
@@ -257,9 +258,30 @@ function drawFolders() {
           SF.dialog('Use Paramount\u2019s own folders', h('div', { class: 'stack picker' }, h('div', {}, 'The camera\u2019s folder D2X, Studio for photos to edit, STUDIO SITTING for finished photos, and its print folder, on this server. Each photo gets its own number, like MG1226781, with the date of birth and phone, the way the studio names them now.'), h('label', { class: 'f' }, h('span', {}, 'Server'), srv), err),
             close => [h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { err.textContent = ''; try { await set({ paramount: srv.value }); close(); SF.toast('Changed'); } catch (e) { err.textContent = e.message; } } }, 'Use them')]);
         } }, 'Use Paramount\u2019s own folders')),
+    printFolders(),
     fold.style === 'paramount' ? null : h('label', { class: 'f', style: { marginTop: '18px', maxWidth: '460px' } }, h('span', {}, 'Name of each customer\u2019s folder'),
       h('select', { onchange: e => SF.act(() => set({ customer: e.target.value }), 'Changed') }, names.map(([v, t]) => h('option', { value: v, selected: v === fold.customer ? true : null }, t)))));
 }
+// Print folders by size (17 Dec 2026): each size can go to its own folder; {date} {bill} {name} make folders inside
+const PRINT_KEYS = [['passport', 'Passport sheets'], ['6x4', '6x4'], ['5x7', '5x7'], ['6x8', '6x8'], ['8x10', '8x10'], ['8x12', '8x12'], ['A4', 'A4'], ['12x18', '12x18']];
+function printFolders() {
+  const by = (st.folders && st.folders.print_by_size) || {}, usual = ((fold && fold.rows) || []).find(r => r.kind === 'print') || {};
+  const box = h('div', { class: 'pfold' });
+  const draw = () => box.replaceChildren(h('div', { class: 'what', style: { marginTop: '22px' } }, 'Print folders, size by size'),
+    ...PRINT_KEYS.map(([k, label]) => h('div', { class: 'fold' }, h('div', { class: 'what' }, label),
+      h('div', { class: 'where' }, h('b', {}, by[k] ? by[k].split(/[\\/]/).filter(Boolean).slice(-2).join(' \u203a ') : 'Same as Photos to print'), h('span', { title: by[k] || usual.path || '' }, by[k] || usual.path || '')),
+      h('div', { class: 'row', style: { gap: '6px' } },
+        h('button', { class: 'btn', onclick: () => pickFolder({ kind: 'print', what: `${label} prints`, ok: !!by[k], path: (by[k] || usual.path || '').split('{')[0] }, async body => {
+          let path = body.path;
+          const sub = window.prompt('Folders inside, made for each print (leave empty for none). For example {date} or {date}\\{bill} {name}', '');
+          if (sub) path = path.replace(/[\\/]+$/, '') + '\\' + sub.replace(/^[\\/]+/, '');
+          const d = await api('/api/folders/print', { key: k, path }); st.folders.print_by_size = d.print_by_size; Object.assign(by, d.print_by_size); for (const x of Object.keys(by)) if (!(x in d.print_by_size)) delete by[x]; draw();
+        }) }, 'Change'),
+        by[k] ? h('button', { class: 'btn flat', onclick: async () => { const d = await api('/api/folders/print', { key: k, path: '' }); delete by[k]; st.folders.print_by_size = d.print_by_size; draw(); } }, 'Reset') : null))));
+  draw();
+  return box;
+}
+
 function pickFolder(f, set) {
   let at = '';
   const list = h('div', { class: 'plist' }), addr = h('input', { type: 'text', placeholder: 'Paste a folder address here' }), err = h('div', { class: 'perr' });
@@ -316,6 +338,22 @@ function moveHere() {
     close => [h('button', { class: 'btn', onclick: () => { clearInterval(t); close(); } }, 'Close'), btn]);
 }
 
+// Payments (17 Dec 2026, the owner: "make an on and off button. When on, everything in the payment will be in a drop
+// down menu and can be turned on and off, but by default it should be hidden")
+function moneySec() {
+  const m = st.money, flip = async (k, v) => { collect(); m[k] = v; await save(); };
+  const sw = (k, label, hint) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m[k] ? true : null, onchange: e => SF.act(() => flip(k, e.target.checked), 'Saved') }),
+    h('span', {}, label, hint ? h('span', { class: 'muted small' }, '  ' + hint) : null));
+  return sec('Payments', 'Off: the studio takes the money in its own billing; the app shows no prices, no Pay step and no money screens. The photo goes to the editor once the customer picks a frame.',
+    sw('on', 'Payments in this app'),
+    m.on ? h('details', { class: 'moneyparts', open: true }, h('summary', {}, 'Each part'),
+      h('div', { class: 'stack', style: { marginTop: '12px' } },
+        sw('prices', 'Show prices to the customer'),
+        sw('pay_step', 'Pay step on the customer screen', 'off: the order goes straight to the editor'),
+        sw('cashier', 'Payments tab (cashier)'),
+        sw('report', 'End of day report'))) : null);
+}
+
 function collect() {
   document.querySelectorAll('[data-p]').forEach(el => {
     const keys = el.dataset.p.split('.');
@@ -335,7 +373,7 @@ async function save() {
   collect();
   const secrets = {};
   for (const k of ['email_password', 'whatsapp_token']) { const el = document.getElementById(k); if (el && el.value) secrets[k] = el.value; }
-  const body = { studio: st.studio, billing: st.billing, editing: st.editing, printing: st.printing, email: st.email, whatsapp: st.whatsapp, screen: st.screen, folders: st.folders,
+  const body = { money: st.money, studio: st.studio, billing: st.billing, editing: st.editing, printing: st.printing, email: st.email, whatsapp: st.whatsapp, screen: st.screen, folders: st.folders,
     retention_days: st.retention_days, packages: st.packages, stations: st.stations, secrets };
   await api('/api/settings', body);
   st = await api('/api/settings');
