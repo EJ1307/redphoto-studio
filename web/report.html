@@ -7,27 +7,50 @@
 <style>
   /* 17 Dec 2026, the owner: "rename the end of the day as total ... just show how much cash it generated, how many
      customers, how many prints". Big clear numbers, nothing else. */
-  .thead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-  .thead h1 { font-weight: 400; }
+  .page.in-admin { max-width: 1080px; }
+  .thead { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 22px; }
+  .thead h1 { font-weight: 400; font-size: 34px; letter-spacing: -0.03em; color: #1d1517; }
   .thead .tools { display: flex; align-items: center; gap: 8px; }
-  .thead input[type=date] { width: 180px; }
-  .total { padding: 32px 36px; }
-  .big .l { font-size: var(--t-md); color: var(--text-2); }
-  .big .v { font-size: 64px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-top: 6px; }
-  .split3 { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 14px; font-size: var(--t-md); color: var(--text-2); }
-  .split3 b { font-weight: 500; color: var(--text); }
-  .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 30px; border-top: 1px solid var(--line); }
-  .counts > div { padding: 22px 0 4px; }
-  .counts > div + div { border-left: 1px solid var(--line); padding-left: 28px; }
-  .counts .l { font-size: var(--t-md); color: var(--text-2); }
-  .counts .v { font-size: 48px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; margin-top: 4px; }
-  .nomoney { font-size: var(--t-sm); color: var(--text-3); margin-top: 14px; }
-  .nomoney + .counts, .counts:first-child { margin-top: 0; border-top: 0; }
+  .thead input[type=date] { width: 190px; height: 46px; background: #fff; border: 1px solid #ddd2d1; border-radius: 8px !important; color: #1d1517; padding: 0 12px; }
+  .thead .btn { height: 46px; border-radius: 8px !important; background: #fff; border-color: #ddd2d1; color: #1d1517; }
+  .total { padding: 0; background: none; border: 0; box-shadow: none; }
+  /* the money: one big white card */
+  .big { background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07); padding: 30px 34px; }
+  .big .l { font-size: 14px; color: #8e8385; letter-spacing: .12em; text-transform: uppercase; }
+  .big .v { font-size: 72px; font-weight: 300; letter-spacing: -0.045em; line-height: 1.05; margin-top: 10px; color: #1d1517; }
+  .split3 { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; font-size: 16px; color: #5d5254; }
+  .split3 > * { padding: 8px 14px; background: #f6f1f0; border-radius: 8px !important; }
+  .split3 b { font-weight: 500; color: #1d1517; margin-left: 6px; }
+  /* the counts: three quiet cards */
+  .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; border: 0; }
+  .counts > div { padding: 22px 26px; background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 8px 24px rgba(70, 20, 25, .05); }
+  .counts > div + div { border-left: 1px solid #ece3e2; padding-left: 26px; }
+  .counts .l { font-size: 14px; color: #8e8385; letter-spacing: .12em; text-transform: uppercase; }
+  .counts .v { font-size: 48px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-top: 8px; color: #1d1517; }
+  .counts.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .counts.four .v { font-size: 34px; }
+  .counts .sub { color: #8e8385; font-size: 14px; margin-top: 4px; }
+  .counts .warnc { border-color: #f6d3d4 !important; background: #fdeeee !important; }
+  .counts .warnc .v { color: #b3141e; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .panel { padding: 22px 26px; background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 8px 24px rgba(70, 20, 25, .05); }
+  .panel .l { font-size: 14px; color: #8e8385; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 12px; }
+  .ptable { width: 100%; border-collapse: collapse; }
+  .ptable td { padding: 10px 0; border-top: 1px solid #f1eaea; color: #1d1517; }
+  .ptable tr:first-child td { border-top: 0; }
+  .ptable td.n { width: 60px; text-align: right; color: #5d5254; }
+  .ptable td.a { width: 120px; text-align: right; }
+  .sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sizes span { padding: 8px 12px; background: #f6f1f0; border-radius: 8px !important; color: #5d5254; }
+  .sizes b { font-weight: 500; color: #1d1517; margin-left: 8px; }
+  .none { color: #8e8385; }
+  .refund { margin-top: 16px; color: #5d5254; } .refund b { font-weight: 500; color: #1d1517; }
+  @media (max-width: 900px) { .counts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: minmax(0, 1fr); } }
+  .nomoney { font-size: 14px; color: #8e8385; margin: 0 0 14px; }
+  .nomoney + .counts, .counts:first-child { margin-top: 0; }
   @media (max-width: 700px) {
-    .total { padding: 22px 20px; }
-    .big .v { font-size: 46px; }
+    .big { padding: 22px 20px; } .big .v { font-size: 48px; }
     .counts { grid-template-columns: minmax(0, 1fr); }
-    .counts > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
     .counts .v { font-size: 38px; }
   }
   @media print { .topbar, .deststrip, .files, .noprint { display: none !important; } .shell { display: block; height: auto; } body { background: #fff; } .card { box-shadow: none; } }
@@ -61,7 +84,22 @@ async function load() {
     r.money ? h('div', { class: 'big' }, h('div', { class: 'l' }, 'Money taken'), h('div', { class: 'v num' }, SF.money(r.net)),
       h('div', { class: 'split3' }, methods.map(([k, label]) => h('span', {}, label + ' ', h('b', { class: 'num' }, SF.money(by[k] || 0)))))) : null,
     r.money ? null : h('div', { class: 'nomoney' }, 'Money is not taken in this app (Settings, Payments is off), so only the counts show.'),
-    h('div', { class: 'counts' }, count('Customers', r.customers), count('Photos', r.photos), count('Prints', r.prints))].filter(Boolean));
+    h('div', { class: 'counts' }, count('Customers', r.customers), count('Photos', r.photos), count('Prints', r.prints)),
+    // more of the day (18 Dec 2026, the owner: "add more details")
+    r.money ? h('div', { class: 'counts four' },
+      count('Bills', r.bills + (r.invoices ? `  (${r.invoices} invoice${r.invoices === 1 ? '' : 's'})` : '')),
+      count('Average bill', SF.money(r.average || 0)),
+      count('Discounts given', SF.money(r.discounts || 0)),
+      h('div', { class: r.unpaid_count ? 'warnc' : '' }, h('div', { class: 'l' }, 'Not paid yet'), h('div', { class: 'v num' }, SF.money(r.unpaid_amount || 0)),
+        h('div', { class: 'sub' }, r.unpaid_count ? `${r.unpaid_count} bill${r.unpaid_count === 1 ? '' : 's'}` : 'All paid'))) : null,
+    h('div', { class: 'two' },
+      h('div', { class: 'panel' }, h('div', { class: 'l' }, 'Packages sold'),
+        (r.packages || []).length ? h('table', { class: 'ptable' }, (r.packages || []).map(p => h('tr', {}, h('td', {}, p.name), h('td', { class: 'n num' }, `${p.count}`),
+          r.money ? h('td', { class: 'a num' }, SF.money(p.amount)) : null))) : h('div', { class: 'none' }, 'None yet today')),
+      h('div', { class: 'panel' }, h('div', { class: 'l' }, 'Prints by size'),
+        Object.keys(r.prints_by_size || {}).length ? h('div', { class: 'sizes' }, Object.entries(r.prints_by_size).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('span', {}, k, h('b', { class: 'num' }, String(v)))))
+          : h('div', { class: 'none' }, 'No prints yet today'),
+        r.refunds ? h('div', { class: 'refund' }, 'Refunded ', h('b', { class: 'num' }, SF.money(r.refunds))) : null))].filter(Boolean));
 }
 d.addEventListener('change', () => {
   const u = d.value === localToday() ? '/report' : '/report?day=' + d.value;

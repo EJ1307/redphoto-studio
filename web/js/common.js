@@ -218,7 +218,7 @@ const SF = (() => {
     // 17 Dec 2026, the owner: "add navigation buttons to go back and forth" (a full screen browser has none)
     const arrows = h('div', { class: 'navarrows' }, h('button', { class: 'btn flat', title: 'Back', 'aria-label': 'Back', onclick: () => history.back() }, '\u2039'),
       h('button', { class: 'btn flat', title: 'Forward', 'aria-label': 'Forward', onclick: () => history.forward() }, '\u203a'));
-    const top = h('header', { class: 'topbar' + (inAdmin ? ' admin' : '') }, h('div', { class: 'tb-left' }, arrows, h('a', { class: 'brand', href: '/' }, wordmark())), middle, right);
+    const top = h('header', { class: 'topbar' + (inAdmin ? ' admin' : '') }, h('div', { class: 'tb-left' }, h('a', { class: 'brand', href: '/' }, wordmark()))   /* no arrows on the staff pages (the owner) */, middle, right);
     const page = document.querySelector('main.page') || h('main', { class: 'page' });
     if (now) page.classList.add('in-flow');
     if (inAdmin) page.classList.add('in-admin');

@@ -89,7 +89,7 @@ def default_shared_root():
 
 DEFAULTS = {
     'studio': {'name': 'Paramount Photographers', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
-    'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
+    'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': '', 'note': ''},
     'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(default_shared_root(), '1 Camera', 'Studio 1')}],
     # any job can use any folder (16 Dec 2026): blank = the name in app/editors.py inside root; the camera's is the station's
     'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': [], 'style': '', 'prefix': 'MG', 'print_by_size': {}},
@@ -286,7 +286,7 @@ ADDED_COLUMNS = {
     'events': [('staff_id', 'INTEGER'), ('device_id', 'INTEGER'), ('who', 'TEXT')],
     'orders': [('version', 'INTEGER DEFAULT 1'), ('billed_by', 'TEXT'), ('paid_by', 'TEXT'), ('paid_by_id', 'INTEGER'),
                ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT'),
-               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT'), ('items', 'TEXT'), ('pay_split', 'TEXT')],
+               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT'), ('items', 'TEXT'), ('pay_split', 'TEXT'), ('bill_note', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
     'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],

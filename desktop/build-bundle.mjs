@@ -51,7 +51,7 @@ if (want('python')) {
   fs.mkdirSync(SP, { recursive: true });
   const list = execFileSync('python', ['-c', `
 import importlib.metadata as md, re, json, os, site
-need = ['pillow', 'numpy', 'opencv-python-headless', 'scipy', 'rembg', 'onnxruntime', 'reportlab', 'requests', 'qrcode', 'rawpy']
+need = ['pillow', 'numpy', 'opencv-python-headless', 'scipy', 'rembg', 'onnxruntime', 'reportlab', 'requests', 'qrcode', 'rawpy', 'uharfbuzz']
 seen = {}
 norm = lambda n: re.sub(r'[-_.]+', '-', n).lower()
 def walk(n):

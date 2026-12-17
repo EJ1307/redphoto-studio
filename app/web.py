@@ -80,6 +80,8 @@ class FileResp:
 
 def _pkg_label(p):
     cur = settings()['studio']['currency']
+    if p.get('kind') == 'invoice':                   # a custom invoice from the Customers page (no photos)
+        return 'Invoice'
     if p.get('kind') == 'passport':
         spec = PASSPORT_SPECS.get(p.get('spec', '35x45'), (0, 0, 'Passport'))[2]
         return f"{spec}, {p.get('sheets', 1)} sheet{'s' if int(p.get('sheets', 1)) > 1 else ''}" + (', digital copy' if p.get('digital') else '')
@@ -119,7 +121,7 @@ def session_json(s, counts=True):
 ORDER_FIELDS = ('id', 'session_id', 'station', 'status', 'bill_no', 'subtotal', 'extra_count', 'extra_amount', 'discount', 'tax', 'total',
                 'pay_method', 'paid_amount', 'created_at', 'billed_at', 'paid_at', 'ready_at', 'given_at', 'void_at', 'void_reason',
                 'refund_amount', 'refund_method', 'error', 'version', 'billed_by', 'paid_by', 'approved_by', 'given_by', 'void_by',
-                'pay_claim', 'pay_claim_at', 'pay_split')
+                'pay_claim', 'pay_claim_at', 'pay_split', 'bill_note')
 
 
 def order_json(o, full=False):
@@ -1377,6 +1379,30 @@ def api_pay(h, m, b, qs):
     return {'ok': True}
 
 
+@route('POST', r'/api/orders/(\d+)/edit-bill', area='cashier')
+def api_edit_bill(h, m, b, qs):
+    """Edit the bill (Customers page, 18 Dec 2026): its lines, a discount (amount or percent) and a note. A paid bill
+    keeps what was paid; more to pay shows as a balance due."""
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    billing.edit_bill(_oid(m), b.get('items') or [], b.get('discount') or 0, b.get('discount_pct'), b.get('note'))
+    return {'ok': True, 'order': order_json(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)))}
+
+
+@route('POST', r'/api/orders/(\d+)/balance', area='cashier')
+def api_pay_balance(h, m, b, qs):
+    """The rest of a paid bill whose total went up."""
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    return {'ok': True, 'paid': billing.pay_balance(_oid(m), b.get('method'))}
+
+
+@route('POST', '/api/invoices', area='cashier')
+def api_new_invoice(h, m, b, qs):
+    """New invoice (Customers page): a bill not tied to photos, with its own customer; optionally paid at once."""
+    method = (b.get('method') or '').lower() or None
+    return dict(billing.new_invoice(b.get('name'), b.get('phone'), b.get('email'), b.get('items') or [], b.get('discount') or 0,
+                                    b.get('discount_pct'), b.get('note'), method), ok=True)
+
+
 @route('POST', r'/api/orders/(\d+)/void', area='cashier')
 def api_void(h, m, b, qs):
     if not (b.get('reason') or '').strip():
@@ -1585,7 +1611,7 @@ def _order_line(o):
         return None
     return {'id': o['id'], 'bill_no': o['bill_no'], 'status': o['status'], 'package': (jl(o['package'], {}) or {}).get('name') or '',
             'n': len(jl(o['photo_ids'], [])), 'total': o['total'], 'paid_amount': o['paid_amount'], 'pay_method': o['pay_method'], 'pay_split': o['pay_split'],
-            'paid_at': o['paid_at'], 'pay_claim': o['pay_claim']}
+            'paid_at': o['paid_at'], 'pay_claim': o['pay_claim'], 'balance': billing.balance(o)}
 
 
 def _slip_ok(o):
@@ -1633,7 +1659,9 @@ def api_customer(h, m, b, qs):
         sp = slip.path(o)
         d['slip'] = f"/media/slip/{o['id']}?v={int(os.path.getmtime(sp))}" if os.path.exists(sp) else None
         d['slip_ok'] = _slip_ok(o)
-        d['where'] = _where(o) if o['status'] not in ('picked', 'billed', 'void') else []
+        d['where'] = _where(o) if o['status'] not in ('picked', 'billed', 'void') and not billing.is_invoice(o) else []
+        d['balance'] = billing.balance(o)
+        d['invoice'] = billing.is_invoice(o)
         d.pop('events', None)
         orders.append(d)
     c = session_json(s)
@@ -1672,8 +1700,28 @@ def api_total(h, m, b, qs):
     r = billing.report(day)
     photos = sum(len(jl(o['photo_ids'], [])) for o in q("SELECT photo_ids FROM orders WHERE status NOT IN ('void', 'picked', 'billed') "
                                                            "AND substr(created_at,1,10)=?", (day,)))   # ordered and paid for
+    # more of the day (18 Dec 2026, the owner: "add more details"): bills, average, what is still unpaid, discounts,
+    # the packages sold and the prints by size
+    day_orders = q("SELECT * FROM orders WHERE status!='void' AND substr(created_at,1,10)=?", (day,))
+    unpaid = [o for o in day_orders if o['bill_no'] and float(o['total'] or 0) - float(o['paid_amount'] or 0) > 0.009]
+    pk = {}
+    for o in day_orders:
+        if not o['paid_at']:
+            continue
+        main = jl(o['package'], {})
+        lines = [(main.get('name') or 'Invoice', float(main.get('price') or 0) + float(o['extra_amount'] or 0))] + \
+                [(i['name'], float(i.get('rate') or 0) * float(i.get('qty') or 1)) for i in jl(o.get('items'), []) if i.get('package')]
+        for n, amt in lines:
+            row = pk.setdefault(n, {'name': n, 'count': 0, 'amount': 0.0})
+            row['count'] += 1
+            row['amount'] = round(row['amount'] + amt, 2)
+    bills = r['orders']
     return {'day': day, 'today': today_s(), 'money': money_on('report'), 'net': r['net'], 'by_method': r['by_method'],
-            'customers': r['customers'], 'photos': photos, 'prints': sum(r['prints'].values()), 'orders': r['orders']}
+            'customers': r['customers'], 'photos': photos, 'prints': sum(r['prints'].values()), 'orders': bills,
+            'bills': bills, 'average': round(r['net'] / bills, 2) if bills else 0, 'discounts': r['discounts'], 'refunds': r['refunds'],
+            'unpaid_count': len(unpaid), 'unpaid_amount': round(sum(float(o['total'] or 0) - float(o['paid_amount'] or 0) for o in unpaid), 2),
+            'packages': sorted(pk.values(), key=lambda x: (-x['count'], -x['amount']))[:12],
+            'prints_by_size': r['prints'], 'invoices': sum(1 for o in day_orders if (jl(o['package'], {}).get('kind') == 'invoice'))}
 
 
 # ---------------------------------------------------------------- settings and health

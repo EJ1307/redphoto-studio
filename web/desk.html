@@ -7,57 +7,170 @@
 <style>
   /* 17 Dec 2026, the owner: "list out all the customers that have used the product today with their invoice and
      everything ... when we click on that customer, all the details come there ... we can print the token again" */
+  /* 18 Dec 2026, the owner: the staff pages match the new customer screen: warm white with a soft red glow, white cards
+     with a hairline, fields filled light, Paramount red only for the one main button and the chosen customer, small
+     corners. Everything here is scoped to this page (app.css squares every corner with !important, so these need it). */
+  body.cpage { --brand: #d71a2a; --brand-2: #b3141e; --brand-soft: #fdeeee; --focus: rgba(215, 26, 42, .14);
+    --text: #1d1517; --text-2: #5d5254; --text-3: #8e8385; --text-4: #b9adae; --line: #ece3e2; --line-2: #ddd2d1;
+    --field: #f6f1f0; --hover: #f8f3f2; --active: #fdeeee; --sunken: #f6f1f0;
+    --card-sh: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07); background: #fbf8f7; }
+  body.cpage::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(70% 60% at 100% -5%, rgba(227, 30, 42, .09) 0%, rgba(227, 30, 42, 0) 62%),
+                radial-gradient(60% 55% at -5% 105%, rgba(227, 30, 42, .06) 0%, rgba(227, 30, 42, 0) 60%),
+                linear-gradient(180deg, #fffdfc 0%, #f8f1f0 100%); }
+  body.cpage .shell, body.cpage .main, body.cpage .page-body { background: transparent; }
+  body.cpage ::selection { background: rgba(227, 30, 42, .15); }
   main.page.in-admin { max-width: 1600px; }
-  .chead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
-  .chead h1 { font-weight: 400; }
-  .chead .tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .chead input[type=search] { width: 240px; }
+  .cpage .card { background: #fff; border: 1px solid var(--line); box-shadow: var(--card-sh); border-radius: 10px !important; }
+  .cpage input:not([type=checkbox]):not([type=radio]), .cpage select, .cpage textarea { background: var(--field); border: 1.5px solid transparent; color: var(--text); border-radius: 8px !important; }
+  .cpage input:not([type=checkbox]):not([type=radio]):focus, .cpage select:focus, .cpage textarea:focus { background: #fff; border-color: var(--brand); box-shadow: 0 0 0 4px var(--focus); outline: none; }
+  .cpage .btn { border-radius: 8px !important; border-color: var(--line-2); background: #fff; color: var(--text); font-weight: 500; }
+  .cpage .btn:hover { background: var(--field); }
+  .cpage .btn.flat { background: transparent; border-color: transparent; color: var(--text-2); }
+  .cpage .btn.flat:hover { background: var(--field); color: var(--text); }
+  .cpage .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 8px 20px rgba(215, 26, 42, .18); }
+  .cpage .btn.primary:hover { background: var(--brand-2); border-color: var(--brand-2); }
+  .cpage .seg { border-radius: 8px !important; background: var(--field); border-color: transparent; }
+  .cpage .seg button { border-radius: 6px !important; }
+  .cpage .seg button.on { color: var(--brand); }
+  .cpage .chip, .cpage .chip::before { border-radius: 6px !important; }
+  .cpage .chip::before { border-radius: 50% !important; }
+  .cpage dialog { border-radius: 12px !important; }
+  .cpage dialog .foot { border-radius: 0 0 12px 12px !important; background: #fbf8f7; border-top-color: var(--line); }
+  .cpage .toast { border-radius: 8px !important; background: #1d1517; }
+  .cpage :focus-visible { outline-color: var(--focus); }
+
+  .chead { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+  .chead h1 { font-weight: 400; font-size: 30px; letter-spacing: -0.03em; }
+  .chead .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .chead input[type=search] { width: 250px; }
   .chead input[type=date] { width: 170px; }
-  .cgrid { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .cgrid { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); gap: 22px; align-items: start; }
   .cgrid > * { min-width: 0; }
   .cgrid.none { grid-template-columns: minmax(0, 1fr); }
-  .clist { padding: 6px; max-height: calc(100vh - 220px); overflow-y: auto; }
-  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px; align-items: center; padding: 12px; cursor: pointer; }
+  .clist { padding: 8px; max-height: calc(100vh - 210px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 4px; align-items: center; padding: 13px 14px; cursor: pointer; border-radius: 8px !important; }
+  .crow + .crow { margin-top: 2px; }
   .crow:hover { background: var(--hover); }
-  .crow.on { background: var(--active); }
+  .crow.on { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
   .crow .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow.on .t { color: var(--brand-2); }
   .crow .s { font-size: var(--t-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .crow .m { font-size: var(--t-sm); color: var(--text-2); text-align: right; white-space: nowrap; }
   .crow .chip { justify-self: end; }
-  .clist .count-line { padding: 8px 12px 4px; font-size: var(--t-sm); color: var(--text-3); }
+  .clist .count-line { padding: 8px 14px 8px; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+  .dcard { padding: 28px 30px 30px; }
+  .dcard > * + * { margin-top: 22px; }
   .who { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  .who h2 { font-size: var(--t-xl); font-weight: 400; line-height: 1.2; }
-  .who .muted { margin-top: 4px; }
-  .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .sec { border-top: 1px solid var(--line); padding-top: 18px; }
-  .sec h3 { font-size: var(--t-md); font-weight: 500; margin-bottom: 12px; }
-  .body2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 24px; align-items: start; }
+  .who h2 { font-size: 28px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; }
+  .who .muted { margin-top: 6px; color: var(--text-3); }
+  .acts { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .sec { border-top: 1px solid var(--line); padding-top: 22px; }
+  .sec h3, .lbl { font-size: 12px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); margin-bottom: 14px; }
+  .body2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 30px; align-items: start; }
   .body2 > * { min-width: 0; }
-  .cphotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 150px)); gap: 14px; }
+  .cphotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 150px)); gap: 16px; }
   .cphoto { margin: 0; cursor: pointer; }
-  .cphoto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; background: var(--sunken); border: 1px solid var(--line); }
-  .cphoto figcaption { padding-top: 6px; display: grid; gap: 1px; }
+  .cphoto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; background: var(--field); border: 1px solid var(--line); }
+  .cphoto figcaption { padding-top: 7px; display: grid; gap: 1px; }
   .cphoto .no { font-weight: 500; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cphoto .st { font-size: var(--t-xs); color: var(--text-3); }
   .cphoto .st.ok { color: var(--s-posted); }
   .slipimg { display: block; width: 100%; border: 1px solid var(--line); background: #fff; cursor: zoom-in; }
+  .lines td { border-bottom-color: var(--line); padding: 10px 0; }
   .lines td.k { color: var(--text-2); }
+  .lines tr.total td { font-weight: 400; font-size: 22px; letter-spacing: -0.01em; }
+  .lines tr.due td { color: var(--brand); font-weight: 500; }
+  .lines tr.note td { color: var(--text-2); font-size: var(--t-sm); }
+  .lines tr.note td:last-child { padding-left: 24px; font-variant-numeric: normal; overflow-wrap: anywhere; }
   .where td { vertical-align: top; }
   .where td:last-child { text-align: left; padding-left: 16px; overflow-wrap: anywhere; font-size: var(--t-sm); color: var(--text-2); font-variant-numeric: normal; }
   .where td:first-child { white-space: nowrap; }
+  /* the open customer: photos, bill and where it is on the left, the slip on the right (18 Dec 2026) */
+  .dgrid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 36px; align-items: start; border-top: 1px solid var(--line); padding-top: 24px; }
+  .dmain { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+  .dsec h3, .daside h3 { font-size: 12px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); margin: 0 0 12px; }
+  .daside { position: sticky; top: 16px; }
+  .billcard { background: #fbf8f7; border: 1px solid var(--line); border-radius: 10px !important; padding: 4px 20px; }
+  .billcard .lines td { padding: 12px 0; }
+  .billcard .lines tr:last-child td { border-bottom: 0; }
+  .cphotos { grid-template-columns: repeat(auto-fill, minmax(120px, 140px)) !important; gap: 14px !important; }
+  .cphoto img { aspect-ratio: 4 / 5; object-fit: contain !important; background: #fff !important; padding: 6px; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 6px 16px rgba(70, 20, 25, .06); }
+  .cphoto:hover img { border-color: var(--line-2); }
+  .rcpt-wrap { filter: drop-shadow(0 14px 24px rgba(70, 20, 25, .14)) drop-shadow(0 2px 4px rgba(70, 20, 25, .06)); }
+  .rcpt { background: #fff; padding: 22px 16px 26px;
+    -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 51% repeat-x, conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px 51% repeat-x;
+            mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / 16px 51% repeat-x, conic-gradient(from 135deg at top, #0000, #000 1deg 89deg, #0000 90deg) top / 16px 51% repeat-x; }
+  .rcpt .slipimg { border: 0 !important; }
+  @media (max-width: 1180px) { .dgrid { grid-template-columns: minmax(0, 1fr); } .daside { position: static; max-width: 320px; } }
+  .takebox { padding: 14px 16px; background: var(--brand-soft); border: 1px solid #f6d3d4; border-radius: 8px !important; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .takebox b { font-weight: 500; color: var(--brand-2); margin-right: auto; }
+  .takebox .seg { background: #fff; }
+
+  /* Edit the bill and New invoice */
+  .cpage dialog.bedit { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 40px); }
+  dialog.bedit > .pad { padding: 24px 28px 22px; max-height: calc(100vh - 140px); overflow-y: auto; }
+  dialog.bedit h2 { font-size: 24px; font-weight: 400; letter-spacing: -0.02em; }
+  dialog.bedit .sub { color: var(--text-3); margin-top: -6px; }
+  .who3 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; }
+  .blines { border: 1px solid var(--line); border-radius: 10px !important; overflow: hidden; }
+  .bl { display: grid; grid-template-columns: minmax(0, 1fr) 84px 116px 104px 40px; gap: 10px; align-items: center; padding: 10px 12px 10px 16px; border-top: 1px solid var(--line); min-height: 58px; }
+  .bl:first-child { border-top: 0; }
+  .bl.headrow { min-height: 0; padding-top: 10px; padding-bottom: 10px; background: #fbf8f7; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+  .bl .r { text-align: right; }
+  .bl .d { min-width: 0; }
+  .bl .d .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bl .d .c { font-size: var(--t-xs); color: var(--text-3); margin-top: 1px; }
+  .bl .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bl input { height: 40px !important; text-align: right; font-variant-numeric: tabular-nums; padding: 0 10px; }
+  .bl input.desc { text-align: left; }
+  .bl .x { width: 36px; height: 36px; border: 0; background: none; color: var(--text-3); font-size: 20px; line-height: 1; cursor: pointer; border-radius: 6px !important; }
+  .bl .x:hover { background: var(--brand-soft); color: var(--brand); }
+  .bl.fixed .d .n, .bl.fixed .amt { color: var(--text-2); }
+  .bl.fixed .qv, .bl.fixed .rv { text-align: right; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .addbar { position: relative; display: flex; gap: 10px; align-items: center; }
+  .addbar input { flex: 1 1 auto; }
+  .addres { position: absolute; top: calc(100% + 6px); left: 0; right: 170px; z-index: 5; max-height: 290px; overflow-y: auto; background: #fff; border: 1px solid var(--line);
+    border-radius: 10px !important; box-shadow: var(--card-sh); padding: 6px; }
+  .addres:empty { display: none; }
+  .addres button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 12px; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px !important; color: var(--text); font: inherit; }
+  .addres button:hover, .addres button.hl { background: var(--field); }
+  .addres .g { flex: 1 1 auto; min-width: 0; }
+  .addres .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .addres .s { font-size: var(--t-xs); color: var(--text-3); }
+  .addres .none { padding: 10px 12px; color: var(--text-3); }
+  .bfoot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 330px); gap: 28px; align-items: start; }
+  .bfoot > * { min-width: 0; }
+  .discrow { display: flex; gap: 10px; align-items: center; }
+  .discrow input { width: 150px; }
+  .bnote textarea { min-height: 84px; }
+  .sums { background: #fbf8f7; border: 1px solid var(--line); border-radius: 10px !important; padding: 16px 18px; }
+  .sums .ln { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .sums .ln b { font-weight: 400; color: var(--text); }
+  .sums .tot { margin: 8px -18px; padding: 12px 18px; background: #1d1517; color: #fff; display: flex; justify-content: space-between; align-items: baseline; }
+  .sums .tot span { font-weight: 400; }
+  .sums .tot b { font-size: 24px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .sums .ln.due, .sums .ln.due b { color: var(--brand); font-weight: 500; }
+  .berr { color: var(--brand); min-height: 20px; font-size: var(--t-sm); }
+  .paynow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  dialog.bedit .foot { align-items: center; }
+  dialog.bedit .foot .lefty { margin-right: auto; flex: none; }
+
   @media (max-width: 1280px) { .body2 { grid-template-columns: minmax(0, 1fr) minmax(0, 240px); } }
   @media (max-width: 1100px) { .body2 { grid-template-columns: minmax(0, 1fr); } .slipbox { max-width: 320px; } }
-  @media (max-width: 900px) { .cgrid { grid-template-columns: minmax(0, 1fr); } .clist { max-height: none; } .chead input[type=search] { width: 100%; } .chead .tools { width: 100%; } }
+  @media (max-width: 900px) { .cgrid { grid-template-columns: minmax(0, 1fr); } .clist { max-height: none; } .chead input[type=search] { width: 100%; } .chead .tools { width: 100%; }
+    .bfoot, .who3 { grid-template-columns: minmax(0, 1fr); } .dcard { padding: 20px; } }
+  @media (max-width: 640px) { .bl { grid-template-columns: minmax(0, 1fr) 64px 92px 36px; } .bl .amt { display: none; } .addres { right: 0; } .addbar { flex-wrap: wrap; } }
 </style>
 </head>
-<body>
+<body class="cpage">
 <main class="page">
   <div class="chead">
     <h1>Customers</h1>
     <div class="tools">
       <input type="search" id="find" placeholder="Name, phone or bill" autocomplete="off">
       <input type="date" id="d">
-      <a class="btn flat sm" href="/photos" title="Start a customer and add photos by hand">Add photos by hand</a>
+      <button class="btn" id="newinv" title="A bill not tied to photos: frames, albums, a walk in sale">New invoice</button>
     </div>
   </div>
   <div class="cgrid">
@@ -73,7 +186,9 @@ const P = new URLSearchParams(location.search);
 const dayBox = document.getElementById('d'), findBox = document.getElementById('find');
 const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 dayBox.value = P.get('day') || localToday();
-let pick = Number(P.get('c')) || null, pickOrder = null, list = null, detail = null, drawnList = '', drawnDetail = '';
+let pick = Number(P.get('c')) || null, pickOrder = null, list = null, detail = null, drawnList = '', drawnDetail = '', takeWith = 'cash';
+let cfg = null;
+const config = async () => cfg || (cfg = await api('/api/config'));
 
 // plain words for where a customer is (the owner: "editing, printed, done")
 function state(o) {
@@ -90,7 +205,9 @@ function splitText(o) {                // 390 in cash, then 90 by UPI for an add
 }
 function paidText(o) {
   if (!o) return '';
-  if (o.paid_at) return splitText(o) || `${METHOD[o.pay_method] || o.pay_method || 'Paid'}`;
+  if (o.paid_at && o.balance > 0.004) return 'Balance due';
+  if (o.paid_at) { const k = Object.keys((() => { try { return JSON.parse(o.pay_split || '{}') || {}; } catch (e) { return {}; } })());
+    return k.length > 1 ? k.map(m => METHOD[m] || m).join(' + ') : `${METHOD[o.pay_method] || o.pay_method || 'Paid'}`; }
   if (o.status === 'void') return 'Cancelled';
   return 'Not paid';
 }
@@ -120,7 +237,7 @@ function drawList() {
       return h('div', { class: 'crow' + (c.id === pick ? ' on' : ''), onclick: () => choose(c.id) },
         h('div', { class: 't' }, c.name || 'Walk in'), SF.chip(st, word),
         h('div', { class: 's' }, sub),
-        h('div', { class: 'm num' }, o ? (list.money ? `${SF.money(o.paid_at ? o.paid_amount : o.total)} · ${paidText(o)}` : `${o.n} photo${o.n === 1 ? '' : 's'}`) : ''));
+        h('div', { class: 'm num' }, o ? (list.money ? `${SF.money(o.total)} · ${paidText(o)}` : (o.n ? `${o.n} photo${o.n === 1 ? '' : 's'}` : o.package)) : ''));
     }) : [h('div', { class: 'empty' }, 'Nobody by that name, phone or bill')]));
 }
 
@@ -144,7 +261,7 @@ function billLines(o, money) {
   const tr = (k, v, cls) => h('tr', { class: cls || '' }, h('td', { class: 'k' }, k), h('td', {}, v));
   rows.push(tr('Bill number', o.bill_no || 'Not made yet'));
   const pkg = o.package || {};
-  rows.push(tr(pkg.name || 'Package', money ? SF.money(pkg.price || 0) : `${o.n} photo${o.n === 1 ? '' : 's'}`));
+  if (!o.invoice) rows.push(tr(pkg.name || 'Package', money ? SF.money(pkg.price || 0) : `${o.n} photo${o.n === 1 ? '' : 's'}`));
   if (money) {
     if (o.extra_count) rows.push(tr(`${o.extra_count} extra photo${o.extra_count > 1 ? 's' : ''}`, SF.money(o.extra_amount)));
     for (const it of o.items || []) rows.push(tr(`${it.name}${Number(it.qty || 1) > 1 ? ' x ' + it.qty : ''}`, SF.money(Number(it.rate) * Number(it.qty || 1))));
@@ -152,30 +269,47 @@ function billLines(o, money) {
     rows.push(tr('Total', SF.money(o.total), 'total'));
     rows.push(tr('Payment', o.paid_at ? `${splitText(o) || SF.money(o.paid_amount) + ' ' + (METHOD[o.pay_method] || '')} at ${SF.hm(o.paid_at)}`
       : o.status === 'void' ? 'Cancelled' : o.pay_claim ? `Says paid (${METHOD[o.pay_claim] || o.pay_claim}), not checked yet` : 'Not paid yet'));
+    if (o.paid_at && o.status !== 'void' && o.balance > 0.004) rows.push(tr('Balance due', SF.money(o.balance), 'due'));
+    if (o.paid_at && o.status !== 'void' && o.balance < -0.004) rows.push(tr('To give back', SF.money(-o.balance)));
     if (o.refund_amount) rows.push(tr('Refunded', SF.money(o.refund_amount)));
   }
+  if (o.bill_note) rows.push(tr('Note', o.bill_note, 'note'));
   return h('table', { class: 'lines' }, rows);
+}
+
+// the money still to take on this bill: a bill not paid yet, or the balance after Edit the bill raised the total
+function takeBox(o) {
+  if (o.status === 'void' || !o.bill_no) return null;
+  const unpaid = o.status === 'billed' && !o.paid_at, due = unpaid ? o.total : o.balance;
+  if (!(due > 0.004) || (!unpaid && !o.paid_at)) return null;
+  const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === takeWith ? 'on' : '', onclick: () => { takeWith = m; drawnDetail = ''; drawDetail(); } }, METHOD[m])));
+  const go = () => SF.act(async () => {
+    await api(unpaid ? `/api/orders/${o.id}/pay` : `/api/orders/${o.id}/balance`, { version: o.version, method: takeWith });
+    await loadDetail();
+  }, `${SF.money(due)} taken by ${METHOD[takeWith]}`);
+  return h('div', { class: 'takebox' }, h('b', {}, unpaid ? `${SF.money(due)} to pay` : `Balance due ${SF.money(due)}`), seg, h('button', { class: 'btn primary', onclick: go }, `Take ${SF.money(due)}`));
 }
 
 function progress(o) {
   const rows = [];
   const tr = (k, v) => h('tr', {}, h('td', {}, k), h('td', {}, v));
   const edited = (o.edits || []).filter(e => e.edited).length;
-  if (!['picked', 'billed', 'void'].includes(o.status)) rows.push(tr('Edited', `${edited} of ${o.n}`));
+  if (!['picked', 'billed', 'void'].includes(o.status) && o.n) rows.push(tr('Edited', `${edited} of ${o.n}`));
   const sent = o.prints.filter(p => p.status === 'sent').reduce((n, p) => n + p.copies, 0), all = o.prints.reduce((n, p) => n + p.copies, 0);
   if (all) rows.push(tr('Printed', `${sent} of ${all}`));
   const dl = o.deliveries || {};
-  if (dl.whatsapp) rows.push(tr('WhatsApp', dl.whatsapp.status === 'sent' ? 'Sent' : dl.whatsapp.status === 'failed' ? 'Did not go' : 'Waiting'));
-  if (dl.email) rows.push(tr('Email', dl.email.status === 'sent' ? 'Sent' : dl.email.status === 'failed' ? 'Did not go' : 'Waiting'));
+  // WhatsApp and email are off at Paramount (the Image Bank sends them): only shown when one was really sent or failed
+  if (dl.whatsapp && ['sent', 'failed'].includes(dl.whatsapp.status)) rows.push(tr('WhatsApp', dl.whatsapp.status === 'sent' ? 'Sent' : 'Did not go'));
+  if (dl.email && ['sent', 'failed'].includes(dl.email.status)) rows.push(tr('Email', dl.email.status === 'sent' ? 'Sent' : 'Did not go'));
   for (const [k, path] of o.where || []) rows.push(tr(k, path));
-  if (o.given_at) rows.push(tr('Done', `at ${SF.hm(o.given_at)}`));
+  if (o.given_at && !o.invoice) rows.push(tr('Done', `at ${SF.hm(o.given_at)}`));
   return rows.length ? h('table', { class: 'lines where' }, rows) : null;
 }
 
 function drawDetail() {
   const box = document.getElementById('detail');
   if (!detail) { drawnDetail = ''; return box.replaceChildren(list && list.customers.length ? h('div', { class: 'card pad' }, h('div', { class: 'empty' }, 'Pick a customer to see everything about them')) : ''); }
-  const key = JSON.stringify([detail, pickOrder]);
+  const key = JSON.stringify([detail, pickOrder, takeWith]);
   if (key === drawnDetail) return;
   drawnDetail = key;
   const c = detail.customer, money = detail.money;
@@ -191,9 +325,12 @@ function drawDetail() {
     h('div', {}, h('h2', {}, c.name || 'Walk in'),
       h('div', { class: 'muted' }, [c.phone, c.email, `came in at ${SF.hm(c.created_at)}`].filter(Boolean).join(' · '))),
     SF.chip(st, word));
+  const canEdit = o && o.status !== 'void' && o.status !== 'picked';
+  const take = o && (money || o.invoice) ? takeBox(o) : null;
   const acts = o ? h('div', { class: 'acts' },
     o.slip_ok ? h('button', { class: 'btn primary', onclick: reprint }, 'Print the slip again') : null,
-    money && o.bill_no ? h('a', { class: 'btn', href: `/files/bill/${o.id}`, target: '_blank' }, 'Open the bill') : null,
+    canEdit ? h('button', { class: 'btn' + (o.slip_ok || take ? '' : ' primary'), onclick: () => editBill(o) }, 'Edit the bill') : null,
+    o.bill_no ? h('a', { class: 'btn', href: `/files/bill/${o.id}?v=${o.version}`, target: '_blank' }, 'Open the invoice') : null,
     detail.orders.length > 1 ? h('div', { class: 'seg' }, detail.orders.map(x => h('button', { class: x.id === o.id ? 'on' : '', onclick: () => { pickOrder = x.id; drawDetail(); } },
       (x.bill_no || 'No bill') + (x.status === 'void' ? ' (cancelled)' : '')))) : null) : null;
   let body;
@@ -202,6 +339,8 @@ function drawDetail() {
     body = h('div', { class: 'sec' }, h('h3', {}, ph.length ? `${ph.length} photo${ph.length === 1 ? '' : 's'}, nothing chosen yet` : 'No photos yet'),
       ph.length ? h('div', { class: 'cphotos' }, ph.map(p => h('figure', { class: 'cphoto', onclick: () => viewer(p.preview, p.name) },
         h('img', { src: p.thumb, loading: 'lazy', alt: '' }), h('figcaption', {}, h('span', { class: 'no' }, p.name))))) : null);
+  } else if (o.invoice) {
+    body = h('div', { class: 'sec' }, h('h3', {}, 'Invoice'), billLines(o, true));
   } else {
     const edits = Object.fromEntries((o.edits || []).map(e => [e.photo_id, e]));
     const photos = h('div', {}, h('h3', {}, `${o.n} photo${o.n === 1 ? '' : 's'} to edit`),
@@ -213,15 +352,198 @@ function drawDetail() {
           h('figcaption', {}, h('span', { class: 'no' }, no),
             ['picked', 'billed', 'void'].includes(o.status) ? null : h('span', { class: 'st' + (e && e.edited ? ' ok' : '') }, e && e.edited ? 'Edited' : 'Not edited yet')));
       })));
-    const slip = h('div', { class: 'slipbox' }, h('h3', {}, 'Slip'),
-      o.slip ? h('img', { class: 'slipimg', src: o.slip, alt: 'The slip', onclick: () => viewer(o.slip, 'Slip ' + (o.bill_no || '')) })
+    // the slip as a paper receipt on the right, like the customer's Thank you (18 Dec 2026, the owner: "finish this ui")
+    const slip = h('aside', { class: 'daside' }, h('h3', {}, 'Slip'),
+      o.slip ? h('div', { class: 'rcpt-wrap' }, h('div', { class: 'rcpt' }, h('img', { class: 'slipimg', src: o.slip, alt: 'The slip', onclick: () => viewer(o.slip, 'Slip ' + (o.bill_no || '')) })))
         : h('p', { class: 'muted small' }, o.slip_ok ? 'Not made yet. Print the slip again makes it.' : 'Made once the photos go to the editor.'));
     const prog = progress(o);
-    body = [h('div', { class: 'sec' }, photos),
-      h('div', { class: 'sec body2' }, h('div', { class: 'stack' }, h('div', {}, h('h3', {}, 'Bill'), billLines(o, money)), prog ? h('div', {}, h('h3', {}, 'Where it is'), prog) : null), slip)];
+    body = h('div', { class: 'dgrid' },
+      h('div', { class: 'dmain' },
+        h('section', { class: 'dsec' }, photos),
+        h('section', { class: 'dsec' }, h('h3', {}, 'Bill'), h('div', { class: 'billcard' }, billLines(o, money))),
+        prog ? h('section', { class: 'dsec' }, h('h3', {}, 'Where it is'), h('div', { class: 'billcard' }, prog)) : null),
+      slip);
   }
-  box.replaceChildren(h('div', { class: 'card pad stack' }, head, acts, body));
+  box.replaceChildren(h('div', { class: 'card dcard' }, head, acts, take, body));
 }
+
+// ---------------------------------------------------------------- Edit the bill, New invoice (18 Dec 2026, the owner:
+// "make a better premium invoice, also add a custom invoice generator or editor, something like that")
+
+const num = v => { const n = Number(String(v ?? '').replace(/,/g, '')); return isFinite(n) ? n : 0; };
+const r2 = v => Math.round(v * 100) / 100;
+
+// the price the server works out (billing.price), so the total shown while typing is the total saved
+function priceOf(fixedBase, extraAmount, items, disc, pct) {
+  const sub = fixedBase + extraAmount + items.reduce((s, it) => s + num(it.rate) * Math.max(1, Math.floor(num(it.qty) || 1)), 0);
+  let d = pct ? r2(sub * Math.min(100, Math.max(0, num(disc))) / 100) : Math.max(0, num(disc));
+  d = Math.min(d, sub);
+  let total = r2(sub - d), tax = 0;
+  const rate = num(cfg.billing.tax_rate) / 100;
+  if (rate > 0) {
+    if (cfg.billing.tax_inclusive !== false) tax = r2(total - total / (1 + rate));
+    else { tax = r2(total * rate); total = r2(total + tax); }
+  }
+  return { sub, disc: d, tax, total };
+}
+
+// the lines box: fixed lines (the package, extra photos, the packages chosen) and the lines staff can change
+function linesEditor(fixed, items, onChange) {
+  const card = cfg.rate_card || [];
+  const rows = h('div', { class: 'blines' });
+  const draw = () => {
+    const kids = [h('div', { class: 'bl headrow' }, h('div', {}, 'What'), h('div', { class: 'r' }, 'Qty'), h('div', { class: 'r' }, 'Rate'), h('div', { class: 'r' }, 'Amount'), h('div', {}))];
+    for (const f of fixed) kids.push(h('div', { class: 'bl fixed' }, h('div', { class: 'd' }, h('div', { class: 'n' }, f.name), h('div', { class: 'c' }, f.note)),
+      h('div', { class: 'qv' }, f.qty), h('div', { class: 'rv' }, SF.money(f.rate)), h('div', { class: 'amt' }, SF.money(f.qty * f.rate)), h('div', {})));
+    items.forEach((it, i) => {
+      if (it.package) {
+        kids.push(h('div', { class: 'bl fixed' }, h('div', { class: 'd' }, h('div', { class: 'n' }, it.name), h('div', { class: 'c' }, 'Package the customer chose')),
+          h('div', { class: 'qv' }, it.qty || 1), h('div', { class: 'rv' }, SF.money(it.rate)), h('div', { class: 'amt' }, SF.money(num(it.rate) * (it.qty || 1))), h('div', {})));
+        return;
+      }
+      const amt = h('div', { class: 'amt' }, SF.money(num(it.rate) * Math.max(1, Math.floor(num(it.qty) || 1))));
+      const upd = (k) => e => { it[k] = e.target.value; amt.textContent = SF.money(num(it.rate) * Math.max(1, Math.floor(num(it.qty) || 1))); onChange(); };
+      const desc = it.custom
+        ? h('div', { class: 'd' }, h('input', { type: 'text', class: 'desc', value: it.name || '', placeholder: 'What it is, like Album 12x36 or Frame', maxlength: 120, oninput: upd('name') }))
+        : h('div', { class: 'd' }, h('div', { class: 'n', title: it.name }, it.name), h('div', { class: 'c' }, [it.code, it.unit].filter(Boolean).join(' · ')));
+      kids.push(h('div', { class: 'bl' }, desc,
+        h('input', { type: 'number', min: 1, step: 1, value: it.qty || 1, inputmode: 'numeric', 'aria-label': 'Quantity', oninput: upd('qty') }),
+        h('input', { type: 'number', min: 0, step: 'any', value: it.rate ?? '', placeholder: 'Price', inputmode: 'decimal', 'aria-label': 'Rate', oninput: upd('rate') }),
+        amt, h('button', { class: 'x', title: 'Take this line off', onclick: () => { items.splice(i, 1); draw(); onChange(); } }, '×')));
+    });
+    if (!fixed.length && !items.length) kids.push(h('div', { class: 'bl' }, h('div', { class: 'd muted' }, 'No lines yet. Add one from the price list or your own line below.')));
+    rows.replaceChildren(...kids);
+  };
+  const search = h('input', { type: 'search', placeholder: 'Add from the price list: code or name, like L812C or mug', autocomplete: 'off' });
+  const res = h('div', { class: 'addres' });
+  const add = (r) => {
+    items.push({ code: r.code, name: r.name, qty: 1, rate: r.rate == null || r.unit ? '' : r.rate, unit: r.unit || '' });
+    search.value = ''; res.replaceChildren(); draw(); onChange();
+    const ins = rows.querySelectorAll('.bl:last-child input');
+    (r.rate == null || r.unit ? ins[1] : ins[0])?.focus();
+  };
+  search.addEventListener('input', () => {
+    const t = search.value.trim().toLowerCase();
+    if (t.length < 1) return res.replaceChildren();
+    const hits = card.filter(r => (r.code + ' ' + r.name + ' ' + r.group).toLowerCase().includes(t)).slice(0, 14);
+    res.replaceChildren(...(hits.length ? hits.map(r => h('button', { type: 'button', onclick: () => add(r) },
+      h('div', { class: 'g' }, h('div', { class: 't' }, r.name), h('div', { class: 's' }, [r.code, r.group].filter(Boolean).join(' · '))),
+      h('div', { class: 'num' }, r.rate == null ? 'type the price' : SF.money(r.rate) + (r.unit ? ' ' + r.unit : ''))))
+      : [h('div', { class: 'none' }, 'Not on the price list. Use Add your own line.')]));
+  });
+  search.addEventListener('keydown', e => { if (e.key === 'Enter') { const b = res.querySelector('button'); if (b) { e.preventDefault(); b.click(); } } if (e.key === 'Escape') { res.replaceChildren(); } });
+  search.addEventListener('blur', () => setTimeout(() => res.replaceChildren(), 200));
+  const own = h('button', { class: 'btn', type: 'button', onclick: () => { items.push({ custom: true, name: '', qty: 1, rate: '' }); draw(); onChange(); rows.querySelector('.bl:last-child input.desc')?.focus(); } }, 'Add your own line');
+  draw();
+  return h('div', { class: 'stack' }, rows, h('div', { class: 'addbar' }, search, own, res));
+}
+
+function checkLines(items) {
+  for (const it of items) {
+    if (it.package) continue;
+    if (it.custom && !String(it.name || '').trim()) return 'Every line of your own needs words saying what it is';
+    if (!(num(it.qty) >= 1)) return `${it.name || 'A line'}: the quantity is 1 or more`;
+    if (String(it.rate).trim() === '' || num(it.rate) < 0 || (!it.custom && !(num(it.rate) > 0))) return `Type the price for ${it.name || 'every line'}`;
+  }
+  return '';
+}
+
+// the discount, the note and the totals, shared by both dialogs
+function footParts(state, fixedBase, extraAmount, paid) {
+  const cur = (cfg.studio && cfg.studio.currency) || '₹';
+  const sums = h('div', { class: 'sums' });
+  const draw = () => {
+    const p = priceOf(fixedBase, extraAmount, state.items, state.disc, state.pct);
+    const lab = cfg.billing.tax_label || 'Tax';
+    const kids = [h('div', { class: 'ln' }, h('span', {}, 'Subtotal'), h('b', {}, SF.money(p.sub)))];
+    if (p.disc) kids.push(h('div', { class: 'ln' }, h('span', {}, `Discount${state.pct ? ' ' + num(state.disc) + '%' : ''}`), h('b', {}, '-' + SF.money(p.disc))));
+    if (p.tax) kids.push(h('div', { class: 'ln' }, h('span', {}, `${lab} ${num(cfg.billing.tax_rate)}%${cfg.billing.tax_inclusive !== false ? ' incl.' : ''}`), h('b', {}, SF.money(p.tax))));
+    kids.push(h('div', { class: 'tot' }, h('span', {}, 'Total'), h('b', {}, SF.money(p.total))));
+    if (paid) {
+      kids.push(h('div', { class: 'ln' }, h('span', {}, 'Paid'), h('b', {}, SF.money(paid.amount))));
+      const due = r2(p.total - paid.amount);
+      if (due > 0.004) kids.push(h('div', { class: 'ln due' }, h('span', {}, 'Balance due'), h('b', {}, SF.money(due))));
+      else if (due < -0.004) kids.push(h('div', { class: 'ln' }, h('span', {}, 'To give back'), h('b', {}, SF.money(-due))));
+    }
+    sums.replaceChildren(...kids);
+  };
+  const discIn = h('input', { type: 'number', min: 0, step: 'any', value: state.disc || '', placeholder: '0', inputmode: 'decimal', 'aria-label': 'Discount',
+    oninput: e => { state.disc = e.target.value; draw(); } });
+  const seg = h('div', { class: 'seg' });
+  const drawSeg = () => seg.replaceChildren(...[[false, cur], [true, '%']].map(([v, t]) => h('button', { type: 'button', class: state.pct === v ? 'on' : '', onclick: () => { state.pct = v; drawSeg(); draw(); } }, t)));
+  drawSeg();
+  const note = h('textarea', { maxlength: 400, placeholder: 'Printed on the invoice, like Delivery on 22 Dec or Advance for the album', oninput: e => { state.note = e.target.value; } });
+  note.value = state.note || '';
+  draw();
+  const left = h('div', { class: 'stack' },
+    h('div', {}, h('div', { class: 'lbl' }, 'Discount'), h('div', { class: 'discrow' }, discIn, seg)),
+    h('div', { class: 'bnote' }, h('div', { class: 'lbl' }, 'Note on the invoice'), note));
+  return { el: h('div', { class: 'bfoot' }, left, sums), draw };
+}
+
+async function editBill(o) {
+  await config();
+  const pkg = o.package || {};
+  const fixed = [];
+  if (!o.invoice) fixed.push({ name: pkg.name || 'Package', note: pkg.label || '', qty: 1, rate: Number(pkg.price || 0) });
+  if (o.extra_count) fixed.push({ name: 'Extra photos', note: 'beyond the package', qty: o.extra_count, rate: o.extra_amount / o.extra_count });
+  const state = { items: (o.items || []).map(it => ({ ...it })), disc: o.discount || '', pct: false, note: o.bill_note || '' };
+  const base = fixed.reduce((s, f) => s + f.qty * f.rate, 0);
+  const foot = footParts(state, base, 0, o.paid_at ? { amount: Number(o.paid_amount || 0) } : null);
+  const err = h('div', { class: 'berr' });
+  const body = h('div', { class: 'stack' },
+    h('p', { class: 'sub' }, [o.bill_no, o.session && o.session.name, o.paid_at ? `paid ${SF.money(o.paid_amount)}, that stays as it is` : 'not paid yet'].filter(Boolean).join(' · ')),
+    linesEditor(fixed, state.items, foot.draw), foot.el, err);
+  const d = SF.dialog('Edit the bill', body, close => [
+    h('a', { class: 'btn flat lefty', href: `/files/bill/${o.id}?v=${o.version}`, target: '_blank' }, 'Open the invoice'),
+    h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      const bad = checkLines(state.items);
+      err.textContent = bad;
+      if (bad) return;
+      try {
+        await SF.act(() => api(`/api/orders/${o.id}/edit-bill`, { version: o.version, items: state.items, note: state.note,
+          ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) }), 'Saved. The invoice is made again.');
+        close(); drawnDetail = ''; await loadDetail();
+      } catch (e) { err.textContent = e.message; }
+    } }, 'Save')]);
+  d.classList.add('bedit');
+}
+
+async function newInvoice() {
+  await config();
+  const state = { items: [], disc: '', pct: false, note: '', name: '', phone: '', email: '', method: '' };
+  const foot = footParts(state, 0, 0, null);
+  const err = h('div', { class: 'berr' });
+  const f = (label, k, type, ph) => h('label', { class: 'f' }, h('span', {}, label), h('input', { type, placeholder: ph || '', autocomplete: 'off', oninput: e => { state[k] = e.target.value; } }));
+  const pay = h('div', { class: 'seg' });
+  const drawPay = () => pay.replaceChildren(...[['', 'Not yet'], ['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card']].map(([m, t]) =>
+    h('button', { type: 'button', class: state.method === m ? 'on' : '', onclick: () => { state.method = m; drawPay(); } }, t)));
+  drawPay();
+  const body = h('div', { class: 'stack' },
+    h('p', { class: 'sub' }, 'A bill not tied to photos: frames, albums, a walk in sale. It gets the next bill number and shows in Customers and Total.'),
+    h('div', { class: 'who3' }, f('Customer name', 'name', 'text', 'Name'), f('Phone', 'phone', 'tel', '+91 98765 43210'), f('Email (if any)', 'email', 'email', '')),
+    linesEditor([], state.items, foot.draw), foot.el,
+    h('div', { class: 'paynow' }, h('span', { class: 'lbl', style: { margin: 0 } }, 'Paid now'), pay), err);
+  const d = SF.dialog('New invoice', body, close => [
+    h('button', { class: 'btn', onclick: close }, 'Cancel'),
+    h('button', { class: 'btn primary', onclick: async () => {
+      const bad = !state.items.length ? 'Add at least one line' : checkLines(state.items);
+      err.textContent = bad;
+      if (bad) return;
+      try {
+        const r = await SF.act(() => api('/api/invoices', { name: state.name, phone: state.phone, email: state.email, items: state.items, note: state.note,
+          method: state.method || undefined, ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) }), null);
+        SF.toast(`Invoice ${r.bill_no} made`);
+        close();
+        dayBox.value = localToday(); P.delete('c'); pick = r.session_id; pickOrder = null; drawnList = ''; drawnDetail = '';
+        remember(); await load();
+      } catch (e) { err.textContent = e.message; }
+    } }, 'Make invoice')]);
+  d.classList.add('bedit');
+  d.querySelector('input')?.focus();
+}
+document.getElementById('newinv').addEventListener('click', () => SF.act(newInvoice));
 
 async function loadDetail() {
   if (!pick) { detail = null; return drawDetail(); }

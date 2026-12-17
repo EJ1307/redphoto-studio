@@ -179,29 +179,29 @@ const GROUPS = [
     { id: 'payments', title: 'Payments', desc: 'Whether this app takes the money, and which money screens it shows.', foot: 'instant', body: moneyBody },
     { id: 'billing', title: 'Billing', desc: 'Bill numbers, tax and the UPI QR code on the Pay step.', foot: 'save', show: () => st.money.on, body: billingBody },
     { id: 'packages', title: 'Packages', desc: 'The packages and frames customers choose from on the screen.', foot: 'save', body: packagesBody },
-    { id: 'logo', title: 'Studio logo', desc: 'The logo that goes on every print and digital copy.', foot: () => st.look.logo ? 'save' : 'instant', body: logoBody },
+    { id: 'logo', hidden: true, title: 'Studio logo', desc: 'The logo that goes on every print and digital copy.', foot: () => st.look.logo ? 'save' : 'instant', body: logoBody },
   ]],
   ['Photos and printing', [
     { id: 'folders', title: 'Studio folders', desc: 'Which folder is used for what, on this computer or the studio network.', foot: 'instant', body: foldersBody },
     { id: 'printing', title: 'Printing', desc: 'Where prints and token slips go, and test prints.', foot: 'save', body: printingBody },
-    { id: 'editing', title: 'Editing', desc: 'How finished edits reach the customer, and how the files are named.', foot: 'save', body: editingBody },
+    { id: 'editing', hidden: true, title: 'Editing', desc: 'How finished edits reach the customer, and how the files are named.', foot: 'save', body: editingBody },
   ]],
   ['Computers', [
     { id: 'computers', title: 'Computers in the studio', desc: 'Each computer in the studio and the job it does.', foot: 'instant', team: true },
-    { id: 'connect', title: 'Connect a computer', desc: 'How to open the studio on another computer.', team: true },
-    { id: 'cameras', title: 'Cameras', desc: 'One station for each camera and screen, and where its photos land.', foot: 'save', body: camerasBody },
-    { id: 'camera-link', title: 'Camera on another computer', desc: 'Send shots here from a camera plugged into another computer.', team: true },
+    { id: 'connect', hidden: true, title: 'Connect a computer', desc: 'How to open the studio on another computer.', team: true },
+    { id: 'cameras', hidden: true, title: 'Cameras', desc: 'One station for each camera and screen, and where its photos land.', foot: 'save', body: camerasBody },
+    { id: 'camera-link', hidden: true, title: 'Camera on another computer', desc: 'Send shots here from a camera plugged into another computer.', team: true },
   ]],
   ['Messages', [
-    { id: 'whatsapp', title: 'WhatsApp', desc: 'How the thank you message and photos go out on WhatsApp.', foot: 'save', body: whatsappBody },
-    { id: 'email', title: 'Email', desc: 'Email the finished photos to customers.', foot: 'save', body: emailBody },
+    { id: 'whatsapp', hidden: true, title: 'WhatsApp', desc: 'How the thank you message and photos go out on WhatsApp.', foot: 'save', body: whatsappBody },
+    { id: 'email', hidden: true, title: 'Email', desc: 'Email the finished photos to customers.', foot: 'save', body: emailBody },
   ]],
   ['System', [
-    { id: 'connections', title: 'Connections', desc: 'Everything the studio uses from outside, and whether it is connected.', body: connBody },
-    { id: 'keeping', title: 'Keeping photos', desc: 'How long customer photos are kept on this computer.', foot: 'save', body: keepingBody },
-    { id: 'move', title: 'Move to another PC', desc: 'Take every customer, photo, bill and setting to a new main computer.', body: moveBody },
     { id: 'check', title: 'System check', desc: 'A quick look at whether everything the studio needs is working.', body: checkBody },
+    { id: 'keeping', title: 'Keeping photos', desc: 'How long customer photos are kept on this computer.', foot: 'save', body: keepingBody },
     { id: 'updates', title: 'Updates and support', desc: 'The app’s version, its updates and the short report sent to Red Dot.', body: supportBody },
+    { id: 'move', title: 'Move to another PC', desc: 'Take every customer, photo, bill and setting to a new main computer.', body: moveBody },
+    { id: 'connections', hidden: true, title: 'Connections', desc: 'Everything the studio uses from outside, and whether it is connected.', body: connBody },
   ]],
 ];
 // plugins (plugins\<name>\settings.js, 18 Dec 2026): each adds its own section; with no plugins nothing changes
@@ -212,14 +212,17 @@ for (const p of window.RP_PLUGIN_SECTIONS || []) {
 }
 const SECTIONS = GROUPS.flatMap(([, list]) => list);
 const P = {};              // id -> { pane, body, foot, nav, dot }
-const visible = s => !s.show || s.show();
+// 18 Dec 2026, the owner: "tell me what all is overkill and useless", then "yes trim the settings": the sections
+// Paramount does not use are hidden (their code stays): logo, editing, cameras, camera link, WhatsApp, email; Connect a
+// computer is shown inside Computers in the studio, Connections inside System check
+const visible = s => !s.hidden && (!s.show || s.show());
 const footOf = s => typeof s.foot === 'function' ? s.foot() : s.foot;
 
 function shell() {
   const nav = document.getElementById('snav'), panel = document.getElementById('spanel');
   nav.append(h('div', { class: 'snav-top' }, h('b', {}, 'Settings'), h('span', { id: 'sname' }, '')));
   for (const [label, list] of GROUPS) {
-    nav.append(h('div', { class: 'sg-label' }, label));
+    if (!list.every(x => x.hidden)) nav.append(h('div', { class: 'sg-label' }, label));   // no heading over a group with nothing left to show
     for (const s of list) {
       const dot = h('i', { class: 'dd', hidden: true, title: 'Not saved yet' });
       const a = h('a', { class: 'si', href: '#' + s.id }, h('span', {}, s.title), dot, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
@@ -297,8 +300,10 @@ function studioBody() {
 
 function billingBody() {
   return [note('Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.'),
-    h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
+    h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'running' ? 'Running number, like the bill book: ' : k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }),
+      inp('billing.start', 'Running number starts at (the next number in your bill book)', 'number', { placeholder: '16349' }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
     inp('billing.tax_inclusive', 'Prices already include tax', 'check'),
+    inp('billing.note', 'Small print at the foot of every bill (terms, blank = none)'),
     h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI id for the QR code (blank = no QR)'), inp('billing.upi_name', 'Name on UPI'))];
 }
 
@@ -335,6 +340,8 @@ function printingBody() {
     h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
       inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
     inp('printing.hot_folder', 'Printer hot folder'),
+    // 18 Dec 2026, the owner: Print to PDF as a real choice for the slip and the prints: it saves the PDF here by itself, no window
+    inp('printing.print_to_file_dir', 'Folder for PDFs (when Microsoft Print to PDF is chosen above)', 'text', { placeholder: (st.home || '') + '\\PDF prints' }),
     inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
     h('div', { class: 'soft' }, h('div', { class: 'subhead' }, 'Test prints (saves first)'),
       h('div', { class: 'row wrap' }, ...st.print_sizes.slice(0, 4).map(s => h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-print', { size: s }), `Test print ${s} sent`)) }, `Test print ${s}`))))];
@@ -383,7 +390,8 @@ function keepingBody() {
 }
 
 function checkBody() {
-  return [h('div', { class: 'list checks', id: 'checks' }), h('div', {}, h('button', { class: 'btn', onclick: checks }, 'Check again'))];
+  return [h('div', { class: 'list checks', id: 'checks' }), h('div', {}, h('button', { class: 'btn', onclick: checks }, 'Check again')),
+    h('div', { class: 'subhead', style: { marginTop: '28px' } }, 'Connections'), ...[].concat(connSec())];   // was its own section
 }
 
 function render() {
@@ -485,6 +493,7 @@ function learnSec() {
     h('div', { class: 'row' }, h('button', { class: 'btn sm', disabled: L.running || !L.pairs ? true : null, onclick: () => SF.act(async () => { st.look = (await api('/api/learning/run', {})).look; render(); }, 'Learning done') }, L.running ? 'Learning…' : 'Learn now'),
       L.learned ? h('button', { class: 'btn flat sm', onclick: () => SF.act(async () => { st.look = (await api('/api/learning/undo', {})).look; render(); }, 'Put back') }, 'Undo the last change') : null));
 }
+
 
 // Studio folders (16 Dec 2026): each job's folder, any name, anywhere; a change works at once, without Save
 let fold = null;
@@ -678,7 +687,15 @@ function deviceDialog(d) {
 async function team() {
   const [devs, net, link] = await Promise.all([api('/api/devices'), api('/api/network'), api('/api/link')]);
   // Staff (each person's own PIN) is gone: no PINs any more (17 Dec 2026); personDialog stays for when it comes back
-  P['computers'].body.replaceChildren(note('A change shows on that computer at once. A new computer appears here as soon as it opens the studio.'),
+  const addr0 = [...net.addresses].sort((x, y) => (/\/\/\d+\.\d+/.test(y) ? 1 : 0) - (/\/\/\d+\.\d+/.test(x) ? 1 : 0));   // the number form first: it always opens
+  const connectBox = h('div', { class: 'soft row wrap', style: { alignItems: 'flex-start', gap: '20px' } },
+    h('img', { src: '/api/qr?text=' + encodeURIComponent(addr0[0]), alt: 'QR code', class: 'qr', style: { width: '110px', height: '110px', border: '1px solid var(--line)', padding: '6px', background: '#fff' } }),
+    h('div', { class: 'stack', style: { minWidth: 0, flex: '1 1 260px' } },
+      h('div', { class: 'subhead' }, 'Add a computer or screen'),
+      h('div', {}, 'On any computer on the studio network, open this address in Chrome or Edge. It becomes a customer screen by itself:'),
+      h('div', { class: 'num', style: { fontSize: 'var(--t-lg)', fontWeight: 500, overflowWrap: 'anywhere' } }, addr0[0]),
+      h('div', { class: 'faint small' }, 'This main computer must stay on while the studio is open.')));
+  P['computers'].body.replaceChildren(connectBox, note('A change shows on that computer at once. A new computer appears here as soon as it opens the studio.'),
     h('div', { class: 'list' }, devs.devices.length ? devs.devices.map(d => h('div', { class: 'item', onclick: () => deviceDialog(d) },
       h('i', { class: 'dotok' + (d.online ? '' : ' no'), title: d.online ? 'online' : 'not open now' }),
       h('div', { class: 'grow' }, h('div', { class: 't' }, d.name, d.id === devs.me ? h('span', { class: 'faint small' }, '  this one') : ''),

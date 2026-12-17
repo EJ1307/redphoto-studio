@@ -63,6 +63,9 @@ def set_order(order_id, **f):
 
 
 def on_paid(order_id):
+    o = q1('SELECT package, status FROM orders WHERE id=?', (order_id,))
+    if o and (jl(o['package'], {}) or {}).get('kind') == 'invoice':      # a custom invoice: no photos, nothing to edit
+        return
     set_order(order_id, status='editing', error=None)
     enqueue(order_id, 'edit')
 

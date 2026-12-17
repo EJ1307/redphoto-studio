@@ -117,14 +117,20 @@ def print_slip(order_id):
         log.error('token: the slip could not be made: %s', e)
         return None
     printer = (settings().get('printing') or {}).get('token_printer') or ''
+    from .printing import is_pdf, pdf_folder
     if not printer:
         return f
     with Image.open(f) as im:
         hin = im.height / im.width * 3.15
     try:
         flags = 0x08000000 if os.name == 'nt' else 0
+        extra = []
+        if is_pdf(printer):                          # Print to PDF: the slip goes straight into the PDF folder, no window
+            d = os.path.join((settings().get('printing') or {}).get('print_to_file_dir') or pdf_folder(), 'slips')
+            os.makedirs(d, exist_ok=True)
+            extra = ['-ToFile', os.path.join(d, os.path.splitext(os.path.basename(f))[0] + '.pdf')]
         r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(TOOLS, 'print_image.ps1'), '-File', f,
-                            '-Printer', printer, '-DocName', 'Token ' + os.path.splitext(os.path.basename(f))[0], '-WidthIn', '3.15', '-HeightIn', f'{hin:.2f}'],
+                            '-Printer', printer, '-DocName', 'Token ' + os.path.splitext(os.path.basename(f))[0], '-WidthIn', '3.15', '-HeightIn', f'{hin:.2f}'] + extra,
                            capture_output=True, text=True, timeout=90, creationflags=flags)
         if r.returncode != 0:
             log.error('token: the slip did not print: %s', (r.stdout or r.stderr).strip()[-200:])

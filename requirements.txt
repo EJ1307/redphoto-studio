@@ -4,5 +4,7 @@ numpy==2.5.3
 reportlab==5.0.1
 requests==2.34.2
 qrcode==8.2
+# the bill PDF: joins Malayalam letters correctly (reportlab shapes text with it when it is there)
+uharfbuzz==0.57.0
 # optional: RAW camera files when the camera does not also save a JPEG
 rawpy==0.28.0

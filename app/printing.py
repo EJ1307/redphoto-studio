@@ -11,6 +11,7 @@ Modes (Settings > Printing):
 import json
 import os
 import shutil
+import time
 import subprocess
 
 from .common import OUTBOX, PRINT_SIZES, TOOLS, log, settings
@@ -70,7 +71,18 @@ def send(file, size, copies, doc_name):
         for c in range(copies):
             shutil.copyfile(file, os.path.join(dest_dir, f'{os.path.splitext(os.path.basename(file))[0]}_c{c + 1}.jpg'))
         return f'saved {copies} to {dest_dir}'
-    # spooler
+    # spooler. No printer chosen, or only a printer that saves a file and asks where (Microsoft Print to PDF, XPS,
+    # OneNote, Fax): never send to it by surprise, Windows would pop up a "Save Print Output As" window for every print
+    # (18 Dec 2026, the owner: "why are multiple popups coming"). The print is saved instead and the staff are told.
+    pdf_dir = None
+    if st.get('printer') and is_pdf(st['printer']):   # Print to PDF chosen on purpose: the PDF is saved by itself, no window
+        pdf_dir = st.get('print_to_file_dir') or pdf_folder()
+    elif not virtual_ok(st.get('printer') or default_printer(), st):
+        dest_dir = os.path.join(OUTBOX, 'prints')
+        os.makedirs(dest_dir, exist_ok=True)
+        for c in range(copies):
+            shutil.copyfile(file, os.path.join(dest_dir, f'{os.path.splitext(os.path.basename(file))[0]}_c{c + 1}.jpg'))
+        return f'saved {copies} to {dest_dir} (no photo printer chosen in Settings, Printing)'
     if size in PRINT_SIZES:
         w, h = PRINT_SIZES[size]
     else:
@@ -84,9 +96,10 @@ def send(file, size, copies, doc_name):
         args += ['-PaperName', paper]
     if st.get('borderless', True):
         args += ['-Borderless']
-    if st.get('print_to_file_dir'):                 # trying the system with "Microsoft Print to PDF"
-        os.makedirs(st['print_to_file_dir'], exist_ok=True)
-        args += ['-ToFile', os.path.join(st['print_to_file_dir'], _safe(doc_name) + '.pdf')]
+    if pdf_dir or st.get('print_to_file_dir'):      # a PDF printer: the file goes straight into the folder
+        pdf_dir = pdf_dir or st['print_to_file_dir']
+        os.makedirs(pdf_dir, exist_ok=True)
+        args += ['-ToFile', os.path.join(pdf_dir, _safe(doc_name) + '.pdf')]
     try:
         r = _ps(args, 180)
     except subprocess.TimeoutExpired:
@@ -118,3 +131,46 @@ def printer_problem():
                 return f'printer says {p["status"]}'
             return None
     return f'printer "{want}" not found'
+
+
+VIRTUAL = ('microsoft print to pdf', 'microsoft xps', 'onenote', 'fax', 'send to', 'adobe pdf', 'pdf')
+
+
+def default_printer():
+    """Windows' default printer, or '' (asked once a minute at most)."""
+    now = time.time()
+    if now - _dp[1] > 60:
+        try:
+            r = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-CimInstance Win32_Printer | Where-Object Default).Name"],
+                               capture_output=True, text=True, timeout=20, creationflags=0x08000000 if os.name == 'nt' else 0)
+            _dp[0] = (r.stdout or '').strip()
+        except Exception:
+            _dp[0] = ''
+        _dp[1] = now
+    return _dp[0]
+
+
+_dp = ['', 0.0]
+
+
+def virtual_ok(name, st=None):
+    """True when printing to this printer is safe to do by itself: a real printer, or a file printer the studio set a
+    folder for (print_to_file_dir). False for none at all, or a printer that would ask where to save."""
+    name = (name or '').strip().lower()
+    if not name:
+        return False
+    if any(v in name for v in VIRTUAL):
+        return bool((st or {}).get('print_to_file_dir'))
+    return True
+
+
+def is_pdf(name):
+    """A printer that makes a file instead of paper (and would ask where to save it)."""
+    return any(v in (name or '').strip().lower() for v in VIRTUAL)
+
+
+def pdf_folder():
+    """Where PDF prints and slips go when Print to PDF is chosen and no folder is set (18 Dec 2026, the owner: "print
+    to PDF should also be an option")."""
+    from .common import HOME
+    return os.path.join(HOME, 'PDF prints')
