@@ -320,7 +320,7 @@ def api_admin_unlock(h, m, b, qs):
     # password alone opens the portal: it signs this computer in as the person whose PIN it was, else the owner.
     hs = []
     person, device = h.staff(), h.device()
-    if not person:
+    if not person or person.get('job'):                 # a computer with a job: Admin opens as the owner
         device, token = staff.device_for(h._cookie('sfd'), h.client_address[0], h.headers.get('User-Agent'))
         person = staff.find_by_pin(str(b.get('password') or '')) if str(b.get('password') or '').isdigit() else None
         person = person or q1("SELECT * FROM staff WHERE active=1 AND roles LIKE '%owner%' ORDER BY id LIMIT 1")
@@ -1928,7 +1928,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def staff(self):
         if not hasattr(self, '_who'):
-            self._who = staff.check_cookie(self._cookie('sf'), self.device())
+            self._who = staff.check_cookie(self._cookie('sf'), self.device()) or staff.by_job(self.device())
         return self._who
 
     def discard_body(self):

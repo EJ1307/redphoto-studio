@@ -43,7 +43,24 @@ def roles_of(s):
     return [r for r in (s.get('roles') or '').split(',') if r in ROLES]
 
 
+# 17 Dec 2026, the owner: "remove the pin system from secondary systems". A computer that Admin has given a job
+# (Settings, Computers in the studio) opens that job's screens with no PIN; Admin still needs the admin password.
+JOB_AREAS = {'cashier': {'today', 'cashier', 'pickup'}, 'agent': {'today', 'agent', 'pickup'}, 'desk': {'today', 'desk'},
+             'pickup': {'today', 'pickup'}}
+
+
+def by_job(device):
+    """The computer itself as the one working, when Admin has given it a job; else None (the PIN is asked)."""
+    job = (device or {}).get('home') or ''
+    if job not in JOB_AREAS:
+        return None
+    return {'id': None, 'name': device.get('name') or JOBS[job], 'roles': '', 'active': 1, 'last_seen': None, 'code': '',
+            'job': job, '_areas': JOB_AREAS[job]}
+
+
 def areas(s):
+    if s.get('_areas') is not None:
+        return set(s['_areas'])
     out = set()
     for r in roles_of(s):
         out |= AREAS[r]

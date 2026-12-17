@@ -38,7 +38,14 @@ const SF = (() => {
     jobSeen = job;
     location.href = job || '/admin';
   }
+  // 17 Dec 2026: every page tells the main computer it is here, so a new computer shows in Admin at once, and a page that
+  // does not watch (the PIN or admin password page) still moves to its screen the moment Admin gives it a job
+  let watching = false;
+  const announce = () => { if (!watching) fetch('/api/rev').then(r => r.json()).then(d => { if (!watching && d && 'job' in d) followJob(d.job); }).catch(() => { }); };
+  setTimeout(announce, 0);
+  setInterval(announce, 3000);
   function watch(fn, every = 1500) {
+    watching = true;
     let last = -1, busy = false, at = 0;
     async function tick() {
       if (busy) return;
