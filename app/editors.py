@@ -338,6 +338,9 @@ def _hand_over_their_way(o, s):
     details are on the card at the desk, as now. When their folder cannot be reached the job waits and tries again
     every 30 seconds (jobs.ShareDown) until it can; a copy that has gone missing is made again."""
     from .jobs import ShareDown
+    from . import guard
+    if guard.other():                     # a second copy of the app on the same Studio folder: no numbers from here
+        raise ShareDown(f"the studio app is running on {guard.other()['pc']}: this copy makes no copies")
     _cols()
     dest = place('edit')
     if not os.path.isdir(dest):

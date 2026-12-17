@@ -227,7 +227,7 @@
   .pk.many .pcard { min-height: 0; padding: 14px 16px 12px; align-items: flex-start; text-align: left; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 4px 14px rgba(70, 20, 25, .05); }
   .pk.many .pcard:hover { transform: none; border-color: var(--line2); }
   .pk.many .pcard h2 { font-size: 16px; line-height: 1.3; letter-spacing: -0.01em; padding-right: 30px; }
-  .pk.many .pcard p { font-size: 13px; line-height: 1.4; margin: 4px 0 8px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pk.many .pcard p { font-size: 13px; line-height: 1.4; margin: 4px 0 8px; width: 100%; }   /* the whole description, never cut (the owner) */
   .pk.many .pcard .price { font-size: 26px; letter-spacing: -0.02em; margin-top: auto; }
   .pkpage.manyp { justify-content: flex-start; }
   .pkpage.manyp .phead { margin-bottom: 18px; }
@@ -239,6 +239,16 @@
   .pk.many .pcard .ex { font-size: 12px; min-height: 0; margin-top: 2px; }
   .pk.many .pcard.on { box-shadow: 0 0 0 3px var(--red-ring); }
   .pk.many .pcard.on::after { top: 14px; right: 14px; width: 22px; height: 22px; background-size: 14px; }
+  .pgroup .gk { margin-left: 8px; min-width: 20px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; background: var(--red); color: #fff; font-size: 12px; font-weight: 500; border-radius: 4px; }
+  .pgroup.on .gk { background: #fff; color: var(--ink); }
+  .chosen { max-width: 1200px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  .chosen .cl { color: var(--ink3); font-size: 14px; margin-right: 4px; }
+  .chip2 { display: inline-flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--red-soft); border: 1px solid #f6d3d4; border-radius: 6px; font-size: 14px; color: var(--ink); }
+  .chip2 b { font-weight: 500; color: var(--red); }
+  .chip2 .cx { width: 24px; height: 24px; border: 0; background: none; color: var(--ink3); font-size: 18px; line-height: 1; cursor: pointer; border-radius: 4px; }
+  .chip2 .cx:hover { background: #fff; color: var(--red); }
+  .chosen .ct { margin-left: auto; font-size: 15px; color: var(--ink2); }
+  .chosen .ct b { font-weight: 500; color: var(--ink); font-size: 18px; }
   .consent { color: var(--ink3); font-size: 14px; margin-top: 22px; text-align: center; }
 
   /* ---------- 4 Payment ---------- */
@@ -346,6 +356,12 @@
   .dcust .sub { color: var(--ink3); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .dcust .tags { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .dcust .stp { font-size: 14px; color: var(--ink2); white-space: nowrap; }
+  .dsec { margin: 14px 10px 6px; color: var(--ink3); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+  .dcust.done { cursor: default; } .dcust.done:hover { background: none; }
+  .dcust.done .av { background: #f1ecea; color: var(--ink3); }
+  .dcust .acts2 { display: flex; gap: 6px; }
+  .mini { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid var(--line2); background: #fff; color: var(--ink); font: inherit; font-size: 13px; border-radius: 6px; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .mini:hover { background: var(--field); }
   .dcust .here { font-size: 12px; color: var(--red); letter-spacing: .04em; white-space: nowrap; }
 
   /* ---------- dialogs (Paid, Paste a link) ---------- */
@@ -402,7 +418,7 @@ const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get
 const LOGO = '/static/img/paramount-logo-ink.png';   // the logo in its own colours on the light screen
 let pkGroup = '';
 // want: a step the customer moved back to by hand (2 Photos, 3 Package); 0 = the step the order is at
-let state = null, want = 0, chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
+let state = null, want = 0, chosen = [], viewerAt = -1, lastJson = '', getting = null, uploading = null;
 // intro: the Welcome page (logo, Start) before step 1, Your details (18 Dec 2026, the owner)
 let intro = true;
 // 17 Dec 2026, the owner: three monitors can each work their own customer. C is this screen's customer (a session id,
@@ -471,7 +487,7 @@ function stepNow() {
   return f;
 }
 function goStep(n) {
-  if (n === 2 || n === 3) { if (n === 3) chosen = (state.order && state.order.package_id) || chosen; want = n; viewerAt = -1; window.scrollTo(0, 0); return render(); }
+  if (n === 2 || n === 3) { if (n === 3) chosen = (state.order && (state.order.package_ids || [state.order.package_id]).filter(Boolean)) || chosen; want = n; viewerAt = -1; window.scrollTo(0, 0); return render(); }
   keepOrder();
 }
 async function keepOrder() {                       // forward again without a change: the order stays as it was
@@ -551,13 +567,22 @@ async function customersDialog() {
   const shade = el => { el.classList.remove('on'); setTimeout(() => el.remove(), 220); };
   const wrap = h('div', { class: 'drawer', onclick: e => { if (e.target === wrap) shade(wrap); } });
   const panel = h('div', { class: 'dpanel' },
-    h('div', { class: 'dhead' }, h('div', {}, h('h2', {}, 'Customers'), h('p', {}, list.length ? `${plural(list.length, 'customer')} today, not finished` : 'Nobody waiting today')),
+    h('div', { class: 'dhead' }, h('div', {}, h('h2', {}, 'Customers'), h('p', {}, list.length ? `${plural(list.filter(c => !c.done).length, 'customer')} in progress · ${list.filter(c => c.done).length} done today` : 'Nobody yet today')),
       h('button', { class: 'rbtn', 'aria-label': 'Close', onclick: () => shade(wrap) }, h('span', { class: 'chev' }, '×'))),
     h('button', { class: 'sbtn prime dnew', onclick: () => { shade(wrap); newCustomer(); } }, icon('plus'), 'New customer'),
-    h('div', { class: 'dlist' }, list.map(c => h('button', { class: 'dcust' + (c.id === here ? ' on' : ''), onclick: async () => { shade(wrap); await switchTo(c.id); } },
-      h('span', { class: 'av' }, initials(c.name)),
-      h('span', { class: 'who' }, h('span', { class: 'nm' }, c.name), h('span', { class: 'sub' }, [ends(c.phone), plural(c.photos, 'photo'), c.at].filter(Boolean).join('  ·  '))),
-      h('span', { class: 'tags' }, h('span', { class: 'stp' }, c.step), c.id === here ? h('span', { class: 'here' }, 'On this screen') : c.camera ? h('span', { class: 'here' }, 'Camera') : null)))));
+    h('div', { class: 'dlist' },
+      list.filter(c => !c.done).map(c => h('button', { class: 'dcust' + (c.id === here ? ' on' : ''), onclick: async () => { shade(wrap); await switchTo(c.id); } },
+        h('span', { class: 'av' }, initials(c.name)),
+        h('span', { class: 'who' }, h('span', { class: 'nm' }, c.name), h('span', { class: 'sub' }, [ends(c.phone), plural(c.photos, 'photo'), c.at].filter(Boolean).join('  ·  '))),
+        h('span', { class: 'tags' }, h('span', { class: 'stp' }, c.step), c.id === here ? h('span', { class: 'here' }, 'On this screen') : c.camera ? h('span', { class: 'here' }, 'Camera') : null))),
+      // the finished ones last (the owner): their bill, and the slip or the bill again if it is needed
+      list.some(c => c.done) ? h('div', { class: 'dsec' }, 'Done today') : null,
+      list.filter(c => c.done).map(c => h('div', { class: 'dcust done' },
+        h('span', { class: 'av' }, initials(c.name)),
+        h('span', { class: 'who' }, h('span', { class: 'nm' }, c.name), h('span', { class: 'sub' }, [c.bill_no, plural(c.photos, 'photo'), c.at].filter(Boolean).join('  ·  '))),
+        h('span', { class: 'acts2' },
+          c.slip ? h('button', { class: 'mini', onclick: async ev => { ev.currentTarget.disabled = true; try { await post(`/api/orders/${c.order_id}/slip`, {}); SF.toast('Printing the slip'); } catch (e) { } ev.currentTarget.disabled = false; } }, 'Print slip') : null,
+          c.bill ? h('a', { class: 'mini', href: `/files/bill/${c.order_id}`, target: '_blank' }, 'Bill') : null)))));
   wrap.append(panel); document.body.append(wrap);
   const esc = e => { if (e.key === 'Escape') { shade(wrap); removeEventListener('keydown', esc); } }; addEventListener('keydown', esc);
   requestAnimationFrame(() => wrap.classList.add('on'));
@@ -581,6 +606,13 @@ async function finish() {                            // Done: this customer is f
 
 function renderBody(now) {
   const s = state.session, o = state.order;
+  if (state.other_app) {                 // a second copy of the app on the same Studio folder (18 Dec 2026): send them to the main one
+    const oa = state.other_app;
+    return app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'gcard start', style: { textAlign: 'center' } },
+      h('h1', {}, 'Open the main studio app'),
+      h('p', { class: 'muted', style: { margin: '0 0 18px' } }, `The studio app is already running on ${oa.pc}. Two copies would give out the same bill numbers, so this one takes no customers.`),
+      oa.address ? h('a', { class: 'sbtn prime', href: oa.address }, `Go to ${oa.pc}`) : null)));
+  }
   if (!s) return app.replaceChildren(intro ? splash() : details());
   if (editing) return app.replaceChildren(details());
   if (now === 2) { app.replaceChildren(gallery()); state.photos.forEach(p => shown.add(p.id)); if (viewerAt >= 0) app.append(viewer()); return; }
@@ -834,35 +866,50 @@ function priceFor(pk, n) {
   const extra = pk.photos ? Math.max(0, n - pk.photos) : 0;
   return { extra, total: Number(pk.price) + extra * Number(pk.extra_price || 0) };
 }
+// one or more packages (18 Dec 2026, the owner: "they can select one or multiple, just show somewhere what they have
+// selected"): a tap adds or takes away; the first chosen is the main one (it covers the photos), the others are added
+// at their price; the strip under the tabs shows every one chosen with its price, and the total
 function packages() {
   const n = picked().length;
+  if (!Array.isArray(chosen)) chosen = chosen ? [chosen] : [];
+  chosen = chosen.filter(id => state.packages.some(p => p.id === id));
   const groups = [...new Set(state.packages.map(p => p.group || ''))];
-  if (!groups.includes(pkGroup)) pkGroup = (state.packages.find(p => p.id === chosen) || {}).group || groups[0];
+  if (!groups.includes(pkGroup)) pkGroup = (state.packages.find(p => p.id === chosen[0]) || {}).group || groups[0];
   const list = groups.length > 1 ? state.packages.filter(p => (p.group || '') === pkGroup) : state.packages;
-  const tabs = groups.length > 1 ? h('div', { class: 'pgroups' }, groups.map(g => h('button', { class: 'pgroup' + (g === pkGroup ? ' on' : ''), onclick: () => { pkGroup = g; render(); } }, g || 'Packages'))) : null;
+  const toggle = id => { chosen = chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]; render(); };
+  const tabs = groups.length > 1 ? h('div', { class: 'pgroups' }, groups.map(g => {
+    const k = state.packages.filter(p => (p.group || '') === g && chosen.includes(p.id)).length;
+    return h('button', { class: 'pgroup' + (g === pkGroup ? ' on' : ''), onclick: () => { pkGroup = g; render(); } }, g || 'Packages', k ? h('b', { class: 'gk' }, String(k)) : null);
+  })) : null;
+  const priceOf = (pk, i) => i === 0 ? priceFor(pk, n).total : Number(pk.price);
   const cards = list.map(pk => {
-    const pr = priceFor(pk, n);
-    return h('button', { class: 'pcard' + (chosen === pk.id ? ' on' : ''), onclick: () => { chosen = pk.id; render(); } },
+    const i = chosen.indexOf(pk.id), pr = priceFor(pk, n);
+    const shown = i > 0 ? { total: Number(pk.price), extra: 0 } : pr;
+    return h('button', { class: 'pcard' + (i >= 0 ? ' on' : ''), onclick: () => toggle(pk.id) },
       h('h2', {}, pk.name), h('p', {}, pk.note || pk.label),
-      pricesOn() ? h('div', { class: 'price num' }, SF.money(pr.total)) : null,
-      h('div', { class: 'ex' }, pricesOn() && pr.extra ? `includes ${plural(pr.extra, 'extra photo')} at ${SF.money(pk.extra_price)}` : ''));
+      pricesOn() ? h('div', { class: 'price num' }, SF.money(shown.total)) : null,
+      h('div', { class: 'ex' }, pricesOn() && shown.extra ? `includes ${plural(shown.extra, 'extra photo')} at ${SF.money(pk.extra_price)}` : ''));
   });
-  const pk = state.packages.find(p => p.id === chosen);
+  const sel = chosen.map(id => state.packages.find(p => p.id === id)).filter(Boolean);
+  const total = sel.reduce((t, pk, i) => t + priceOf(pk, i), 0);
+  const strip = sel.length ? h('div', { class: 'chosen' }, h('span', { class: 'cl' }, sel.length === 1 ? 'Your package' : `Your ${sel.length} packages`),
+    sel.map((pk, i) => h('span', { class: 'chip2' }, h('span', {}, pk.name), pricesOn() ? h('b', {}, SF.money(priceOf(pk, i))) : null,
+      h('button', { class: 'cx', 'aria-label': 'Take away', onclick: () => toggle(pk.id) }, '\u00d7'))),
+    null) : null;   // no total here (the owner): Next shows it
   const o = state.order, paidBefore = o && o.paid_amount > 0 ? o.paid_amount : 0;
   const nextLabel = () => {
-    if (!pk || !pricesOn()) return 'Next';
-    const t = priceFor(pk, n).total;
-    if (!paidBefore) return `Next · ${SF.money(t)}`;
-    return t > paidBefore ? `Next · ${SF.money(t - paidBefore)} more` : 'Next';
+    if (!sel.length || !pricesOn()) return 'Next';
+    if (!paidBefore) return `Next · ${SF.money(total)}`;
+    return total > paidBefore ? `Next · ${SF.money(total - paidBefore)} more` : 'Next';
   };
   return h('div', {},
     h('div', { class: 'spage pkpage' + (groups.length > 1 ? ' manyp' : '') },
-      h('div', { class: 'phead' }, h('h1', {}, 'Choose a package'), h('p', {}, `${plural(n, 'photo')} picked`),
+      h('div', { class: 'phead' }, h('h1', {}, 'Choose your packages'), h('p', {}, `${plural(n, 'photo')} picked · tap one or more`),
         h('div', { class: 'picks' }, picked().slice(0, 10).map(p => h('img', { src: p.thumb, alt: '' })))),
-      tabs, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
+      tabs, strip, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
       state.consent ? h('div', { class: 'consent' }, state.consent) : null),
     bar(h('button', { class: 'sbtn ghost', onclick: () => goStep(2) }, 'Back'), null,
-      h('button', { class: 'sbtn prime fwd', disabled: pk ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_id: chosen }); want = 0; } catch (e) { } await refresh(); } },
+      h('button', { class: 'sbtn prime fwd', disabled: sel.length ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_ids: chosen }); want = 0; } catch (e) { } await refresh(); } },
         nextLabel(), h('span', { class: 'arr' }, '→'))));
 }
 
@@ -878,7 +925,7 @@ function pay(o) {
   return h('div', { class: 'center' }, h('div', { class: 'gcard paycard' },
     h('h1', {}, extra ? 'Pay the extra' : 'Payment'),
     h('div', { class: 'big num' }, SF.money(dueOf(o))),
-    h('p', {}, `${plural(o.n, 'photo')} · ${o.package}`),
+    h('p', {}, `${plural(o.n, 'photo')} · ${(o.package_ids || []).map(id => (state.packages.find(p => p.id === id) || {}).name).filter(Boolean).join(' + ') || o.package}`),
     extra ? h('p', {}, `${SF.money(o.total)} in all, ${SF.money(o.paid_amount)} already paid`) : null,
     o.upi ? h('div', { class: 'qr' }, h('img', { src: `/api/screen/upi.png?s=${S}&k=${encodeURIComponent(K)}${cq()}&b=${o.bill_no}&t=${o.total}`, alt: 'UPI code' })) : null,
     // 18 Dec 2026, the owner: no "How did you pay?" pop-up; one tap on how they paid records it

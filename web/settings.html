@@ -8,7 +8,22 @@
   /* 18 Dec 2026, the owner: Settings was "very congested"; make it "differentiable like Discord and Slack settings".
      A deep red-black list of sections on the left, one section at a time on a calm light panel on the right, Paramount
      red (#e31e2a, the logo's red) as the one accent, rounded corners. Everything here is scoped to this page. */
-  body.setpage { --brand: #e31e2a; --brand-2: #b3141e; --brand-soft: #fdeceb; --focus: rgba(227, 30, 42, .2); }
+  /* 18 Dec 2026, the owner: "fix the settings like we are doing the customer interface": the same light look, warm
+     white with a soft red glow, white panels, the fields filled light, Paramount red for the one main button */
+  body.setpage { --brand: #d71a2a; --brand-2: #b3141e; --brand-soft: #fdeeee; --focus: rgba(215, 26, 42, .14);
+    --ink: #1d1517; --ink2: #5d5254; --ink3: #8e8385; --line: #ece3e2; --line-2: #ddd2d1; --field: #f6f1f0; background: #fbf8f7; }
+  body.setpage::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(70% 60% at 100% -5%, rgba(227, 30, 42, .10) 0%, rgba(227, 30, 42, 0) 62%),
+                radial-gradient(60% 55% at -5% 105%, rgba(227, 30, 42, .07) 0%, rgba(227, 30, 42, 0) 60%),
+                linear-gradient(180deg, #fffdfc 0%, #f8f1f0 100%); }
+  body.setpage .shell, body.setpage .main, body.setpage .page-body { background: transparent; }
+  .setx input:not([type=checkbox]):not([type=radio]), .setx select, .setx textarea { background: var(--field); border: 1.5px solid transparent; color: var(--ink); min-height: 46px; }
+  .setx input:not([type=checkbox]):not([type=radio]):focus, .setx select:focus, .setx textarea:focus { background: #fff; border-color: var(--brand); box-shadow: 0 0 0 4px var(--focus); outline: none; }
+  .setx .btn { border-color: var(--line-2); background: #fff; color: var(--ink); }
+  .setx .btn:hover { background: var(--field); }
+  .setx .btn.primary, .setx .btn.big { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 8px 20px rgba(215, 26, 42, .2); }
+  .setx .btn.primary:hover, .setx .btn.big:hover { background: var(--brand-2); border-color: var(--brand-2); }
+  .setx input[type=checkbox] { accent-color: var(--brand); }
   body.setpage .page.in-admin { max-width: 1400px; }
   body.setpage input:focus, body.setpage select:focus, body.setpage textarea:focus { border-color: #ee8a8f; }
   body.setpage ::selection { background: rgba(227, 30, 42, .15); }
@@ -17,27 +32,26 @@
 
   /* the list of sections */
   .snav { position: sticky; top: 0; max-height: calc(100vh - 130px); overflow: auto; padding: 18px 12px 14px;
-    background: linear-gradient(180deg, #1a0507 0%, #2a080c 100%); color: #fff; box-shadow: 0 12px 30px rgba(26, 5, 7, .16);
-    scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .2) transparent; }
+    background: #fff; color: var(--ink); border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07);
+    scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
   .snav-top { display: grid; gap: 2px; padding: 0 12px 6px; }
   .snav-top b { font-size: 21px; font-weight: 500; letter-spacing: -0.015em; }
-  .snav-top span { font-size: 13.5px; color: rgba(255, 255, 255, .55); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sg-label { padding: 14px 12px 5px; font-size: 12px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: rgba(255, 255, 255, .48); }
-  .si { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 7px 12px; color: rgba(255, 255, 255, .82); font-size: 15px; font-weight: 400; line-height: 1.25; }
+  .snav-top span { font-size: 13.5px; color: var(--ink3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sg-label { padding: 14px 12px 5px; font-size: 12px; font-weight: 500; letter-spacing: .07em; text-transform: uppercase; color: var(--ink3); }
+  .si { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 7px 12px; color: var(--ink2); font-size: 15px; font-weight: 400; line-height: 1.25; }
   .si + .si { margin-top: 1px; }
-  .si:hover { background: rgba(255, 255, 255, .08); color: #fff; }
-  .si.on { background: #e31e2a; color: #fff; font-weight: 500; box-shadow: 0 6px 16px rgba(227, 30, 42, .32); }
-  .si .dd { margin-left: auto; width: 8px; height: 8px; flex: none; background: #ff8f80; }
-  .si.on .dd { background: #fff; }
+  .si:hover { background: var(--field); color: var(--ink); }
+  .si.on { background: var(--brand-soft); color: var(--brand); font-weight: 500; box-shadow: inset 3px 0 0 var(--brand); }
+  .si .dd { margin-left: auto; width: 8px; height: 8px; flex: none; background: var(--brand); }
   .si .chev { display: none; }
   .si[hidden] { display: none; }
 
   /* the open section */
-  .spanel { min-width: 0; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--sh-2); }
+  .spanel { min-width: 0; background: #fff; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07); }
   .pane { display: none; }
   .pane.on { display: block; animation: rise .16s var(--ease); }
   .pane-head { padding: 30px 36px 22px; border-bottom: 1px solid var(--line); }
-  .pane-head h1 { font-size: 26px; font-weight: 500; letter-spacing: -0.02em; }
+  .pane-head h1 { font-size: 28px; font-weight: 400; letter-spacing: -0.03em; color: var(--ink); }
   .pane-head p { margin-top: 6px; color: var(--text-2); max-width: 70ch; }
   .sback { display: none; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 8px; margin: 0 0 14px -8px; border: 0; background: none; color: var(--brand); font-size: var(--t); font-weight: 500; }
   .sback:hover { background: var(--brand-soft); }
@@ -46,20 +60,20 @@
   .pane-body > * + * { margin-top: 20px; }
   .pane-body .stack > * + * { margin-top: 14px; }
   .pane-foot { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 16px 36px;
-    border-top: 1px solid var(--line); background: var(--panel); }
+    border-top: 1px solid var(--line); background: rgba(255, 255, 255, .94); backdrop-filter: blur(10px); }
   .pane-foot.instant { position: static; }
   .pane-foot .say { margin-right: auto; color: var(--text-3); font-size: var(--t-sm); }
   .pane-foot.dirty .say { color: var(--brand-2); }
   .pane.flash .pane-head { background: var(--brand-soft); transition: background .6s; }
   .note { color: var(--text-2); font-size: var(--t-sm); max-width: 78ch; }
   .subhead { font-size: var(--t-sm); font-weight: 500; color: var(--text-2); }
-  .soft { padding: 18px 20px; background: #faf8f7; border: 1px solid var(--line); }
+  .soft { padding: 18px 20px; background: #fbf8f7; border: 1px solid var(--line); }
   .soft > * + * { margin-top: 12px; }
   .pane-body label.check { display: flex; width: fit-content; }
   .pane-body .fields { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 16px; }
 
   /* packages: one soft box each */
-  .pk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; align-items: end; padding: 18px; background: #faf8f7; border: 1px solid var(--line); }
+  .pk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; align-items: end; padding: 18px; background: #fbf8f7; border: 1px solid var(--line); }
   .pk + .pk { margin-top: 12px; }
   .pk > .row { flex-wrap: wrap; row-gap: 0; justify-content: space-between; }
   .pk label.f > span { font-size: 12.5px; }
@@ -118,7 +132,7 @@
     .si { min-height: 52px; font-size: 16.5px; }
     .si.on { background: transparent; box-shadow: none; font-weight: 400; }
     .si .dd { margin-left: auto; }
-    .si .chev { display: block; margin-left: auto; color: rgba(255, 255, 255, .4); font-size: 22px; line-height: 1; }
+    .si .chev { display: block; margin-left: auto; color: var(--ink3); font-size: 22px; line-height: 1; }
     .si .dd:not([hidden]) + .chev { margin-left: 0; }
     .sback { display: inline-flex; }
     .pane-head { padding: 14px 18px 16px; } .pane-head h1 { font-size: 23px; }

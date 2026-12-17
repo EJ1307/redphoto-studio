@@ -578,6 +578,7 @@ def api_screen(h, m, b, qs):
            'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step')},
            'review': bool((st.get('editing') or {}).get('customer_review')),
            # how many of today's customers on this station are not finished (the Customers button shows it)
+           'other_app': __import__('app.guard', fromlist=['other']).other(),   # a second copy: the screen says where the main one is
            'waiting': q1("SELECT COUNT(*) n FROM sessions WHERE station=? AND created_at>=? AND closed_at IS NULL AND status!='closed'", (sid, today_s()))['n']}
     if s:
         out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status'], 'phone': s['phone'] or '',
@@ -588,6 +589,7 @@ def api_screen(h, m, b, qs):
             paid = float(o['paid_amount'] or 0) if o['paid_at'] else 0.0
             out['order'] = {'id': o['id'], 'status': o['status'], 'bill_no': o['bill_no'], 'total': o['total'], 'n': len(jl(o['photo_ids'], [])),
                             'photo_ids': jl(o['photo_ids'], []), 'package_id': jl(o['package'], {}).get('id'),
+                            'package_ids': [jl(o['package'], {}).get('id')] + [i['package'] for i in jl(o.get('items'), []) if i.get('package')],
                             'paid_amount': paid, 'due': round(max(0.0, float(o['total'] or 0) - paid), 2),
                             'changeable': o['status'] in SCREEN_CHANGEABLE,
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
@@ -656,21 +658,41 @@ def _screen_drop_copies(o, s, gone):
             event('to edit', f'a photo taken out by the customer could not be removed from the folder for photos to edit: do not edit {os.path.basename(p["orig"])}', o['id'])
 
 
-def _screen_change(sid, s, old, ids, pkg):
+def _pkg_items(b, main_id):
+    """More than one package (18 Dec 2026, the owner: "they can select one or multiple"): the first is the order's
+    package, every other one goes on the bill as a line of its own at its price."""
+    out = []
+    for pid in (b.get('package_ids') or [])[:12]:
+        if pid == main_id or any(i.get('package') == pid for i in out):
+            continue
+        pk = package_by_id(pid)
+        if not pk:
+            raise ValueError('that package is not on the list any more')
+        out.append({'code': pk.get('code') or '', 'name': pk['name'], 'rate': float(pk.get('price') or 0), 'qty': 1, 'unit': '', 'package': pk['id']})
+    return out
+
+
+def _with_pkg_items(old_items, pkg_items):
+    return [i for i in (old_items or []) if not i.get('package')] + pkg_items
+
+
+def _screen_change(sid, s, old, ids, pkg, pkg_items=None):
     """17 Dec 2026, the owner: "after a thing is done, I want to go back to photos to select one more". The customer
     changed the photos or the package of a bill already made. Not paid yet: the same bill gets the new price. Paid:
     the same bill keeps what was paid; more to pay waits at Payment for only the extra, else the photos go to the
     editor again at once (new photos get their numbers, the slip is made again)."""
     from .common import money, money_on
     from . import slip as _slip
-    if ids == jl(old['photo_ids'], []) and pkg.get('id') == jl(old['package'], {}).get('id'):
+    items = _with_pkg_items(jl(old.get('items'), []), pkg_items or [])
+    if ids == jl(old['photo_ids'], []) and pkg.get('id') == jl(old['package'], {}).get('id') and items == jl(old.get('items'), []):
         return old['id']
+    x('UPDATE orders SET items=? WHERE id=?', (json.dumps(items, ensure_ascii=False), old['id']))
     if old['status'] == 'billed' and not old['paid_at']:
         billing.reprice(old['id'], package_id=pkg['id'], photo_ids=ids)
         x('UPDATE orders SET pay_claim=NULL, pay_claim_at=NULL WHERE id=?', (old['id'],))
         event('order', f"changed: {len(ids)} photo(s), {pkg['name']}", old['id'], s['id'])
         return old['id']
-    pr = billing.price(len(ids), pkg, old['discount'], items=jl(old.get('items'), []))
+    pr = billing.price(len(ids), pkg, old['discount'], items=items)
     paid = float(old['paid_amount'] or 0)
     due = round(pr['total'] - paid, 2) if money_on('pay_step') else 0.0
     gone = [pid for pid in jl(old['photo_ids'], []) if pid not in ids]
@@ -704,9 +726,12 @@ def api_screen_order(h, m, b, qs):
     s = _screen_session(b, sid)
     if not s:
         raise ValueError('no customer on this screen')
+    if not b.get('package_id') and b.get('package_ids'):
+        b['package_id'] = b['package_ids'][0]
     pkg = package_by_id(b.get('package_id'))
     if not pkg:
         raise ValueError('choose a package')
+    pkg_items = _pkg_items(b, pkg['id'])
     with _screen_lock:                    # went back after the bill: the same bill changes (17 Dec 2026)
         old = _latest_order(s['id'])
         if old and old['status'] != 'picked':
@@ -715,7 +740,7 @@ def api_screen_order(h, m, b, qs):
             ids = [r['id'] for r in q('SELECT id FROM photos WHERE session_id=? AND picked=1 AND hidden=0 ORDER BY id', (s['id'],))]
             if not ids:
                 raise ValueError('pick at least one photo')
-            return {'ok': True, 'order_id': _screen_change(sid, s, old, ids, pkg), 'changed': True}
+            return {'ok': True, 'order_id': _screen_change(sid, s, old, ids, pkg, pkg_items), 'changed': True}
     with tx() as c:                       # a double tap makes one order, not two
         old = c.execute("SELECT * FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (s['id'],)).fetchone()
         if old and old['status'] != 'picked':
@@ -723,12 +748,13 @@ def api_screen_order(h, m, b, qs):
         ids = [r['id'] for r in c.execute('SELECT id FROM photos WHERE session_id=? AND picked=1 AND hidden=0 ORDER BY id', (s['id'],)).fetchall()]
         if not ids:
             raise ValueError('pick at least one photo')
-        pr = billing.price(len(ids), pkg)
+        pr = billing.price(len(ids), pkg, items=pkg_items)
         if old:
             c.execute("DELETE FROM orders WHERE id=? AND status='picked'", (old['id'],))
-        cur = c.execute('INSERT INTO orders(session_id, station, package, photo_ids, status, subtotal, extra_count, extra_amount, discount, tax, total, created_at) '
-                        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', (s['id'], sid, json.dumps(pkg, ensure_ascii=False), json.dumps(ids), 'picked', pr['subtotal'],
-                                                            pr['extra_count'], pr['extra_amount'], pr['discount'], pr['tax'], pr['total'], now_s()))
+        cur = c.execute('INSERT INTO orders(session_id, station, package, photo_ids, status, subtotal, extra_count, extra_amount, discount, tax, total, created_at, items) '
+                        'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', (s['id'], sid, json.dumps(pkg, ensure_ascii=False), json.dumps(ids), 'picked', pr['subtotal'],
+                                                            pr['extra_count'], pr['extra_amount'], pr['discount'], pr['tax'], pr['total'], now_s(),
+                                                            json.dumps(pkg_items, ensure_ascii=False)))
         oid = cur.lastrowid
         c.execute("UPDATE sessions SET status='ordered' WHERE id=?", (s['id'],))
     event('order', f"{len(ids)} photo(s), {pkg['name']}", oid, s['id'])
@@ -776,17 +802,26 @@ def api_screen_keep(h, m, b, qs):
 
 @route('GET', '/api/screen/customers', auth=False)
 def api_screen_customers(h, m, b, qs):
-    """The Customers button on the screen: today's customers of this station who are not finished."""
+    """The Customers button on the screen (18 Dec 2026, the owner): everyone of today on this station, the ones in
+    progress first (furthest along first), the finished ones last with their bill, so a slip or bill can be printed
+    again. Customers left unfinished on an earlier day are shown too."""
     sid = _screen_station(qs)
     cam = watcher.active_session(sid)
-    rows = q("SELECT * FROM sessions WHERE (station=? AND created_at>=? AND closed_at IS NULL AND status!='closed') OR id=? ORDER BY id DESC",
-             (sid, today_s(), cam or 0))
+    rows = q("SELECT * FROM sessions WHERE station=? AND (created_at>=? OR (closed_at IS NULL AND status!='closed' AND created_at>=date(?, '-2 day'))) "
+             "OR id=? ORDER BY id DESC", (sid, today_s(), today_s(), cam or 0))
+    order = {'Photos': 1, 'Package': 2, 'Payment': 3, 'Payment, waiting for the cashier': 3, 'Thank you': 4}
     out = []
     for s in rows:
         o = _latest_order(s['id'])
         n = q1('SELECT COUNT(*) n FROM photos WHERE session_id=? AND hidden=0', (s['id'],))['n']
-        out.append({'id': s['id'], 'name': s['name'], 'phone': s['phone'] or '', 'step': _screen_step(s, o), 'photos': n,
-                    'camera': s['id'] == cam, 'at': (s['created_at'] or '')[11:16]})
+        done = bool(s['closed_at']) or s['status'] == 'closed'
+        step = 'Done' if done else _screen_step(s, o)
+        paid = bool(o and o['paid_at'])
+        out.append({'id': s['id'], 'name': s['name'], 'phone': s['phone'] or '', 'step': step, 'photos': n, 'done': done,
+                    'camera': s['id'] == cam, 'at': (s['created_at'] or '')[11:16], 'order_id': o['id'] if o else None,
+                    'bill_no': (o['bill_no'] if o else None) or '', 'slip': paid, 'bill': bool(o and o['bill_no']),
+                    '_rank': (1, -s['id']) if done else (0, -order.get(step, 0), -s['id'])})
+    out.sort(key=lambda r: r.pop('_rank'))
     return {'customers': out}
 
 
@@ -848,6 +883,9 @@ def api_screen_start(h, m, b, qs):
     """Step 1: the customer types their name and WhatsApp number; the camera's next photos are theirs."""
     if not isinstance(b, dict):
         raise ValueError('type your name and number')
+    from . import guard
+    if guard.other():
+        raise ValueError(f"this is not the main studio app: open {guard.other()['address'] or 'the app on ' + guard.other()['pc']}")
     sid = _screen_station(b)
     b = {k: ('' if b.get(k) is None else str(b.get(k))) if k in ('name', 'phone', 'email', 'id_no', 'dob') else b.get(k) for k in set(b) | {'name', 'phone', 'email', 'id_no', 'dob'}}
     name = (b.get('name') or '').strip()[:80]

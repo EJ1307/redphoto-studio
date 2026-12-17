@@ -52,17 +52,33 @@ def make(order_id):
         rows = [{'photo_id': pid, 'photo_no': None, **(q1('SELECT name, orig, thumb FROM photos WHERE id=?', (pid,)) or {})} for pid in jl(o['photo_ids'], [])]
     cell = 170
     per_row = 3
-    h = 40 + 4 * 34 + 70 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 20
+    # every package on its own line, long ones wrapped, never cut (18 Dec 2026: more than one package; the owner saw
+    # "Regular package (size:8x6)(12-pass" cut on the slip)
+    pkgs = [pkg.get('name') or ''] + [i['name'] for i in jl(o.get('items'), []) if i.get('package')]
+    fields = [('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or '')] + \
+             [('Package' if i == 0 else '', p) for i, p in enumerate(pkgs) if p]
+    probe = ImageDraw.Draw(Image.new('L', (W, 10), 255))
+
+    def wrap(text, f, width):
+        lines, cur = [], ''
+        for w in str(text).split():
+            t = (cur + ' ' + w).strip()
+            if cur and probe.textlength(t, font=f) > width:
+                lines.append(cur)
+                cur = w
+            else:
+                cur = t
+        return lines + ([cur] if cur else [])
+    laid = [(label, wrap(v, _font_for(v, 24, True), W - 24 - 150), _font_for(v, 24, True)) for label, v in fields if v]
+    h = 40 + sum(len(ls) for _, ls, _ in laid) * 34 + 70 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 20
     im = Image.new('L', (W, h), 255)
     d = ImageDraw.Draw(im)
     y = 20                       # only what the editor needs (the owner, 17 Dec 2026): no studio name, date or token
-    for label, value in (('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or ''), ('Package', pkg.get('name') or '')):
-        if value:
+    for label, ls, f in laid:
+        if label:
             d.text((24, y), label, font=_font(22), fill=0)
-            f, v = _font_for(value, 24, True), str(value)
-            while len(v) > 1 and d.textlength(v, font=f) > W - 24 - 150:     # a long name ends 24 px from the edge
-                v = v[:-1].rstrip()
-            d.text((150, y), v, font=f, fill=0)
+        for line in ls:
+            d.text((150, y), line, font=f, fill=0)
             y += 34
     y += 8
     d.line((20, y, W - 20, y), fill=0, width=2)
@@ -85,6 +101,11 @@ def make(order_id):
     out = path(o)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     im.crop((0, 0, W, y)).save(out)
+    try:                         # the screen hears at once that the slip is ready (it waited up to 20 s before)
+        from .common import bump
+        bump()
+    except Exception:
+        pass
     return out
 
 
