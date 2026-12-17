@@ -369,7 +369,8 @@ def main():
         'billing': {'prefix': 'RP', 'tax_rate': 18, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': 'teststudio@upi', 'upi_name': 'Test Studio'},
         'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': hot}],
         'money': {'on': True},                  # the money screens are tested here; off is the studio's default
-        'editing': {'ai': True, 'approve_before_print': True, 'timeout': 20},
+        'access': {'open': False},              # PINs and the admin password are tested here; the studio runs open
+        'editing': {'ai': True, 'approve_before_print': True, 'timeout': 20, 'customer_review': True},
         'printing': ({'mode': 'spooler', 'printer': 'Microsoft Print to PDF', 'print_to_file_dir': pdf_dir} if use_pdf else {'mode': 'folder'}),
         'email': {'enabled': True, 'host': '127.0.0.1', 'port': smtp_port, 'security': 'none', 'user': '', 'from_email': 'studio@test.local', 'from_name': 'Test Studio'},
         'whatsapp': {'mode': 'cloud', 'dry_run': False, 'api_base': f'http://127.0.0.1:{wa_port}/v23.0', 'phone_number_id': '123', 'template': 'photos_ready'},

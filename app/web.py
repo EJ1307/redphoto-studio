@@ -519,7 +519,8 @@ def api_screen(h, m, b, qs):
            'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev(),
            # a photos computer in the studio adds the photos and starts the customer (7 Dec 2026): the screen only picks
            'photos_pc': bool(q1("SELECT id FROM devices WHERE home='desk' LIMIT 1")),
-           'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step')}}
+           'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step')},
+           'review': bool((st.get('editing') or {}).get('customer_review'))}
     if s:
         out['session'] = {'id': s['id'], 'name': s['name'], 'token': s['token'], 'status': s['status']}
         out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
@@ -531,6 +532,9 @@ def api_screen(h, m, b, qs):
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
             from . import editors
+            from . import slip as _slip
+            out['order']['slip'] = f"/media/s/{sid}/slip?k={screen_key(sid)}&t={int(os.path.getmtime(_slip.path(o)))}" if os.path.exists(_slip.path(o)) else None
+            out['order']['nos'] = [e['photo_no'] or '' for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],))]
             busy = jobs._busy(o['id'])
             out['order']['edits'] = [{'photo_id': e['photo_id'], 'url': f"/media/s/{sid}/{e['photo_id']}/edit?k={screen_key(sid)}&v={e['version']}",
                                       'before': f"/media/s/{sid}/{e['photo_id']}/before?k={screen_key(sid)}&v={e['version']}" if os.path.exists(editors.before_path(e['preview'])) else None}
@@ -760,6 +764,33 @@ def api_screen_approve(h, m, b, qs):
         raise ValueError('nothing to check')
     jobs.approve(o['id'])
     event('approve', 'the customer said the edits look good', o['id'])
+    return {'ok': True}
+
+
+@route('GET', r'/media/s/(\d+)/slip', auth=False)
+def media_screen_slip(h, m, b, qs):
+    """The token slip of the customer on this screen (their Thank you step)."""
+    from . import slip
+    sid = int(m.group(1))
+    if not screen_key_ok(sid, (qs.get('k') or [''])[0]):
+        raise PermissionError('not this screen')
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if not o or not os.path.exists(slip.path(o)):
+        raise FileNotFoundError('no slip yet')
+    return FileResp(slip.path(o), 'image/png', cache=0)
+
+
+@route('POST', '/api/screen/slip', auth=False)
+def api_screen_slip(h, m, b, qs):
+    """Print the token slip again."""
+    from . import slip
+    sid = _screen_station(b)
+    s = _station_session(sid)
+    o = _latest_order(s['id']) if s else None
+    if not o or o['status'] in ('picked', 'billed', 'void'):
+        raise ValueError('nothing to print yet')
+    slip.print_slip(o['id'])
     return {'ok': True}
 
 
@@ -2007,12 +2038,14 @@ class Handler(BaseHTTPRequestHandler):
     def admin(self):
         """The admin portal is open on this computer (admin password given in the last half hour)."""
         if not hasattr(self, '_adm'):
-            self._adm = bool(self.staff()) and staff.admin_ok(self._cookie('sfa'), self.device())
+            self._adm = bool(self.staff()) and ((settings().get('access') or {}).get('open', True) or staff.admin_ok(self._cookie('sfa'), self.device()))
         return self._adm
 
     def staff(self):
         if not hasattr(self, '_who'):
             self._who = staff.check_cookie(self._cookie('sf'), self.device()) or staff.by_job(self.device())
+            if not self._who and (settings().get('access') or {}).get('open', True):     # no passwords (17 Dec 2026)
+                self._who = q1("SELECT * FROM staff WHERE active=1 AND roles LIKE '%owner%' ORDER BY id LIMIT 1")
         return self._who
 
     def discard_body(self):

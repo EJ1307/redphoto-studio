@@ -95,6 +95,8 @@ DEFAULTS = {
     'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': [], 'style': '', 'prefix': 'MG', 'print_by_size': {}},
     # 17 Dec 2026, the owner: payments as one switch in Settings, off and hidden by default (their own billing
     # computers take the money); on, each money part has its own switch
+    # 17 Dec 2026, the owner: "remove the entire password thingy": every screen opens with no PIN or password
+    'access': {'open': True},
     'money': {'on': False, 'prices': True, 'pay_step': True, 'cashier': True, 'report': True},
     'packages': [
         {'id': 'classic', 'name': 'Classic', 'kind': 'print', 'price': 499, 'photos': 2, 'print_size': '6x4', 'copies': 1, 'digital': True, 'extra_price': 150},

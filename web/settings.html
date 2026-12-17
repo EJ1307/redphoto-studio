@@ -21,6 +21,8 @@
   @media (max-width: 700px) { .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .savebar { position: sticky; bottom: 0; padding: 14px 0; background: linear-gradient(transparent, var(--panel) 30%); display: flex; justify-content: flex-end; gap: 10px; }
   .checks .item { cursor: default; }
+  .more { margin-top: 30px; border-top: 1px solid var(--line); padding-top: 18px; }
+  .more > summary { cursor: pointer; font-size: var(--t-md); color: var(--text-2); padding: 8px 0; }
   .fold { display: grid; grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
   .fold:first-child { border-top: 0; padding-top: 0; }
   .fold .what { color: var(--text-2); }
@@ -45,9 +47,9 @@
 <body>
 <main class="page">
   <div class="head"><div><h1>Settings</h1><p class="muted" id="home"></p></div></div>
-  <div id="conns" style="max-width:1200px"></div>
-  <div id="team" style="max-width:1200px"></div>
   <div id="form" style="max-width:1200px"></div>
+  <div id="team" style="max-width:1200px"></div>
+  <details id="more" class="more" style="max-width:1200px"><summary>More settings</summary><div id="conns"></div><div id="more2"></div><div id="team2"></div></details>
 </main>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/keys.js"></script>
@@ -93,7 +95,6 @@ function render() {
     sec('Studio', 'Shown on the customer screen and on bills.',
       h('div', { class: 'fields' }, inp('studio.name', 'Studio name'), inp('studio.phone', 'Phone'), inp('studio.email', 'Email'), inp('studio.gstin', 'GSTIN')),
       inp('studio.address', 'Address')),
-    logoSec(),
     moneySec(),
     !st.money.on ? null : sec('Billing', 'Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.',
       h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
@@ -102,23 +103,28 @@ function render() {
     sec('Packages', 'What customers choose on the screen. Photos beyond what a package includes cost the extra photo price.',
       h('div', {}, st.packages.map(pkgRow)),
       h('div', {}, h('button', { class: 'btn sm', onclick: () => { collect(); st.packages.push({ id: '', name: 'New package', kind: 'print', price: 0, photos: 1, print_size: '6x4', copies: 1, digital: true, extra_price: 0 }); render(); } }, 'Add package'))),
+    foldersSec(),
+    sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on. The token slip goes to the small receipt printer.',
+      h('div', { class: 'fields' }, inp('printing.token_printer', 'Token slip printer', 'select', { options: [['', 'None: only save the slip'], ...printers.map(p => [p.name, p.name])] })),
+      h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
+        inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
+      inp('printing.hot_folder', 'Printer hot folder'),
+      inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
+      h('div', { class: 'row wrap' }, ...st.print_sizes.slice(0, 4).map(s => h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-print', { size: s }), `Test print ${s} sent`)) }, `Test print ${s}`)))),
+    h('div', { class: 'savebar' }, h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save settings')));
+  document.getElementById('more2').replaceChildren(
+    logoSec(),
     sec('Cameras', 'One station per camera and screen. Point the camera’s tether software at the folder.',
       h('div', {}, st.stations.map((s, i) => h('div', { class: 'fields', style: { marginBottom: '10px' } },
         h('label', { class: 'f' }, h('span', {}, `Station ${s.id} name`), h('input', { type: 'text', 'data-st': 'name', 'data-i': i, value: s.name })),
         !i ? null : h('label', { class: 'f', style: { gridColumn: 'span 2' } }, h('span', {}, 'Camera folder'), h('input', { type: 'text', 'data-st': 'hot_folder', 'data-i': i, value: s.hot_folder || '' }))))),
       h('div', { class: 'row' }, h('button', { class: 'btn sm', onclick: () => { collect(); const id = Math.max(...st.stations.map(s => s.id)) + 1; st.stations.push({ id, name: `Studio ${id}`, hot_folder: st.home + `\\hotfolder\\station-${id}` }); render(); } }, 'Add station'),
         st.stations.length > 1 ? h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.stations.pop(); render(); } }, 'Remove last') : null)),
-    foldersSec(),
     moveSec(),
     sec('Editing', 'Your editors edit every photo: a paid order\u2019s photos go to the folder for photos to edit, the editor saves into the folder for finished photos, and the customer sees before and after and presses Proceed.',
+      inp('editing.customer_review', 'The customer checks the edit on the screen before it prints (off: it prints as soon as the editor saves it)', 'check'),
       h('div', { class: 'fields' }, inp('editing.file_names', 'Digital file names', 'select', { options: [['bill', 'Bill and number: RP2611-0007_01'], ['studio', 'Bill, phone, editor code: MG1126117 9876543210 sh']] }),
         inp('editing.digital_long_edge', 'Digital copies, long side (pixels)', 'number'))),
-    sec('Printing', 'Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on.',
-      h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
-        inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
-      inp('printing.hot_folder', 'Printer hot folder'),
-      inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
-      h('div', { class: 'row wrap' }, ...st.print_sizes.slice(0, 4).map(s => h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-print', { size: s }), `Test print ${s} sent`)) }, `Test print ${s}`)))),
     sec('Email', 'For Gmail: turn on 2 step verification, make an app password, and use smtp.gmail.com, port 587.',
       inp('email.enabled', 'Email the photos to customers', 'check'),
       h('div', { class: 'fields' }, inp('email.host', 'SMTP server'), inp('email.port', 'Port', 'number'), inp('email.security', 'Security', 'select', { options: [['starttls', 'STARTTLS (587)'], ['ssl', 'SSL (465)'], ['none', 'None']] }),
@@ -131,16 +137,12 @@ function render() {
         h('div', { class: 'fields' }, inp('whatsapp.phone_number_id', 'Phone number id'), inp('whatsapp.template', 'Template name'), inp('whatsapp.language', 'Template language'),
           h('label', { class: 'f' }, h('span', {}, st.secrets_set.whatsapp_token ? 'Access token (saved, type to change)' : 'Access token'), h('input', { type: 'password', id: 'whatsapp_token', autocomplete: 'new-password' }))),
         inp('whatsapp.dry_run', 'Dry run: write the messages to the outbox folder, send nothing', 'check')) : null),
-    sec('Your PIN', 'Changing it signs you out on the other computers.',
-      h('div', { class: 'fields' }, h('label', { class: 'f' }, h('span', {}, 'Current PIN'), h('input', { type: 'password', id: 'pin_old', inputmode: 'numeric' })),
-        h('label', { class: 'f' }, h('span', {}, 'New PIN (owners and managers 6 to 8 digits)'), h('input', { type: 'password', id: 'pin_new', inputmode: 'numeric' }))),
-      h('div', {}, h('button', { class: 'btn sm', onclick: () => SF.act(() => api('/api/pin', { old: pin_old.value, new: pin_new.value }), 'PIN changed') }, 'Change PIN'))),
     sec('Keeping photos', 'Photos of customers who took their order are deleted after this many days. 0 keeps them all. Bills always stay.',
       h('div', { class: 'fields' }, inp('retention_days', 'Days', 'number'))),
     sec('System check', '', h('div', { class: 'list checks', id: 'checks' })),
     supportSec(),
     h('div', { class: 'savebar' }, h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save settings')));
-  form.querySelectorAll('select[data-k="kind"], select[data-p="whatsapp.mode"], select[data-p="editing.look"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
+  document.querySelectorAll('#form select[data-k="kind"], #more2 select[data-p="whatsapp.mode"], #more2 select[data-p="editing.look"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
   checks();
 }
 
@@ -407,7 +409,7 @@ function personDialog(p, roles) {
     } }, 'Save')]);
 }
 
-const JOBS = [['screen', 'Customer screen'], ['cashier', 'Cashier'], ['desk', 'Photos (adds the photos)'], ['agent', 'Editor'], ['pickup', 'Printing and pickup'], ['', 'Admin only']];
+const JOBS = [['screen', 'Customer screen'], ['cashier', 'Cashier'], ['desk', 'Photos (adds the photos)'], ['agent', 'Editor'], ['pickup', 'Printing and pickup'], ['', 'Settings only']];
 function deviceDialog(d) {
   const body = h('div', { class: 'stack' },
     h('label', { class: 'f' }, h('span', {}, 'Name'), h('input', { type: 'text', id: 'dn2', value: d.name.startsWith('New computer') || d.name === 'Not named yet' ? '' : d.name, placeholder: 'Cashier counter, Photos desk, Customer screen' })),
@@ -422,7 +424,7 @@ async function team() {
   const box = document.getElementById('team');
   const [devs, net, link, people] = await Promise.all([api('/api/devices'), api('/api/network'), api('/api/link'), me.areas.has('staff') ? api('/api/staff') : Promise.resolve(null)]);
   const kids = [];
-  if (people) {
+  if (false && people) {               // no PINs any more (17 Dec 2026)
     kids.push(sec('Staff', 'Everyone signs in with their own PIN, so the bill, the payment and the hand over show who did them.',
       h('div', { class: 'list' }, people.staff.map(p => h('div', { class: 'item', onclick: () => personDialog(p, people.roles) },
         h('span', { class: 'avatar' }, p.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()),
@@ -443,15 +445,17 @@ async function team() {
     h('div', { class: 'row', style: { alignItems: 'flex-start', gap: '20px' } },
       h('img', { src: '/api/qr?text=' + encodeURIComponent(addr[0]), alt: 'QR code', style: { width: '132px', height: '132px', border: '1px solid var(--line)', borderRadius: '10px' } }),
       h('div', { class: 'stack' },
-        h('div', {}, 'To open Admin from another computer, type this address in Chrome or Edge:'),
+        h('div', {}, 'To open the studio from another computer, type this address in Chrome or Edge:'),
         ...addr.map((u, i) => h('div', { class: 'num', style: { fontSize: i ? 'var(--t)' : 'var(--t-lg)', fontWeight: i ? 400 : 500 } }, u, i ? h('span', { class: 'faint small' }, '  (if the name does not open)') : '')),
         h('div', { class: 'faint small' }, 'This computer must stay on while the studio is open.')))));
-  kids.push(sec('Camera on another computer', 'When the camera is plugged into another computer, run the camera link there. Every shot comes here within seconds, to the customer who was on that station when it was taken.',
+  const more = [];
+  more.push(sec('Camera on another computer', 'When the camera is plugged into another computer, run the camera link there. Every shot comes here within seconds, to the customer who was on that station when it was taken.',
     h('div', { class: 'list' }, link.stations.map(st2 => h('div', { class: 'item', style: { cursor: 'default' } },
       h('div', { class: 'grow' }, h('div', { class: 't' }, st2.name), h('div', { class: 's' }, 'Copy the file to the camera computer, double click it, and point the camera software at Pictures\\RedPhoto Camera')),
       h('button', { class: 'btn flat sm', onclick: () => SF.act(() => api('/api/link/newkey', { s: st2.id }), 'New key made. Download the camera link again for that computer.') }, 'New key'),
       h('a', { class: 'btn sm', href: st2.bat }, 'Download camera link'))))));
   box.replaceChildren(...kids);
+  document.getElementById('team2').replaceChildren(...more);
 }
 
 (async () => {

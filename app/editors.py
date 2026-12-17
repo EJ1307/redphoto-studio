@@ -303,6 +303,7 @@ def _hand_over_their_way(o, s):
               "VALUES(?,?,?,?,?,?,?,?,?,0,?,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s(), no))
     nos = [e['photo_no'] for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],)) if e['photo_no']]
     event('to edit', f"{len(nos)} photo(s) to edit: {', '.join(nos)}", o['id'])
+    _slip_once(o)
     return dest
 
 
@@ -336,6 +337,13 @@ def preset_paramount(server):
     return view()
 
 
+def _slip_once(o):
+    """The token slip for the editor, printed once per order, when its photos are in the folder for photos to edit."""
+    from . import slip
+    if not os.path.exists(slip.path(o)):
+        slip.print_slip(o['id'])
+
+
 def hand_over(o):
     """A paid order's chosen photos go to 2 To edit, each waiting for the editor's file. Safe to run again."""
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
@@ -361,6 +369,7 @@ def hand_over(o):
               "VALUES(?,?,?,?,?,?,?,?,?,0,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s()))
     with open(os.path.join(dest, 'ORDER.txt'), 'w', encoding='utf-8') as f:
         f.write(_order_note(o, s, photos))
+    _slip_once(o)
     event('to edit', f'{len(photos)} photo(s) in the to edit folder, waiting for the editor', o['id'])   # no names: the tracker sees these
     return dest
 
@@ -542,9 +551,16 @@ def scan():
             left = q("SELECT id FROM edits WHERE order_id=? AND (edited IS NULL OR edited='')", (o['id'],))
             if o['status'] == 'editing' and not left and not any(not f.done() for f in _lining.get(o['id'], [])):
                 _lining.pop(o['id'], None)
-                from .jobs import set_order
+                from .jobs import approve, set_order
                 set_order(o['id'], status='review', error=None)
-                event('edited', f'all {len(rows)} photo(s) edited: the customer can compare and press Proceed', o['id'])
+                if (settings().get('editing') or {}).get('customer_review'):
+                    event('edited', f'all {len(rows)} photo(s) edited: the customer can compare and press Proceed', o['id'])
+                else:                                   # 17 Dec 2026: the customer has left with the slip; the edit goes to print
+                    event('edited', f'all {len(rows)} photo(s) edited: to print', o['id'])
+                    try:
+                        approve(o['id'])
+                    except Exception as e:
+                        log.error('editors: bill %s could not go to print: %s', o['bill_no'] or o['id'], e)
         return took
     finally:
         _lock.release()

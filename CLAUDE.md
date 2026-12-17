@@ -268,3 +268,10 @@ screen only picks: the desk starts the customer and adds the photos. Last step: 
   portraits and groups (look.json fair_glow, glow 1.0, the level approved 30 Nov; passports none). Judge backdrop changes against the studio's
   own edits (C:\BrainNotBraining\emerald-scoring\score.py), not by eye alone.
 - Screen text: plain words, no em dashes, light DM Sans (300 to 500).
+
+The owner's flow (17 Dec 2026, evening): the customer screen is five steps, Your details, Photos (pick), Package, Payment,
+Thank you. On Thank you the token slip (app/slip.py, 80 mm, Settings, Printing, "Token slip printer") prints the
+customer, the package and each photo's number with a small picture; the customer hands it to the editor. With
+editing.customer_review off (the default) a finished edit goes to print by itself (editors.scan approves). No passwords:
+settings.access.open (default true) lets every screen open as the owner; a settings icon replaces Admin; Settings shows
+the essentials first and the rest under More settings. The self test runs with access closed and customer review on.
