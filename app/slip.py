@@ -1,7 +1,8 @@
 """The token slip (17 Dec 2026, the owner: "while thank you, there will be a small printer connected, and they will get
 a small bill or token with all the image details, and they will take that and give to the editor"). A slip 80 mm wide
-for a receipt printer: the studio, the customer's number, name and phone, the package, and each chosen photo with its
-number (MG1226781, the file name in Studio) and a small picture, so the editor knows which files to edit.
+for a receipt printer: the bill, the customer's name and phone, the package, and each chosen photo with its number
+(MG1226781, the file name in Studio) and a small picture, so the editor knows which files to edit. Nothing else (the
+owner, 17 Dec 2026: "remove the token... Bill, name, phone, package, and 2 photos to edit. That is enough.")
 
 Settings, Printing: "Token printer" (a Windows printer, or none: the slip is only saved). Every slip is saved in
 <data>\\outbox\\tokens\\<bill>.png and shown on the customer's Thank you screen."""
@@ -41,20 +42,10 @@ def make(order_id):
         rows = [{'photo_id': pid, 'photo_no': None, **(q1('SELECT name, thumb FROM photos WHERE id=?', (pid,)) or {})} for pid in jl(o['photo_ids'], [])]
     cell = 170
     per_row = 3
-    h = 470 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 110
+    h = 40 + 4 * 34 + 70 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 20
     im = Image.new('L', (W, h), 255)
     d = ImageDraw.Draw(im)
-    y = 18
-    d.text((W // 2, y), st['studio']['name'], font=_font(30, True), anchor='mt', fill=0)
-    y += 44
-    d.text((W // 2, y), now().strftime('%d %b %Y  %H:%M'), font=_font(22), anchor='mt', fill=0)
-    y += 40
-    d.line((20, y, W - 20, y), fill=0, width=2)
-    y += 16
-    d.text((W // 2, y), 'TOKEN', font=_font(24, True), anchor='mt', fill=0)
-    y += 30
-    d.text((W // 2, y), str(s.get('token') or o['id']), font=_font(96, True), anchor='mt', fill=0)
-    y += 112
+    y = 20                       # only what the editor needs (the owner, 17 Dec 2026): no studio name, date or token
     for label, value in (('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or ''), ('Package', pkg.get('name') or '')):
         if value:
             d.text((24, y), label, font=_font(22), fill=0)
@@ -77,12 +68,10 @@ def make(order_id):
             d.rectangle((x0, y0, x0 + cell, y0 + cell), outline=0)
         label = r.get('photo_no') or os.path.splitext(r.get('name') or '')[0]
         d.text((x0 + cell // 2, y0 + cell + 8), label[:16], font=_font(22, True), anchor='mt', fill=0)
-    y += ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 10
-    d.line((20, y, W - 20, y), fill=0, width=2)
-    d.text((W // 2, y + 18), 'Give this slip to the editor', font=_font(24, True), anchor='mt', fill=0)
+    y += ((len(rows) + per_row - 1) // per_row) * (cell + 56)
     out = path(o)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    im.crop((0, 0, W, y + 70)).save(out)
+    im.crop((0, 0, W, y)).save(out)
     return out
 
 
