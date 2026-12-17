@@ -1,4 +1,4 @@
-// Shared helpers for every Paramount Studios screen.
+// Shared helpers for every Paramount Photographers screen.
 const SF = (() => {
   let currency = '₹';
 
@@ -133,7 +133,7 @@ const SF = (() => {
     t.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || '') + '</svg>';
     return t.content.firstChild;
   }
-  function wordmark() { return h('span', { class: 'wordmark' }, 'Paramount', h('span', { class: 'mate' }, ' Studios')); }
+  function wordmark() { return h('img', { class: 'wordmark logo', src: '/static/img/paramount-logo-ink.png', alt: 'Paramount Photographers' }); }
 
   // the Redmate shell: sidebar on the left, the page with its header on the right
   let openOrder = null;
@@ -176,7 +176,7 @@ const SF = (() => {
                 ['give', 'Get photos', '/pickup', 'pickup', 'pickup']];
   function flowStep(active) {
     if (active === '/cashier') return new URLSearchParams(location.search).get('step') === 'pay' ? 'pay' : 'package';
-    return { '/desk': 'desk', '/agent': 'look', '/pickup': 'give' }[active] || null;
+    return { '/agent': 'look', '/pickup': 'give' }[active] || null;      // /desk is Customers now (17 Dec 2026)
   }
   async function topbar(active) {
     const me = await api('/api/me');
@@ -203,12 +203,12 @@ const SF = (() => {
     const adminBtn = h('a', { class: 'adminbtn' + (inAdmin ? ' on' : ''), href: '/admin' }, icon('lock'), h('span', {}, 'Admin'), dotN);
     let middle = flow;
     if (inAdmin) {
-      const tabs = [['/admin', 'Overview', null], ['/desk', 'Customers', 'desk'], ['/cashier', 'Payments', 'cashier'], ['/agent', 'Editing', 'agent'],
-        ['/pickup', 'Pickup', 'pickup'], ['/report', 'End of day', 'report'], ['/settings', 'Settings', 'settings'], ['/support', 'Support', null]]
-        .filter(([, , a]) => !a || areas.has(a))
-        .filter(([href]) => !(href === '/cashier' && me.money && !me.money.cashier) && !(href === '/report' && me.money && !me.money.report));      // payments off (17 Dec 2026)
+      // 17 Dec 2026, the owner: "very congested ... just one thing is enough": Customers, Total and Settings only. The other
+      // screens (Payments, Editing, Pickup, Support, the old Overview) still open by their address.
+      const tabs = [['/desk', 'Customers', 'desk'], ['/report', 'Total', 'report'], ['/settings', 'Settings', 'settings']]
+        .filter(([, , a]) => !a || areas.has(a));
       const n = { '/cashier': 'pay', '/agent': 'agent', '/pickup': 'pickup' };
-      middle = h('nav', { class: 'atabs' }, me.admin || !me.admin_door ? tabs.map(([href, label]) => h('a', { href, class: href === active ? 'on' : '' }, label,
+      middle = h('nav', { class: 'atabs' }, me.admin || !me.admin_door ? tabs.map(([href, label]) => h('a', { href, class: href === active || (href === '/desk' && active === '/photos') ? 'on' : '' }, label,
         href === '/support' ? supportN : n[href] ? (counts[n[href]] = h('span', { class: 'count hide' })) : null)) : []);
     }
     const right = inAdmin
@@ -223,10 +223,10 @@ const SF = (() => {
     if (now) page.classList.add('in-flow');
     if (inAdmin) page.classList.add('in-admin');
     const body = h('div', { class: 'page-body scroll' }, page);
-    const files = me.admin ? fileExplorer() : null;
+    const files = null;   // 17 Dec 2026, the owner: "remove these, make it simple" (the folder strip and file panel)
     document.body.prepend(h('div', { class: 'shell flowshell' }, top, files ? files.strip : null, h('div', { class: 'main' + (files ? ' withfiles' : '') }, files ? files.panel : null, body)));
     const found = FLOW.find(f => f[0] === now);
-    document.title = (found ? found[1] : active === '/settings' ? 'Settings' : active === '/support' ? 'Support' : active === '/report' ? 'End of day' : 'Admin') + ' \u00b7 Paramount Studios';
+    document.title = (found ? found[1] : { '/desk': 'Customers', '/photos': 'Add photos', '/settings': 'Settings', '/support': 'Support', '/report': 'Total' }[active] || 'Admin') + ' \u00b7 Paramount Photographers';
     const sideCounts = () => { const any = (Number(supportN.textContent) || 0) > 0 || !upd.classList.contains('hide'); dotN.classList.toggle('hide', !any); };
     me.upd = upd;
     // red numbers, and a sound when work arrives for this computer
@@ -310,14 +310,14 @@ const SF = (() => {
     const owner = areas.has('settings');
     const restart = () => act(async () => {
       await api('/api/desktop/request', { what: 'restart-update' });
-      el.replaceChildren(h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Studios closes and opens again by itself in 2 to 4 minutes.'));
+      el.replaceChildren(h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Photographers closes and opens again by itself in 2 to 4 minutes.'));
     });
     const parts = {
       ready: [h('b', {}, 'Update ready'), h('span', {}, 'Version ' + u.version + ' is downloaded.' + (owner ? '' : ' The owner or a manager can put it in.')),
         owner ? h('button', { class: 'btn primary sm', onclick: restart }, 'Restart to update') : null],
       downloading: [h('b', {}, 'Downloading an update'), h('span', {}, 'Version ' + u.version + (u.progress ? ', ' + u.progress + '%' : '') + '. Keep working.')],
       waiting: [h('b', {}, 'Update ' + u.version), h('span', {}, 'Goes in as soon as the printing in progress is done.')],
-      installing: [h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Studios closes and opens again by itself in 2 to 4 minutes.')],
+      installing: [h('b', {}, 'Updating to ' + u.version), h('span', {}, 'Paramount Photographers closes and opens again by itself in 2 to 4 minutes.')],
     }[u.state];
     el.classList.toggle('hide', !parts);
     el.classList.toggle('busy', u.state === 'installing' || u.state === 'waiting');

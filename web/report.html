@@ -2,48 +2,73 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>End of day</title>
+<title>Total</title>
 <link rel="stylesheet" href="/static/css/app.css">
 <style>
-  .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
-  .kpi { padding: 18px 20px; }
-  .kpi .v { font-size: 26px; font-weight: 400; margin-top: 6px; letter-spacing: -0.02em; }
-  @media print { .side, .mobile-bar, .noprint { display: none !important; } .shell { display: block; height: auto; } body { background: #fff; } .card { box-shadow: none; } }
+  /* 17 Dec 2026, the owner: "rename the end of the day as total ... just show how much cash it generated, how many
+     customers, how many prints". Big clear numbers, nothing else. */
+  .thead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .thead h1 { font-weight: 400; }
+  .thead .tools { display: flex; align-items: center; gap: 8px; }
+  .thead input[type=date] { width: 180px; }
+  .total { padding: 32px 36px; }
+  .big .l { font-size: var(--t-md); color: var(--text-2); }
+  .big .v { font-size: 64px; font-weight: 300; letter-spacing: -0.03em; line-height: 1.1; margin-top: 6px; }
+  .split3 { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 14px; font-size: var(--t-md); color: var(--text-2); }
+  .split3 b { font-weight: 500; color: var(--text); }
+  .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 30px; border-top: 1px solid var(--line); }
+  .counts > div { padding: 22px 0 4px; }
+  .counts > div + div { border-left: 1px solid var(--line); padding-left: 28px; }
+  .counts .l { font-size: var(--t-md); color: var(--text-2); }
+  .counts .v { font-size: 48px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; margin-top: 4px; }
+  .nomoney { font-size: var(--t-sm); color: var(--text-3); margin-top: 14px; }
+  .nomoney + .counts, .counts:first-child { margin-top: 0; border-top: 0; }
+  @media (max-width: 700px) {
+    .total { padding: 22px 20px; }
+    .big .v { font-size: 46px; }
+    .counts { grid-template-columns: minmax(0, 1fr); }
+    .counts > div + div { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); }
+    .counts .v { font-size: 38px; }
+  }
+  @media print { .topbar, .deststrip, .files, .noprint { display: none !important; } .shell { display: block; height: auto; } body { background: #fff; } .card { box-shadow: none; } }
 </style>
 </head>
 <body>
-<main class="page stack">
-  <div class="head"><div><h1>End of day</h1><p class="muted" id="day"></p></div>
-    <div class="row noprint"><input type="date" id="d" style="width:180px"><button class="btn" onclick="print()">Print</button></div></div>
-  <div class="kpis" id="kpis"></div>
-  <div class="split">
-    <div class="stack"><div class="card pad stack"><h2>By payment</h2><table class="lines" id="by"></table></div>
-      <div class="card pad stack"><h2>Taken by</h2><table class="lines" id="bystaff"></table></div></div>
-    <div class="card pad stack"><h2>Details</h2><table class="lines" id="det"></table></div>
-  </div>
+<main class="page">
+  <div class="thead"><h1 id="title">Total</h1>
+    <div class="tools noprint"><input type="date" id="d"><button class="btn" onclick="print()">Print</button></div></div>
+  <div class="card total" id="box"></div>
 </main>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/keys.js"></script>
 <script>
 const { h, api } = SF;
 const d = document.getElementById('d');
-d.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const localToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+d.value = new URLSearchParams(location.search).get('day') || localToday();
+let drawn = '';
 async function load() {
-  const r = await api('/api/report?day=' + d.value);
-  document.getElementById('day').textContent = new Date(d.value).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const k = (label, v) => h('div', { class: 'card kpi' }, h('div', { class: 'muted small' }, label), h('div', { class: 'v num' }, v));
-  document.getElementById('kpis').replaceChildren(k('Taken', SF.money(r.net)), k('Paid orders', r.orders), k('Customers', r.customers), k('Prints', Object.values(r.prints).reduce((a, b) => a + b, 0)));
-  const by = Object.entries(r.by_method);
-  document.getElementById('by').replaceChildren(...(by.length ? by.map(([m, v]) => h('tr', {}, h('td', {}, m === 'upi' ? 'UPI' : m[0].toUpperCase() + m.slice(1)), h('td', {}, SF.money(v)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No payments'), h('td'))]),
-    h('tr', { class: 'total' }, h('td', {}, 'Total'), h('td', {}, SF.money(r.net))));
-  const bs = Object.entries(r.by_staff || {});
-  document.getElementById('bystaff').replaceChildren(...(bs.length ? bs.map(([n, v]) => h('tr', {}, h('td', {}, n), h('td', {}, SF.money(v)))) : [h('tr', {}, h('td', { class: 'muted' }, 'No payments'), h('td'))]));
-  const rows = [['Sales', SF.money(r.gross)], ['Discounts given', SF.money(r.discounts)], ['Tax inside sales', SF.money(r.tax)], ['Voids', r.voids], ['Refunds', SF.money(r.refunds)],
-    ['Reprints', `${r.reprints} (${SF.money(r.reprint_amount)} charged)`], ...Object.entries(r.prints).map(([s, n]) => [`${s} prints`, n])];
-  document.getElementById('det').replaceChildren(...rows.map(([a, b]) => h('tr', {}, h('td', {}, a), h('td', {}, b))));
+  const r = await api('/api/total?day=' + d.value);
+  const key = JSON.stringify(r);
+  if (key === drawn) return;
+  drawn = key;
+  const nice = new Date(d.value + 'T12:00:00').toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  document.getElementById('title').textContent = r.day === r.today ? 'Total today' : 'Total, ' + nice;
+  const by = r.by_method || {};
+  const methods = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ...Object.keys(by).filter(k => !['cash', 'upi', 'card'].includes(k) && by[k]).map(k => [k, k === 'none' ? 'Not paid in the app' : k[0].toUpperCase() + k.slice(1)])];
+  const count = (label, v) => h('div', {}, h('div', { class: 'l' }, label), h('div', { class: 'v num' }, String(v)));
+  document.getElementById('box').replaceChildren(...[
+    r.money ? h('div', { class: 'big' }, h('div', { class: 'l' }, 'Money taken'), h('div', { class: 'v num' }, SF.money(r.net)),
+      h('div', { class: 'split3' }, methods.map(([k, label]) => h('span', {}, label + ' ', h('b', { class: 'num' }, SF.money(by[k] || 0)))))) : null,
+    r.money ? null : h('div', { class: 'nomoney' }, 'Money is not taken in this app (Settings, Payments is off), so only the counts show.'),
+    h('div', { class: 'counts' }, count('Customers', r.customers), count('Photos', r.photos), count('Prints', r.prints))].filter(Boolean));
 }
-d.addEventListener('change', load);
-(async () => { await SF.topbar('/report'); load(); })();
+d.addEventListener('change', () => {
+  const u = d.value === localToday() ? '/report' : '/report?day=' + d.value;
+  history.replaceState(null, '', u);
+  load();
+});
+(async () => { await SF.topbar('/report'); SF.watch(load); })();
 </script>
 </body>
 </html>

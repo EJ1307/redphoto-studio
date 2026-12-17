@@ -88,7 +88,7 @@ def default_shared_root():
 
 
 DEFAULTS = {
-    'studio': {'name': 'Paramount Studios', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
+    'studio': {'name': 'Paramount Photographers', 'address': '', 'phone': '', 'email': '', 'gstin': '', 'currency': '₹', 'logo_on': True},
     'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
     'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(default_shared_root(), '1 Camera', 'Studio 1')}],
     # any job can use any folder (16 Dec 2026): blank = the name in app/editors.py inside root; the camera's is the station's

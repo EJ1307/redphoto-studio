@@ -9,14 +9,28 @@
      7 Dec 2026, the owner: the customer does all five steps here; staff only confirm a cash payment. */
   body { background: var(--bg); color: var(--text); overflow-x: hidden; user-select: none; -webkit-user-select: none; font-size: 17px; }
   input { user-select: text; -webkit-user-select: text; }
-  .top2 { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) minmax(120px, 220px); align-items: center; gap: 16px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  .top2 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 16px 32px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
   .top2 .studio { font-weight: 500; font-size: 17px; display: flex; align-items: center; gap: 12px; min-width: 0; }
+  /* 17 Dec 2026, the owner: the logo top left, and a Customers button beside it to switch between customers */
+  .top2 .logo { height: 30px; width: auto; display: block; flex: none; }
+  .cbtn { height: 48px; padding: 0 16px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font-size: 16px; cursor: pointer; white-space: nowrap; flex: none; }
+  .cbtn:hover { background: var(--hover); }
+  .flow .st.go { cursor: pointer; }
+  .flow .st:not(.go):hover .dot { border-color: var(--line-2); color: var(--text-2); }
+  .flow .st.on:hover .dot { border-color: var(--brand); color: #fff; }
+  .flow .st.done:hover .dot { border-color: var(--s-posted); }
+  .clist { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; }
+  .crow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; padding: 14px 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; font-size: 16px; }
+  .crow:hover { background: var(--hover); }
+  .crow.on { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+  .crow .nm { font-size: 19px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .st2 { justify-self: end; font-size: 16px; }
+  .crow .sub { color: var(--text-3); font-size: 14px; grid-column: 1 / -1; }
+  .camhint { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 18px; background: var(--brand-soft); margin-bottom: 18px; font-size: 17px; flex-wrap: wrap; }
   .snav { display: flex; gap: 4px; flex: none; }
   .sarrow { width: 48px; height: 48px; border: 1px solid var(--line-2); background: var(--panel); color: var(--text); font-size: 28px; line-height: 1; cursor: pointer; }
   .sarrow[disabled] { opacity: .3; cursor: default; }
   .top2 .end { justify-self: end; display: flex; align-items: center; gap: 12px; }
-  .top2 .tok { color: var(--text-3); font-size: 15px; white-space: nowrap; }
-  .top2 .tok b { color: var(--text); font-size: 24px; font-weight: 500; margin-left: 6px; }
   .flow .st { cursor: default; }
   .flow .st.done .dot { background: var(--s-posted); border-color: var(--s-posted); color: #fff; }
   .flow .st.done .dot::before { content: ''; width: 14px; height: 8px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: translateY(-2px) rotate(-45deg); }
@@ -62,6 +76,13 @@
   .start h1 { text-align: center; margin-bottom: 10px; }
   .start input { height: 62px; font-size: 21px; padding: 0 18px; border-radius: 12px; }
   .start .sbtn { width: 100%; margin-top: 8px; }
+  .dobrow { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; height: 62px; padding: 0 0 0 18px; border: 1px solid var(--line-2); background: var(--panel); cursor: pointer; }
+  .dobrow span { color: var(--text-3); font-size: 19px; white-space: nowrap; }
+  .start .dobrow input.dob { height: 60px; border: 0; padding: 0 18px 0 0; text-align: right; background: transparent; font: inherit; font-size: 21px; color: var(--text); min-width: 0; cursor: pointer; }
+  .start .dobrow input.dob:focus { outline: none; box-shadow: none; }
+  .dobrow:focus-within { border-color: var(--brand); }
+  html.keys-on .dobrow { height: 52px; }
+  html.keys-on .start .dobrow input.dob { height: 50px; font-size: 19px; }
   /* the touch keyboard open (17 Dec 2026): five boxes and Start stay above it on a 1080 high screen */
   html.keys-on .start input { height: 52px; font-size: 19px; }
   html.keys-on .start .sbtn { height: 52px; }
@@ -133,7 +154,10 @@
   .consent { color: var(--text-3); font-size: 14px; margin-top: 20px; }
   .look { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
   .look .tile { cursor: default; }
-  @media (max-width: 760px) { .top2 { padding: 12px 14px; grid-template-columns: auto minmax(0, 1fr) auto; } .top2 .studio { display: none; } .wrap { padding: 20px 16px 140px; } .hello h1 { font-size: 26px; } .center h1 { font-size: 34px; } }
+  @media (max-width: 1440px) { .top2 { padding: 14px 20px; gap: 12px; } .top2 .logo { height: 24px; } }
+  @media (max-width: 1280px) { .flow .st { width: auto; min-width: 72px; padding: 0 2px; } .flow .ln { min-width: 12px; } .flow .lbl { font-size: 13px; } }
+  @media (max-width: 1100px) { .top2 .logo { height: 20px; } .sarrow { width: 44px; height: 44px; } .cbtn { height: 44px; padding: 0 12px; } }
+  @media (max-width: 760px) { .top2 { padding: 12px 14px; grid-template-columns: auto minmax(0, 1fr) auto; } .top2 .logo { display: none; } .wrap { padding: 20px 16px 140px; } .hello h1 { font-size: 26px; } .center h1 { font-size: 34px; } }
 </style>
 </head>
 <body>
@@ -146,7 +170,21 @@
 const { h } = SF;
 const Q = new URLSearchParams(location.search), S = Q.get('s') || '1', K = Q.get('k') || '';
 let pkGroup = '';
-let state = null, view = 'photos', chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
+// want: a step the customer moved back to by hand (2 Photos, 3 Package); 0 = the step the order is at
+let state = null, want = 0, chosen = null, viewerAt = -1, lastJson = '', getting = null, uploading = null;
+// 17 Dec 2026, the owner: three monitors can each work their own customer. C is this screen's customer (a session id,
+// 'new' for Welcome, '' to follow the station's customer on the camera), kept in the address and for this tab.
+const CKEY = 'screen-c-' + S;
+let C = Q.get('c') || (() => { try { return sessionStorage.getItem(CKEY) || ''; } catch (e) { return ''; } })();
+function setC(v) {
+  C = v ? String(v) : '';
+  try { const u = new URL(location.href); if (C) u.searchParams.set('c', C); else u.searchParams.delete('c'); history.replaceState(null, '', u); } catch (e) { }
+  try { if (C) sessionStorage.setItem(CKEY, C); else sessionStorage.removeItem(CKEY); } catch (e) { }
+}
+setC(C);
+// what every action names: the customer on this screen now (never whoever the camera moved to since)
+const cur = () => (state && state.session ? String(state.session.id) : (C === 'new' ? 'new' : C));
+const cq = () => '&c=' + encodeURIComponent(cur());
 const shown = new Set();
 const app = document.getElementById('app');
 // 17 Dec 2026, the owner's five steps: details, the photos (pick), the package, payment, thank you (the token slip)
@@ -155,7 +193,8 @@ const payOn = () => !!(state && state.money && state.money.pay_step), pricesOn =
 
 async function load() {
   let next;
-  try { next = await fetch('/api/screen?s=' + S + '&k=' + encodeURIComponent(K)).then(r => r.json()); } catch (e) { return; }
+  try { next = await fetch('/api/screen?s=' + S + '&k=' + encodeURIComponent(K) + '&c=' + encodeURIComponent(C)).then(r => r.json()); } catch (e) { return; }
+  if (next.c_gone) setC('');                   // that customer was finished on another screen
   const j = JSON.stringify(Object.assign({}, next, { rev: 0 }));
   if (j === lastJson) return;
   lastJson = j;
@@ -167,7 +206,7 @@ async function load() {
 }
 
 async function post(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s: S, k: K }, body)) });
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ s: S, k: K, c: cur() }, body)) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { SF.toast(d.error || 'Something went wrong', true); throw new Error(d.error); }
   return d;
@@ -181,37 +220,99 @@ async function togglePick(p) {
   try { await post('/api/screen/pick', { photo_id: p.id, picked: p.picked }); } catch (e) { p.picked = !p.picked; render(); }
 }
 
+// 17 Dec 2026, the owner: "after a thing is done, I want to go back to photos to select one more ... make it very
+// flexible". far is the step the order is at; the customer can go back to Photos and Package from any step while the
+// photos are not printing yet, and choosing the package again changes the same bill (paid: only the extra is paid).
+function far() {
+  const o = state.order;
+  if (!o || o.status === 'picked') return 2;
+  return o.status === 'billed' ? 4 : 5;
+}
+const changeable = () => !state.order || state.order.status === 'picked' || !!state.order.changeable;
+const changing = () => !!(state.order && state.order.status !== 'picked');      // back from Payment or Thank you
 function stepNow() {
-  const s = state.session, o = state.order;
-  if (!s) return 1;
-  if (!o || o.status === 'picked') return view === 'packages' ? 3 : 2;
-  if (o.status === 'billed') return 4;
-  return 5;
+  if (!state.session) return 1;
+  const f = far();
+  if ((want === 2 || want === 3) && changeable() && (want < f || (want === 3 && picked().length))) return want;
+  return f;
+}
+function goStep(n) {
+  if (n === 2 || n === 3) { if (n === 3) chosen = (state.order && state.order.package_id) || chosen; want = n; viewerAt = -1; return render(); }
+  keepOrder();
+}
+async function keepOrder() {                       // forward again without a change: the order stays as it was
+  want = 0;
+  if (changing()) { try { await post('/api/screen/keep', {}); } catch (e) { } }
+  await refresh();
 }
 
 function render() {
   const now = stepNow();
+  if (now !== 5) { clearTimeout(thanksTimer); thanksFor = null; }
   // somebody is typing their name: only the top is drawn again, taking the boxes out and back would stop the typing
   const typing = !state.session && welcomeEl && app.contains(welcomeEl);
   if (typing) app.querySelectorAll('.top2').forEach(t => t.remove()); else renderBody(now);
   const flow = h('div', { class: 'flow' });
   // payments off (17 Dec 2026): no Pay step, so four steps
   const STEPS = payOn() ? STEPS5 : STEPS5.filter(s => s !== 'Payment'), shownNow = payOn() || now < 4 ? now : now - 1, last = STEPS.length;
+  const f = state.session ? far() : 1;
+  // which steps can be touched: Photos and Package while the photos can change, Payment or Thank you to go on as it was
+  const canGo = n => !!state.session && n !== now && (
+    (n === 2 && changeable()) || (n === 3 && changeable() && picked().length > 0) || (n >= 4 && n === f && now < f));
   STEPS.forEach((label, i) => {
+    const n = payOn() || i < 3 ? i + 1 : i + 2;              // the real step number (Payment hidden when payments are off)
     if (i) flow.append(h('i', { class: 'ln' + (i < shownNow - 1 ? ' done' : '') }));
     const done = i + 1 < shownNow || (shownNow === last && i === last - 1);
-    flow.append(h('span', { class: 'st' + (i + 1 === shownNow && !done ? ' on' : '') + (done ? ' done' : '') }, h('span', { class: 'dot' }, done ? '' : String(i + 1)), h('span', { class: 'lbl' }, label)));
+    const go = canGo(n);
+    flow.append(h('span', { class: 'st' + (i + 1 === shownNow && !done ? ' on' : '') + (done ? ' done' : '') + (go ? ' go' : ''), role: go ? 'button' : null, onclick: go ? () => goStep(n) : null },
+      h('span', { class: 'dot' }, done ? '' : String(i + 1)), h('span', { class: 'lbl' }, label)));
   });
   // 17 Dec 2026: back and forth on the touch screen (a full screen browser has no back button): back is the step before
-  // when it can be changed (photos <- frame <- pay), forth is the page's own main button
-  const canBack = now === 3 || (now === 4 && state.order && state.order.status === 'billed');
-  const goBack = async () => { if (now === 3) { view = 'photos'; render(); } else if (now === 4) { await post('/api/screen/back', {}); view = 'packages'; await refresh(); } };
+  // while the photos can change (Photos <- Package <- Payment or Thank you), forth is the page's own main button
+  const canBack = !!state.session && changeable() && now >= 3;
+  const goBack = () => goStep(now === 3 ? 2 : 3);
   const main = () => [...document.querySelectorAll('.bar .sbtn, .cmp .foot .sbtn')].filter(b => !b.disabled && !b.classList.contains('ghost')).pop();
   const arrows = h('span', { class: 'snav' }, h('button', { class: 'sarrow', 'aria-label': 'Back', disabled: canBack ? null : true, onclick: goBack }, '\u2039'),
     h('button', { class: 'sarrow', 'aria-label': 'Forward', onclick: () => { const b = main(); if (b) b.click(); } }, '\u203a'));
-  app.prepend(h('div', { class: 'top2' }, h('span', { class: 'studio' }, arrows, h('span', {}, state.studio)), flow,
-    h('div', { class: 'end' }, state.session ? h('span', { class: 'tok' }, 'No.', h('b', { class: 'num' }, state.session.token)) : null,
-      h('a', { class: 'gearbtn', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, SF.icon('settings')))));
+  app.prepend(h('div', { class: 'top2' }, h('span', { class: 'studio' },
+      h('img', { class: 'logo', src: '/static/img/paramount-logo-ink.png', alt: state.studio }), arrows,
+      h('button', { class: 'cbtn', onclick: customersDialog }, 'Customers')), flow,
+    h('div', { class: 'end' }, h('a', { class: 'gearbtn', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, SF.icon('settings')))));
+}
+
+// ---------------------------------------------------------------- Customers: switch, or a new one
+// 17 Dec 2026, the owner: "one is midway, his payment is not working, I can do another customer, and when the payment is
+// complete I can come back". The list is today's customers on this station who are not finished.
+async function customersDialog() {
+  let list = [];
+  try { list = (await fetch(`/api/screen/customers?s=${S}&k=${encodeURIComponent(K)}`).then(r => r.json())).customers || []; } catch (e) { }
+  const here = state.session ? state.session.id : null;
+  let closeIt = () => { };
+  const ends = p => { const d = String(p || '').replace(/\D/g, ''); return d ? `phone ending ${d.slice(-4)}` : ''; };
+  const body = h('div', { class: 'clist' }, list.length
+    ? list.map(c => h('button', { class: 'crow' + (c.id === here ? ' on' : ''), onclick: async () => { closeIt(); await switchTo(c.id); } },
+        h('span', { class: 'nm' }, c.name), h('span', { class: 'st2' }, c.step),
+        h('span', { class: 'sub' }, [ends(c.phone), `${c.photos} photo${c.photos === 1 ? '' : 's'}`, c.at ? `came at ${c.at}` : '',
+          c.id === here ? 'on this screen' : '', c.camera ? 'camera photos go here' : ''].filter(Boolean).join(' \u00b7 '))))
+    : h('p', { class: 'muted', style: { margin: 0 } }, 'No customers waiting today'));
+  SF.dialog('Customers', body, close => { closeIt = close; return [
+    h('button', { class: 'btn', onclick: close }, 'Close'),
+    h('button', { class: 'btn primary', onclick: () => { close(); newCustomer(); } }, 'New customer')]; });
+}
+async function switchTo(id) {
+  try { await post('/api/screen/switch', { to: id }); } catch (e) { return; }
+  setC(id); want = 0; viewerAt = -1; cmpAt = 0; cmpFull = ''; welcomeEl = null;
+  await refresh();
+}
+async function newCustomer() {                       // Welcome; the customer in progress stays in the list
+  setC('new'); want = 0; viewerAt = -1; welcomeEl = null;
+  await refresh();
+}
+async function finish() {                            // Done: this customer is finished, the screen is free again
+  const was = state.session ? state.session.id : null;
+  await post('/api/screen/done', {});
+  setC(state.camera && state.camera !== was ? 'new' : ''); want = 0;
+  await refresh();
 }
 
 function renderBody(now) {
@@ -220,6 +321,7 @@ function renderBody(now) {
   if (now === 2) { app.replaceChildren(gallery()); state.photos.forEach(p => shown.add(p.id)); if (viewerAt >= 0) app.append(viewer()); return; }
   if (now === 3) return app.replaceChildren(packages());
   if (now === 4) return app.replaceChildren(pay(o));
+  if (!o) return app.replaceChildren(gallery());
   if (state.review && ['paid', 'editing', 'review'].includes(o.status)) return app.replaceChildren(look(o));   // the customer checks the edit (Settings)
   return app.replaceChildren(state.review ? ready(o) : thanks(o));
 }
@@ -232,16 +334,21 @@ function welcome() {
   const phone = h('input', { type: 'tel', placeholder: 'WhatsApp number', autocomplete: 'off', inputmode: 'tel' });
   const email = h('input', { type: 'email', placeholder: 'Email (optional)', autocomplete: 'off', inputmode: 'email' });
   const idno = h('input', { type: 'text', placeholder: 'ID number (optional)', autocomplete: 'off' });
-  const dob = h('input', { type: 'text', placeholder: 'Date of birth, like 17121990 (optional)', autocomplete: 'off', inputmode: 'numeric' });
+  // 17 Dec 2026, the owner: the date of birth from a calendar; sent as ddmmyyyy (17121990), as the studio's file names use it
+  const today = new Date(), iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const dob = h('input', { type: 'date', min: '1901-01-01', max: iso(today), 'aria-label': 'Date of birth (optional)', class: 'dob' });
+  dob.addEventListener('click', () => { try { dob.showPicker(); } catch (e) { } });
+  const dobVal = () => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob.value || ''); return m ? m[3] + m[2] + m[1] : ''; };
+  const dobRow = h('label', { class: 'dobrow' }, h('span', {}, 'Date of birth (optional)'), dob);
   const err = h('div', { class: 'err' });
   const go = async () => {
     err.textContent = '';
-    try { await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value, id_no: idno.value, dob: dob.value }); view = 'photos'; welcomeEl = null; await refresh(); }
+    try { const r = await post('/api/screen/start', { name: name.value, phone: phone.value, email: email.value, id_no: idno.value, dob: dobVal() }); setC(r.id); want = 0; welcomeEl = null; await refresh(); }
     catch (e) { err.textContent = e.message; }
   };
   idno.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
   setTimeout(() => name.focus(), 50);
-  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, `Welcome to ${state.studio}`), name, phone, dob, email, idno, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
+  welcomeEl = h('div', { class: 'center' }, h('div', { class: 'start' }, h('h1', {}, `Welcome to ${state.studio}`), name, phone, dobRow, email, idno, err, h('button', { class: 'sbtn', onclick: go }, 'Start')));
   return welcomeEl;
 }
 
@@ -258,18 +365,26 @@ function gallery() {
     : h('div', { class: 'empty2' }, 'Your photos come here', h('div', { class: 'row2', style: { marginTop: 0 } }, addBtn('sbtn sm'), linkBtn()));
   return h('div', {},
     h('div', { class: 'wrap' },
-      h('div', { class: 'hello' }, h('h1', {}, `Hi ${s.name}, pick your photos`), state.photos.length && !state.photos_pc ? h('div', { class: 'row', style: { gap: '10px' } }, addBtn(), linkBtn()) : null),
-      progress(), grid),
+      h('div', { class: 'hello' }, h('h1', {}, changing() ? `${s.name}, pick more or fewer photos` : `Hi ${s.name}, pick your photos`), state.photos.length && !state.photos_pc ? h('div', { class: 'row', style: { gap: '10px' } }, addBtn(), linkBtn()) : null),
+      camHint(), progress(), grid),
     h('div', { class: 'bar' },
       h('div', { class: 'row', style: { gap: '18px' } }, h('div', { class: 'n num' }, n, h('span', {}, n === 1 ? ' photo picked' : ' photos picked')),
-        h('button', { class: 'btn flat', onclick: startOver }, 'Start over')),
-      h('button', { class: 'sbtn', disabled: n ? null : true, onclick: () => { view = 'packages'; chosen = null; render(); } }, 'Next')));
+        changing() ? h('button', { class: 'btn flat', onclick: keepOrder }, 'Keep my order as it was') : h('button', { class: 'btn flat', onclick: startOver }, 'Start over')),
+      h('button', { class: 'sbtn', disabled: n ? null : true, onclick: () => goStep(3) }, 'Next')));
+}
+
+// the camera's new photos go to one customer per station: say so when that is not the one on this screen
+function camHint() {
+  const s = state.session;
+  if (!s || state.camera === s.id || state.photos_pc) return null;
+  return h('div', { class: 'camhint' }, h('span', {}, 'New camera photos are going to another customer.'),
+    h('button', { class: 'sbtn ghost sm', onclick: () => switchTo(s.id) }, `Send them to ${s.name}`));
 }
 
 async function startOver() {
   SF.dialog('Start over?', h('p', { class: 'muted', style: { margin: 0 } }, 'The screen goes back to Welcome.'), close => [
     h('button', { class: 'btn', onclick: close }, 'Cancel'),
-    h('button', { class: 'btn primary', onclick: async () => { close(); await post('/api/screen/done', {}); view = 'photos'; await refresh(); } }, 'Start over')]);
+    h('button', { class: 'btn primary', onclick: async () => { close(); await finish(); } }, 'Start over')]);
 }
 
 function progress() {
@@ -290,7 +405,7 @@ async function uploadFiles(files) {
   let added = 0, bad = 0;
   for (const f of list) {
     try {
-      const r = await fetch('/api/screen/upload', { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Station': S, 'X-Screen-Key': K, 'X-File-Name': encodeURIComponent(f.name) } });
+      const r = await fetch('/api/screen/upload', { method: 'POST', body: f, headers: { 'Content-Type': 'application/octet-stream', 'X-Station': S, 'X-Screen-Key': K, 'X-Customer': cur(), 'X-File-Name': encodeURIComponent(f.name) } });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { bad++; SF.toast(`${f.name}: ${d.error || 'not added'}`, true); } else if (!d.duplicate) added++;
     } catch (e) { bad++; }
@@ -363,31 +478,40 @@ function packages() {
       h('div', { class: 'ex' }, pricesOn() && pr.extra ? `includes ${pr.extra} extra photo${pr.extra > 1 ? 's' : ''} at ${SF.money(pk.extra_price)}` : ''));
   });
   const pk = state.packages.find(p => p.id === chosen);
+  const o = state.order, paidBefore = o && o.paid_amount > 0 ? o.paid_amount : 0;
+  const nextLabel = () => {
+    if (!pk || !pricesOn()) return 'Next';
+    const t = priceFor(pk, n).total;
+    if (!paidBefore) return `Next \u00b7 ${SF.money(t)}`;
+    return t > paidBefore ? `Next \u00b7 ${SF.money(t - paidBefore)} more` : 'Next';
+  };
   return h('div', {},
     h('div', { class: 'wrap pkpage' },
       h('div', { class: 'hello' }, h('h1', {}, 'Choose a package'), h('div', { class: 'picks' }, picked().slice(0, 8).map(p => h('img', { src: p.thumb, alt: '' })))),
       tabs, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
       state.consent ? h('div', { class: 'consent' }, state.consent) : null),
     h('div', { class: 'bar' },
-      h('button', { class: 'sbtn ghost', onclick: () => { view = 'photos'; render(); } }, 'Back'),
-      h('button', { class: 'sbtn', disabled: pk ? null : true, onclick: async () => { await post('/api/screen/order', { package_id: chosen }); view = 'photos'; await refresh(); } },
-        pk && pricesOn() ? `Next · ${SF.money(priceFor(pk, n).total)}` : 'Next')));
+      h('button', { class: 'sbtn ghost', onclick: () => goStep(2) }, 'Back'),
+      h('button', { class: 'sbtn', disabled: pk ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_id: chosen }); want = 0; } catch (e) { } await refresh(); } },
+        nextLabel())));
 }
 
 // ---------------------------------------------------------------- step 3
+const dueOf = o => (o.paid_amount > 0 ? o.due : o.total);       // changed after payment: only the extra
 function pay(o) {
+  const extra = o.paid_amount > 0;
   if (o.claim) return h('div', { class: 'center' }, h('div', {},          // the cashier's computer confirms the money
     h('h1', {}, 'Thank you'),
-    h('div', { class: 'big num' }, SF.money(o.total)),
+    h('div', { class: 'big num' }, SF.money(dueOf(o))),
     h('p', {}, `Paid by ${o.claim === 'upi' ? 'UPI' : o.claim[0].toUpperCase() + o.claim.slice(1)}. The cashier is checking it; your photos start as soon as they confirm.`),
     h('div', { class: 'waiting' }, h('i'), h('i'), h('i'))));
   return h('div', { class: 'center' }, h('div', {},
-    h('h1', {}, 'Pay'),
-    h('div', { class: 'big num' }, SF.money(o.total)),
-    h('p', {}, `${o.n} photo${o.n === 1 ? '' : 's'} · ${o.package}`),
-    o.upi ? h('div', { class: 'qr' }, h('img', { src: `/api/screen/upi.png?s=${S}&k=${encodeURIComponent(K)}&b=${o.bill_no}`, alt: 'UPI code' })) : null,
+    h('h1', {}, extra ? 'Pay the extra' : 'Pay'),
+    h('div', { class: 'big num' }, SF.money(dueOf(o))),
+    h('p', {}, `${o.n} photo${o.n === 1 ? '' : 's'} \u00b7 ${o.package}` + (extra ? ` \u00b7 ${SF.money(o.total)} in all, ${SF.money(o.paid_amount)} already paid` : '')),
+    o.upi ? h('div', { class: 'qr' }, h('img', { src: `/api/screen/upi.png?s=${S}&k=${encodeURIComponent(K)}${cq()}&b=${o.bill_no}&t=${o.total}`, alt: 'UPI code' })) : null,
     h('div', { class: 'row2' },
-      h('button', { class: 'sbtn ghost', onclick: async () => { await post('/api/screen/back', {}); view = 'packages'; await refresh(); } }, 'Change'),
+      h('button', { class: 'sbtn ghost', onclick: () => goStep(3) }, 'Change'),
       h('button', { class: 'sbtn', onclick: () => paidDialog(o) }, 'Paid'))));
 }
 function paidDialog(o) {
@@ -401,7 +525,7 @@ function paidDialog(o) {
     try { await post('/api/screen/paid', { method }); close(); await refresh(); }
     catch (e) { err.textContent = e.message; }
   };
-  SF.dialog(`Paid ${SF.money(o.total)}`, h('div', { class: 'stack' }, h('p', { class: 'muted', style: { margin: 0 } }, 'How did you pay?'), seg, err), close => {
+  SF.dialog(`Paid ${SF.money(dueOf(o))}`, h('div', { class: 'stack' }, h('p', { class: 'muted', style: { margin: 0 } }, 'How did you pay?'), seg, err), close => {
     return [h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: () => go(close) }, 'Confirm')];
   });
 }
@@ -483,7 +607,7 @@ let thanksFor = null, thanksTimer = null;
 function thanks(o) {
   if (thanksFor !== o.id) {                      // back to Welcome by itself after a minute
     thanksFor = o.id; clearTimeout(thanksTimer);
-    thanksTimer = setTimeout(async () => { if (state.order && state.order.id === o.id) { await post('/api/screen/done', {}).catch(() => { }); view = 'photos'; await refresh(); } }, 60000);
+    thanksTimer = setTimeout(async () => { if (state.order && state.order.id === o.id && stepNow() === 5) { await finish().catch(() => { }); } }, 60000);
   }
   const nos = (o.nos || []).filter(Boolean);
   return h('div', { class: 'thanks' },
@@ -492,9 +616,10 @@ function thanks(o) {
       h('p', {}, 'Take your slip to the editor. Your photos are ready to edit.'),
       nos.length ? h('div', { class: 'nos' }, nos.map(n => h('span', {}, n))) : h('div', { class: 'nos muted' }, 'Getting your photos ready\u2026'),
       h('div', { class: 'row2', style: { justifyContent: 'flex-start' } },
+        o.changeable ? h('button', { class: 'sbtn ghost', onclick: () => { clearTimeout(thanksTimer); goStep(2); } }, 'Add or change photos') : null,
         h('button', { class: 'sbtn ghost', onclick: async () => { try { await post('/api/screen/slip', {}); SF.toast('Printing the slip'); } catch (e) { } } }, 'Print the slip again'),
-        h('button', { class: 'sbtn', onclick: async () => { clearTimeout(thanksTimer); await post('/api/screen/done', {}); view = 'photos'; await refresh(); } }, 'Done'))),
-    o.slip ? h('img', { class: 'slipimg', src: o.slip, alt: 'Token slip' }) : null);
+        h('button', { class: 'sbtn', onclick: async () => { clearTimeout(thanksTimer); await finish(); } }, 'Done'))),
+    o.slip ? h('img', { class: 'slipimg', src: o.slip, alt: 'Your slip' }) : null);
 }
 
 function ready(o) {
@@ -507,7 +632,7 @@ function ready(o) {
       h('button', { class: 'sbtn ghost', onclick: () => SF.dialog('Print your photos?', h('p', { class: 'muted', style: { margin: 0 } }, `All ${o.n} photo${o.n === 1 ? '' : 's'} go to the studio's printer.`), close => [
         h('button', { class: 'btn', onclick: close }, 'Cancel'),
         h('button', { class: 'btn primary', onclick: async () => { close(); try { await post('/api/screen/print', {}); SF.toast('Printing'); } catch (e) { } } }, 'Print')]) }, 'Print'),
-      h('button', { class: 'sbtn', onclick: async () => { await post('/api/screen/done', {}); view = 'photos'; await refresh(); } }, 'Done'))));
+      h('button', { class: 'sbtn', onclick: () => finish() }, 'Done'))));
 }
 
 // Download all: fetched in the background, so the screen never leaves this page (a failed download used to leave it
@@ -516,7 +641,7 @@ async function downloadAll(btn) {
   const was = btn.textContent;
   btn.disabled = true; btn.textContent = 'Getting your photos…';
   try {
-    const r = await fetch(`/api/screen/download?s=${S}&k=${encodeURIComponent(K)}`);
+    const r = await fetch(`/api/screen/download?s=${S}&k=${encodeURIComponent(K)}${cq()}`);
     if (!r.ok) { const d = await r.json().catch(() => ({})); throw new Error(d.error || 'the photos could not be saved'); }
     const name = ((r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/) || [])[1] || 'photos.zip';
     const url = URL.createObjectURL(await r.blob());
@@ -531,7 +656,7 @@ async function downloadAll(btn) {
 // ---------------------------------------------------------------- drag and drop, keys, refresh
 let depth = 0;
 const drop = document.getElementById('drop');
-const canDrop = () => state && state.session && stepNow() === 1 && !state.photos_pc;
+const canDrop = () => state && state.session && stepNow() === 2 && !state.photos_pc;
 window.addEventListener('dragenter', e => { if (![...(e.dataTransfer.types || [])].includes('Files') || !canDrop()) return; e.preventDefault(); depth++; drop.classList.add('on'); });
 window.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
 window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) drop.classList.remove('on'); });
@@ -545,7 +670,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { viewerAt = (viewerAt - 1 + state.photos.length) % state.photos.length; render(); }
 });
 let lastSession = null;
-SF.watch(async () => { await load(); if (state && state.session && state.session.id !== lastSession) { lastSession = state.session.id; view = 'photos'; viewerAt = -1; cmpAt = 0; cmpFull = ''; render(); } });
+SF.watch(async () => { await load(); if (state && state.session && state.session.id !== lastSession) { lastSession = state.session.id; want = 0; viewerAt = -1; cmpAt = 0; cmpFull = ''; render(); } });
 </script>
 </body>
 </html>

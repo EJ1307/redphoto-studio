@@ -27,7 +27,7 @@ from .common import (BACKUP_DIR, HOME, LOG_DIR, PASSPORT_SPECS, PRINT_SIZES, WEB
 
 PAGES = {'/': 'home.html', '/screen': 'screen.html', '/desk': 'desk.html', '/cashier': 'cashier.html', '/agent': 'editing.html',
          '/pickup': 'pickup.html', '/settings': 'settings.html', '/login': 'login.html', '/report': 'report.html',
-         '/support': 'support.html', '/admin': 'admin.html'}
+         '/support': 'support.html', '/admin': 'admin.html', '/photos': 'photos.html'}
 ADMIN_PAGES = {'/settings', '/report', '/support'}      # the admin portal: open only after the admin password
 OPEN_PAGES = {'/screen', '/login', '/admin'}
 ROUTES = []
@@ -36,7 +36,7 @@ WATCHER = None          # set by server.py, for the health page
 
 
 PAGE_AREAS = {'/': 'today', '/desk': 'desk', '/cashier': 'cashier', '/agent': 'agent', '/pickup': 'pickup',
-              '/settings': 'settings', '/report': 'report'}
+              '/settings': 'settings', '/report': 'report', '/photos': 'desk'}
 UPLOAD_MAX = 250 * 1024 * 1024
 
 
@@ -504,6 +504,50 @@ def _station_session(sid):
     return q1('SELECT * FROM sessions WHERE id=?', (r['active_session'],)) if r and r['active_session'] else None
 
 
+# 17 Dec 2026, the owner: three monitors in front, each can work its own customer, and a customer whose payment is stuck
+# waits while the next one goes ahead. A screen names its customer with c (a session id, or 'new' for Welcome); without
+# it the screen shows the station's active customer (the one the camera's shots go to). A screen reaches only the
+# customers of its own station that are not finished (Done sets closed_at), and the active one.
+SCREEN_CHANGEABLE = ('picked', 'billed', 'paid', 'editing', 'review')     # photos and package can still change
+
+
+def _screen_reach(sid, session_id):
+    s = q1('SELECT * FROM sessions WHERE id=?', (session_id,)) if session_id else None
+    if not s:
+        return None
+    if s['id'] == watcher.active_session(sid):
+        return s
+    if int(s['station'] or 0) == int(sid) and not s['closed_at'] and s['status'] != 'closed':
+        return s
+    return None
+
+
+def _screen_c(src):
+    v = src.get('c') if src else None
+    v = (v[0] if v else '') if isinstance(v, list) else (v if v is not None else '')
+    return str(v).strip()
+
+
+def _screen_session(src, sid):
+    """The customer this screen works on: its own c when still open, else the station's active customer."""
+    c = _screen_c(src)
+    if c == 'new':
+        return None
+    if c.isdigit():
+        s = _screen_reach(sid, int(c))
+        if s:
+            return s
+    return _station_session(sid)
+
+
+def _screen_step(s, o):
+    if not o or o['status'] == 'picked':
+        return 'Photos' if not o else 'Package'
+    if o['status'] == 'billed':
+        return 'Payment, waiting for the cashier' if o['pay_claim'] else 'Payment'
+    return 'Thank you'
+
+
 def _latest_order(session_id):
     return q1("SELECT * FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (session_id,))
 
@@ -515,8 +559,10 @@ def api_screen(h, m, b, qs):
     stn = station_by_id(sid)
     if not stn:
         raise ValueError('no such station')
-    s = _station_session(sid)
+    s = _screen_session(qs, sid)
+    c = _screen_c(qs)
     out = {'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'station': {'id': sid, 'name': stn['name']},
+           'c_gone': bool(c.isdigit() and (not s or s['id'] != int(c))), 'camera': watcher.active_session(sid),
            'session': None, 'photos': [], 'order': None, 'packages': [pkg_json(p) for p in st['packages']],
            'consent': st['screen'].get('consent_text') if st['editing'].get('ai') else '', 'idle_seconds': st['screen'].get('idle_seconds', 90), 'rev': rev(),
            # a photos computer in the studio adds the photos and starts the customer (7 Dec 2026): the screen only picks
@@ -528,14 +574,18 @@ def api_screen(h, m, b, qs):
         out['photos'] = [photo_json(p, sid) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))]
         o = _latest_order(s['id'])
         if o:
+            paid = float(o['paid_amount'] or 0) if o['paid_at'] else 0.0
             out['order'] = {'id': o['id'], 'status': o['status'], 'bill_no': o['bill_no'], 'total': o['total'], 'n': len(jl(o['photo_ids'], [])),
+                            'photo_ids': jl(o['photo_ids'], []), 'package_id': jl(o['package'], {}).get('id'),
+                            'paid_amount': paid, 'due': round(max(0.0, float(o['total'] or 0) - paid), 2),
+                            'changeable': o['status'] in SCREEN_CHANGEABLE,
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
                             'claim': o['pay_claim'] if o['status'] == 'billed' else None,
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount']}
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
             from . import editors
             from . import slip as _slip
-            out['order']['slip'] = f"/media/s/{sid}/slip?k={screen_key(sid)}&t={int(os.path.getmtime(_slip.path(o)))}" if os.path.exists(_slip.path(o)) else None
+            out['order']['slip'] = f"/media/s/{sid}/slip?k={screen_key(sid)}&c={s['id']}&t={int(os.path.getmtime(_slip.path(o)))}" if os.path.exists(_slip.path(o)) else None
             out['order']['nos'] = [e['photo_no'] or '' for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],))]
             busy = jobs._busy(o['id'])
             out['order']['edits'] = [{'photo_id': e['photo_id'], 'url': f"/media/s/{sid}/{e['photo_id']}/edit?k={screen_key(sid)}&v={e['version']}",
@@ -546,17 +596,18 @@ def api_screen(h, m, b, qs):
 
 
 def _screen_photo(sid, pid):
-    s = _station_session(sid)
+    """A photo of a customer this screen may show (its own station's open customers)."""
     p = q1('SELECT * FROM photos WHERE id=?', (pid,))
-    if not s or not p or p['session_id'] != s['id'] or p['hidden']:
+    s = _screen_reach(sid, p['session_id']) if p and not p['hidden'] else None
+    if not s:
         raise PermissionError('not this screen\'s photo')
     return s, p
 
 
 def _screen_can_choose(s):
     o = _latest_order(s['id'])
-    if o and o['status'] != 'picked':
-        raise ValueError('this order is already with the cashier')
+    if o and o['status'] not in SCREEN_CHANGEABLE:
+        raise ValueError('your photos are already being printed; ask the studio to add more')
     return o
 
 
@@ -569,15 +620,90 @@ def api_screen_pick(h, m, b, qs):
     return {'ok': True}
 
 
+import threading
+_screen_lock = threading.Lock()
+
+
+def _screen_drop_copies(o, s, gone):
+    """Photos taken out of a paid order: their copies in the folder for photos to edit go too, so the editor does
+    not edit them (best effort; a file the editor has open stays)."""
+    from . import editors
+    for pid in gone:
+        p = q1('SELECT orig FROM photos WHERE id=?', (pid,)) or {}
+        e = q1('SELECT photo_no FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid)) or {}
+        try:
+            if e.get('photo_no'):
+                f = os.path.join(editors.place('edit'), editors.job_name(e['photo_no'], s, os.path.splitext(p.get('orig') or '')[1].lower() or '.jpg'))
+            elif p.get('orig') and not editors.their_way():
+                f = editors.folder('edit', editors.bill_folder(o, s), os.path.basename(p['orig']))
+            else:
+                continue
+            if os.path.isfile(f):
+                os.remove(f)
+        except Exception as ex:
+            log.info('screen: a removed photo\'s copy stays: %s', ex)
+
+
+def _screen_change(sid, s, old, ids, pkg):
+    """17 Dec 2026, the owner: "after a thing is done, I want to go back to photos to select one more". The customer
+    changed the photos or the package of a bill already made. Not paid yet: the same bill gets the new price. Paid:
+    the same bill keeps what was paid; more to pay waits at Payment for only the extra, else the photos go to the
+    editor again at once (new photos get their numbers, the slip is made again)."""
+    from .common import money, money_on
+    from . import slip as _slip
+    if ids == jl(old['photo_ids'], []) and pkg.get('id') == jl(old['package'], {}).get('id'):
+        return old['id']
+    if old['status'] == 'billed' and not old['paid_at']:
+        billing.reprice(old['id'], package_id=pkg['id'], photo_ids=ids)
+        x('UPDATE orders SET pay_claim=NULL, pay_claim_at=NULL WHERE id=?', (old['id'],))
+        event('order', f"changed: {len(ids)} photo(s), {pkg['name']}", old['id'], s['id'])
+        return old['id']
+    pr = billing.price(len(ids), pkg, old['discount'], items=jl(old.get('items'), []))
+    paid = float(old['paid_amount'] or 0)
+    due = round(pr['total'] - paid, 2) if money_on('pay_step') else 0.0
+    gone = [pid for pid in jl(old['photo_ids'], []) if pid not in ids]
+    _screen_drop_copies(old, s, gone)
+    with tx() as c:
+        c.execute('UPDATE orders SET package=?, photo_ids=?, subtotal=?, extra_count=?, extra_amount=?, discount=?, tax=?, total=?, status=?, '
+                  'pay_claim=NULL, pay_claim_at=NULL, error=NULL, version=COALESCE(version,1)+1 WHERE id=?',
+                  (json.dumps(pkg, ensure_ascii=False), json.dumps(ids), pr['subtotal'], pr['extra_count'], pr['extra_amount'], pr['discount'],
+                   pr['tax'], pr['total'], 'billed' if due > 0 else old['status'], old['id']))
+        if gone:
+            c.execute(f"DELETE FROM edits WHERE order_id=? AND photo_id IN ({','.join('?' * len(gone))})", (old['id'], *gone))
+        if due > 0:                                  # nothing goes to the editor until the extra is paid
+            c.execute("UPDATE jobs SET status='cancelled', updated_at=? WHERE order_id=? AND kind='edit' AND status='queued'", (now_s(), old['id']))
+    try:
+        os.remove(_slip.path(old))                   # made and printed again with the new photos
+    except OSError:
+        pass
+    event('order', f"changed after payment: {len(ids)} photo(s), {pkg['name']}" + (f", {money(due)} more to pay" if due > 0 else ''), old['id'], s['id'])
+    try:
+        billing.bill_pdf(old['id'])
+    except Exception as ex:
+        log.info('screen: bill PDF: %s', ex)
+    if due <= 0:
+        jobs.on_paid(old['id'])
+    return old['id']
+
+
 @route('POST', '/api/screen/order', auth=False)
 def api_screen_order(h, m, b, qs):
     sid = _screen_station(b)
-    s = _station_session(sid)
+    s = _screen_session(b, sid)
     if not s:
         raise ValueError('no customer on this screen')
     pkg = package_by_id(b.get('package_id'))
     if not pkg:
         raise ValueError('choose a package')
+    with _screen_lock:                    # went back after the bill: the same bill changes (17 Dec 2026)
+        old = _latest_order(s['id'])
+        if old and old['status'] != 'picked':
+            if old['status'] not in SCREEN_CHANGEABLE:
+                raise ValueError('your photos are already being printed; ask the studio to add more')
+            ids = [r['id'] for r in q('SELECT id FROM photos WHERE session_id=? AND picked=1 AND hidden=0 ORDER BY id', (s['id'],))]
+            if not ids:
+                raise ValueError('pick at least one photo')
+            return {'ok': True, 'order_id': _screen_change(sid, s, old, ids, pkg), 'changed': True}
     with tx() as c:                       # a double tap makes one order, not two
         old = c.execute("SELECT * FROM orders WHERE session_id=? AND status!='void' ORDER BY id DESC LIMIT 1", (s['id'],)).fetchone()
         if old and old['status'] != 'picked':
@@ -607,17 +733,62 @@ def api_screen_order(h, m, b, qs):
 
 @route('POST', '/api/screen/back', auth=False)
 def api_screen_back(h, m, b, qs):
-    s = _station_session(_screen_station(b))
+    sid = _screen_station(b)
+    s = _screen_session(b, sid)
     if s:
         o = _latest_order(s['id'])
         if o and o['status'] == 'billed' and not o['paid_at']:      # not paid yet: the bill goes as void, never deleted
             billing.void(o['id'], 'the customer changed their choice', 0, '')
-        elif o:
-            o = _screen_can_choose(s)
-            if o:
-                x("DELETE FROM orders WHERE id=? AND status='picked'", (o['id'],))
+        elif o and o['status'] == 'picked':
+            x("DELETE FROM orders WHERE id=? AND status='picked'", (o['id'],))
+        elif o:                                   # paid: the order stays until a new package is chosen (17 Dec 2026)
+            _screen_can_choose(s)
+            return {'ok': True}
         x("UPDATE sessions SET status='choosing' WHERE id=?", (s['id'],))
     return {'ok': True}
+
+
+@route('POST', '/api/screen/keep', auth=False)
+def api_screen_keep(h, m, b, qs):
+    """The customer went back to Photos but keeps the order as it was: the picks are the order's photos again."""
+    sid = _screen_station(b)
+    s = _screen_session(b, sid)
+    o = _latest_order(s['id']) if s else None
+    if o and o['status'] != 'picked':
+        ids = set(jl(o['photo_ids'], []))
+        for p in q('SELECT id, picked FROM photos WHERE session_id=?', (s['id'],)):
+            if bool(p['picked']) != (p['id'] in ids):
+                x('UPDATE photos SET picked=? WHERE id=?', (1 if p['id'] in ids else 0, p['id']))
+    return {'ok': True}
+
+
+@route('GET', '/api/screen/customers', auth=False)
+def api_screen_customers(h, m, b, qs):
+    """The Customers button on the screen: today's customers of this station who are not finished."""
+    sid = _screen_station(qs)
+    cam = watcher.active_session(sid)
+    rows = q("SELECT * FROM sessions WHERE (station=? AND created_at>=? AND closed_at IS NULL AND status!='closed') OR id=? ORDER BY id DESC",
+             (sid, today_s(), cam or 0))
+    out = []
+    for s in rows:
+        o = _latest_order(s['id'])
+        n = q1('SELECT COUNT(*) n FROM photos WHERE session_id=? AND hidden=0', (s['id'],))['n']
+        out.append({'id': s['id'], 'name': s['name'], 'phone': s['phone'] or '', 'step': _screen_step(s, o), 'photos': n,
+                    'camera': s['id'] == cam, 'at': (s['created_at'] or '')[11:16]})
+    return {'customers': out}
+
+
+@route('POST', '/api/screen/switch', auth=False)
+def api_screen_switch(h, m, b, qs):
+    """Switch this screen to another open customer; the camera's next shots go to them."""
+    sid = _screen_station(b)
+    s = _screen_reach(sid, int(b.get('to') or 0))
+    if not s:
+        raise ValueError('that customer is finished or not on this screen')
+    if watcher.active_session(sid) != s['id']:
+        watcher.switch_station(sid, s['id'])
+        event('customer', f'the screen switched to a waiting customer (station {sid})', session_id=s['id'])
+    return {'ok': True, 'id': s['id']}
 
 
 # ---------------------------------------------------------------- the customer's own five steps (7 Dec 2026)
@@ -665,12 +836,12 @@ def _dob(v):
     return day.isoformat()
 
 
-def _screen_target(sid):
-    s = _station_session(sid)
+def _screen_target(sid, src=None):
+    s = _screen_session(src, sid)
     if not s:
         raise ValueError('start first: type your name and number')
     o = _latest_order(s['id'])
-    if o and o['status'] != 'picked':
+    if o and o['status'] not in SCREEN_CHANGEABLE:
         raise ValueError('your photos are already chosen')
     return s
 
@@ -681,7 +852,7 @@ def api_screen_upload(h, m, b, qs):
     sid = int(h.headers.get('X-Station') or 0)
     if not screen_key_ok(sid, h.headers.get('X-Screen-Key') or ''):
         raise PermissionError('not this screen')
-    s = _screen_target(sid)
+    s = _screen_target(sid, {'c': h.headers.get('X-Customer') or ''})
     path, sha, folder = _receive(h, sid, urllib.parse.unquote(h.headers.get('X-File-Name') or ''))
     try:
         dup = q1('SELECT id FROM photos WHERE sha=? AND session_id=?', (sha, s['id']))
@@ -712,7 +883,7 @@ def api_screen_link(h, m, b, qs):
     """Step 1: photos behind a shared link (Google Drive, Dropbox, Google Photos, a direct link or a zip)."""
     from . import linkin
     sid = _screen_station(b)
-    s = _screen_target(sid)
+    s = _screen_target(sid, b)
     url = (b.get('url') or '').strip()
     if not url:
         raise ValueError('paste the link')
@@ -735,7 +906,7 @@ def api_screen_link_state(h, m, b, qs):
 def api_screen_paid(h, m, b, qs):
     """Step 3: the customer says they paid. With a cashier's computer in the studio it waits for the cashier there."""
     sid = _screen_station(b)
-    s = _station_session(sid)
+    s = _screen_session(b, sid)
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] != 'billed':
         raise ValueError('nothing to pay')
@@ -760,7 +931,7 @@ def cashier_computer():
 def api_screen_approve(h, m, b, qs):
     """Step 4: the customer says the edits look good (asked only when your agent was not sure)."""
     sid = _screen_station(b)
-    s = _station_session(sid)
+    s = _screen_session(b, sid)
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] != 'review':
         raise ValueError('nothing to check')
@@ -776,7 +947,7 @@ def media_screen_slip(h, m, b, qs):
     sid = int(m.group(1))
     if not screen_key_ok(sid, (qs.get('k') or [''])[0]):
         raise PermissionError('not this screen')
-    s = _station_session(sid)
+    s = _screen_session(qs, sid)
     o = _latest_order(s['id']) if s else None
     if not o or not os.path.exists(slip.path(o)):
         raise FileNotFoundError('no slip yet')
@@ -788,7 +959,7 @@ def api_screen_slip(h, m, b, qs):
     """Print the token slip again."""
     from . import slip
     sid = _screen_station(b)
-    s = _station_session(sid)
+    s = _screen_session(b, sid)
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] in ('picked', 'billed', 'void'):
         raise ValueError('nothing to print yet')
@@ -798,15 +969,19 @@ def api_screen_slip(h, m, b, qs):
 
 @route('POST', '/api/screen/done', auth=False)
 def api_screen_done(h, m, b, qs):
-    """Step 5: the customer has their prints; the screen is ready for the next customer."""
+    """Step 5: the customer has their prints; the screen is ready for the next customer. The customer is finished:
+    off the screen's Customers list (closed_at), and off the camera when they were on it."""
     sid = _screen_station(b)
-    s = _station_session(sid)
+    s = _screen_session(b, sid)
     o = _latest_order(s['id']) if s else None
     if o and o['status'] == 'ready':
         jobs.set_order(o['id'], status='given', given_at=now_s(), given_by='the customer')
         x("UPDATE sessions SET status='closed', closed_at=? WHERE id=?", (now_s(), o['session_id']))
         event('given', 'given to the customer', o['id'])
-    watcher.switch_station(sid, None)
+    if s:
+        x('UPDATE sessions SET closed_at=COALESCE(closed_at, ?) WHERE id=?', (now_s(), s['id']))
+    if (not s and _screen_c(b) != 'new') or (s and watcher.active_session(sid) == s['id']):
+        watcher.switch_station(sid, None)
     return {'ok': True}
 
 
@@ -832,7 +1007,7 @@ def api_link_import_state(h, m, b, qs):
 
 def _screen_done_order(src):
     sid = _screen_station(src)
-    s = _station_session(sid)
+    s = _screen_session(src, sid)
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] not in ('review', 'printing', 'ready', 'given'):
         raise ValueError('your photos are not ready yet')
@@ -866,8 +1041,11 @@ def api_screen_print(h, m, b, qs):
 
 @route('GET', r'/api/screen/upi\.png', auth=False)
 def api_screen_upi(h, m, b, qs):
-    s = _station_session(_screen_station(qs))
+    sid = _screen_station(qs)
+    s = _screen_session(qs, sid)
     o = _latest_order(s['id']) if s else None
+    if o and o['paid_at'] and float(o['paid_amount'] or 0) > 0:         # changed after payment: only the extra
+        o = dict(o, total=round(max(0.0, float(o['total'] or 0) - float(o['paid_amount'] or 0)), 2))
     png = billing.upi_png(o) if o and o['status'] == 'billed' else None
     if not png:
         raise FileNotFoundError('no UPI code')
@@ -1295,6 +1473,112 @@ def file_bill(h, m, b, qs):
 @route('GET', '/api/report', area='report')
 def api_report(h, m, b, qs):
     return billing.report(qs.get('day', [today_s()])[0])
+
+
+# ---------------------------------------------------------------- Customers and Total (17 Dec 2026, the owner: the staff side
+# is three things only: Customers (today's customers, click one and everything is there, print the slip again), Total
+# (money, customers, photos, prints) and Settings)
+
+def _day(qs):
+    day = (qs.get('day') or [''])[0] or today_s()
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day):
+        raise ValueError('a day as a date, please')
+    return day
+
+
+def _order_line(o):
+    if not o:
+        return None
+    return {'id': o['id'], 'bill_no': o['bill_no'], 'status': o['status'], 'package': (jl(o['package'], {}) or {}).get('name') or '',
+            'n': len(jl(o['photo_ids'], [])), 'total': o['total'], 'paid_amount': o['paid_amount'], 'pay_method': o['pay_method'],
+            'paid_at': o['paid_at'], 'pay_claim': o['pay_claim']}
+
+
+def _slip_ok(o):
+    return o['status'] not in ('picked', 'billed', 'void') and bool(jl(o['photo_ids'], []))
+
+
+def _where(o):
+    """Where this order's photos are on the studio's drive: to edit, finished, prints."""
+    from . import editors
+    try:
+        if editors.their_way():
+            return [['Photos to edit', editors.place('edit')], ['Finished photos', editors.place('edited')], ['Prints', editors.place('print')]]
+        name = editors.bill_folder(o)
+        return [['Photos to edit', editors.folder('edit', name)], ['Finished photos', editors.folder('edited', name)], ['Prints', editors.folder('print', name)]]
+    except Exception:
+        return []
+
+
+@route('GET', '/api/customers', area='desk')
+def api_customers(h, m, b, qs):
+    """Everyone who came in on one day, newest first, each with their latest bill."""
+    from .common import money_on
+    day = _day(qs)
+    out = []
+    for s in q('SELECT * FROM sessions WHERE substr(created_at,1,10)=? ORDER BY id DESC', (day,)):
+        o = q1("SELECT * FROM orders WHERE session_id=? ORDER BY (status='void'), id DESC LIMIT 1", (s['id'],))
+        n = q1('SELECT COUNT(*) n FROM photos WHERE session_id=? AND hidden=0', (s['id'],))['n']
+        out.append({'id': s['id'], 'name': s['name'], 'phone': s['phone'], 'email': s['email'], 'created_at': s['created_at'],
+                    'photos': n or 0, 'order': _order_line(o)})
+    return {'day': day, 'today': today_s(), 'money': money_on(), 'customers': out}
+
+
+@route('GET', r'/api/customers/(\d+)', area='desk')
+def api_customer(h, m, b, qs):
+    """One customer with everything: photos with their numbers, the slip, the bill, the payment, the edits and prints."""
+    from . import slip
+    from .common import money_on
+    s = q1('SELECT * FROM sessions WHERE id=?', (int(m.group(1)),))
+    if not s:
+        raise ValueError('no such customer')
+    orders = []
+    for o in q("SELECT * FROM orders WHERE session_id=? ORDER BY (status='void'), id DESC", (s['id'],)):
+        d = order_json(o, full=True)
+        d['nos'] = {str(e['photo_id']): e['photo_no'] for e in q('SELECT photo_id, photo_no FROM edits WHERE order_id=?', (o['id'],)) if e['photo_no']}
+        sp = slip.path(o)
+        d['slip'] = f"/media/slip/{o['id']}?v={int(os.path.getmtime(sp))}" if os.path.exists(sp) else None
+        d['slip_ok'] = _slip_ok(o)
+        d['where'] = _where(o) if o['status'] not in ('picked', 'billed', 'void') else []
+        d.pop('events', None)
+        orders.append(d)
+    c = session_json(s)
+    c['photo_list'] = [photo_json(p) for p in q('SELECT * FROM photos WHERE session_id=? AND hidden=0 ORDER BY id', (s['id'],))] if not orders else []
+    return {'customer': c, 'orders': orders, 'money': money_on()}
+
+
+@route('GET', r'/media/slip/(\d+)', area='desk')
+def media_slip(h, m, b, qs):
+    from . import slip
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if not o or not os.path.exists(slip.path(o)):
+        raise FileNotFoundError('no slip yet')
+    return FileResp(slip.path(o), 'image/png', cache=0)
+
+
+@route('POST', r'/api/orders/(\d+)/slip', area='desk')
+def api_order_slip(h, m, b, qs):
+    """Print the slip again (a customer or the editor lost it)."""
+    from . import slip
+    o = q1('SELECT * FROM orders WHERE id=?', (_oid(m),))
+    if not o or not _slip_ok(o):
+        raise ValueError('no slip for this bill yet: it is made once the photos go to the editor')
+    if not slip.print_slip(o['id']):
+        raise ValueError('the slip could not be made')
+    printer = (settings().get('printing') or {}).get('token_printer') or ''
+    event('slip', 'slip printed again' if printer else 'slip made again (no slip printer chosen)', o['id'])
+    return {'ok': True, 'printer': printer or None}
+
+
+@route('GET', '/api/total', area='report')
+def api_total(h, m, b, qs):
+    """The Total screen: money taken (by cash, UPI, card), customers, photos and prints on one day."""
+    from .common import money_on
+    day = _day(qs)
+    r = billing.report(day)
+    photos = sum(len(jl(o['photo_ids'], [])) for o in q("SELECT photo_ids FROM orders WHERE status!='void' AND substr(created_at,1,10)=?", (day,)))
+    return {'day': day, 'today': today_s(), 'money': money_on('report'), 'net': r['net'], 'by_method': r['by_method'],
+            'customers': r['customers'], 'photos': photos, 'prints': sum(r['prints'].values()), 'orders': r['orders']}
 
 
 # ---------------------------------------------------------------- settings and health
@@ -2120,8 +2404,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
-            if method == 'GET' and path == '/' and self.client_address[0] in ('127.0.0.1', '::1'):
-                # the studio's main computer opens the customer's own five steps (7 Dec 2026); others go to Admin
+            if method == 'GET' and path == '/' and (self.client_address[0] in ('127.0.0.1', '::1')
+                                                    or (settings().get('access') or {}).get('open', True)):
+                # the studio's main computer opens the customer's own five steps (7 Dec 2026); others went to Admin.
+                # 17 Dec 2026, the owner: three monitors in front, the app opened on all three: with no passwords every
+                # computer without a job opens the customer screen too (each one can work its own customer)
                 sid = (settings()['stations'] or [{'id': 1}])[0]['id']
                 self.send_response(302)
                 self.send_header('Location', f'/screen?s={sid}&k={screen_key(sid)}')

@@ -150,13 +150,13 @@ function render() {
 function supportSec() {
   const d = st.support || {};
   const u = d.update || {};
-  if (!d.desktop) return sec('Updates', '', h('div', { class: 'muted' }, 'Updates come through the Paramount Studios desktop app. This copy was started without it.'));
+  if (!d.desktop) return sec('Updates', '', h('div', { class: 'muted' }, 'Updates come through the Paramount Photographers desktop app. This copy was started without it.'));
   const t = d.tracker || {};
   const line = {
-    ready: `Version ${u.version} is downloaded. It goes in when Paramount Studios next opens, or press Restart to update.`,
+    ready: `Version ${u.version} is downloaded. It goes in when Paramount Photographers next opens, or press Restart to update.`,
     downloading: `Downloading version ${u.version}${u.progress ? `, ${u.progress}%` : ''}.`,
     waiting: `Version ${u.version} goes in as soon as the printing in progress is done.`,
-    installing: `Updating to version ${u.version}. Paramount Studios opens again by itself in 2 to 4 minutes.`,
+    installing: `Updating to version ${u.version}. Paramount Photographers opens again by itself in 2 to 4 minutes.`,
     checking: 'Looking for an update now.',
     error: `Could not update: ${u.error || 'no answer'}. Press Look for updates to try again.`,
   }[u.state] || (u.checked ? `This is the newest version (looked ${SF.ago(u.checked)}).` : 'Looks for updates every hour.');
@@ -164,9 +164,9 @@ function supportSec() {
   return sec('Updates and support', 'Updates download by themselves and go in when the app next opens, at a quiet moment in the evening, or when you press Restart to update.',
     h('div', {}, h('b', { style: { fontWeight: 500 } }, `Version ${d.version || ''}`), h('div', { class: 'muted' }, line)),
     h('div', { class: 'row', style: { gap: '8px' } },
-      u.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => ask('restart-update', 'Restarting to update. Paramount Studios opens again by itself in 2 to 4 minutes.') }, 'Restart to update')
+      u.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => ask('restart-update', 'Restarting to update. Paramount Photographers opens again by itself in 2 to 4 minutes.') }, 'Restart to update')
         : h('button', { class: 'btn', onclick: () => ask('check', 'Looking for an update') }, 'Look for updates')),
-    h('div', { class: 'faint small' }, 'This computer sends Red Dot Consultancy, who made Paramount Studios, a short report every minute: the version, the day’s numbers, the system check, what was done (without customer names) and error lines, so problems are seen and fixed early. Never photos, customer names, phone numbers, email addresses or keys.'
+    h('div', { class: 'faint small' }, 'This computer sends Red Dot Consultancy, who made Paramount Photographers, a short report every minute: the version, the day’s numbers, the system check, what was done (without customer names) and error lines, so problems are seen and fixed early. Never photos, customer names, phone numbers, email addresses or keys.'
       + (t.at ? ` Last report: ${SF.ago(t.at)}${t.ok === false ? ` (not sent: ${t.error || 'no internet'})` : ''}.` : '')));
 }
 
@@ -316,7 +316,7 @@ async function moveAway() {
   const d = await SF.act(() => api('/api/move/code', {}));
   if (!d) return;
   const say = h('div', { class: 'muted' }, `The code works once, for ${d.minutes} minutes. Do this when no customer is being served.`);
-  const t = setInterval(async () => { const s = await api('/api/move').catch(() => null); if (s && s.sent) { clearInterval(t); say.textContent = 'Everything was sent. Close Paramount Studios on this PC, then open it again on the new one.'; } }, 2000);
+  const t = setInterval(async () => { const s = await api('/api/move').catch(() => null); if (s && s.sent) { clearInterval(t); say.textContent = 'Everything was sent. Close Paramount Photographers on this PC, then open it again on the new one.'; } }, 2000);
   SF.dialog('Move this studio away', h('div', { class: 'stack' }, h('div', {}, 'On the new PC, open Settings, Move to another PC, Bring a studio to this PC, and type:'),
     h('div', { class: 'mv' }, h('span', {}, 'Address'), h('b', {}, d.addresses.join('  or  ') || d.computer), h('span', {}, 'Code'), h('b', { class: 'num' }, d.code.slice(0, 4) + ' ' + d.code.slice(4))), say),
     close => [h('button', { class: 'btn primary', onclick: () => { clearInterval(t); close(); } }, 'Done')]);
@@ -333,7 +333,7 @@ function moveHere() {
       if (s.state === 'copying') say.textContent = `Copying ${(s.got / 1e6).toFixed(0)} of ${(s.total / 1e6).toFixed(0)} MB`;
       if (s.state === 'checking') say.textContent = 'Checking every photo';
       if (s.state === 'error') { clearInterval(t); say.textContent = s.error; btn.disabled = false; }
-      if (s.state === 'ready') { clearInterval(t); say.textContent = 'Everything is here. Close Paramount Studios on both PCs, then open it on this one.'; btn.remove(); }
+      if (s.state === 'ready') { clearInterval(t); say.textContent = 'Everything is here. Close Paramount Photographers on both PCs, then open it on this one.'; btn.remove(); }
     }, 700);
   } }, 'Bring it here');
   SF.dialog('Bring a studio to this PC', h('div', { class: 'stack' }, h('label', { class: 'f' }, h('span', {}, 'Address of the old main PC'), addr), h('label', { class: 'f' }, h('span', {}, 'Code shown there'), code), say),

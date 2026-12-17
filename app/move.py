@@ -132,7 +132,7 @@ def _bring(url):
         except urllib.error.HTTPError as e:
             raise ValueError(json.loads(e.read() or b'{}').get('error') or f'error {e.code}')
         except (urllib.error.URLError, OSError):
-            raise ValueError('the old main computer does not answer: is Paramount Studios open there, on the same network?')
+            raise ValueError('the old main computer does not answer: is Paramount Photographers open there, on the same network?')
         with r, open(part, 'wb') as f:
             status['total'] = int(r.headers.get('X-Total') or 0)
             if shutil.disk_usage(HOME).free < status['total'] * 2 + 500_000_000:

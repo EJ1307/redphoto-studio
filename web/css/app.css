@@ -89,6 +89,7 @@ img { display: block; max-width: 100%; }
 .side-brand:hover { background: var(--hover); }
 .wordmark { font-family: var(--font); font-weight: 500; font-size: 21px; letter-spacing: -0.02em; color: var(--text); line-height: 1; }
 .wordmark .mate { color: var(--brand); }
+img.wordmark.logo { height: 30px; width: auto; display: block; }
 .nav { display: flex; flex-direction: column; gap: 1px; }
 .nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 6px; color: var(--text-2); font-weight: 500; font-size: var(--t); }
 .nav a svg { width: 19px; height: 19px; color: var(--text-3); flex: none; }
