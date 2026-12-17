@@ -24,13 +24,20 @@
       ibSay = await api('/api/imagebank/check', {});
       drawIb();
     });
-    const state = !ib.on ? 'Off: nothing goes to the Image Bank.'
+    const sendPractice = () => SF.dialog('Send these for real', h('p', { style: { margin: 0 } }, `Send the ${ib.practice_count} photo${ib.practice_count === 1 ? '' : 's'} from the practice run to the Image Bank now? Each becomes the customer's profile photo, the same as a new one.`),
+      close => [h('button', { class: 'btn', onclick: close }, 'Cancel'),
+        h('button', { class: 'btn primary', onclick: () => { close(); SF.act(async () => { ib = await api('/api/imagebank/practice-send', {}); drawIb(); }, 'Sent to the queue'); } }, 'Send them')]);
+    const state = ib.elsewhere ? `Not sending from this computer: ${ib.elsewhere}.`
+      : !ib.on ? 'Off: nothing goes to the Image Bank.'
       : ib.practice ? 'Practice run: each accepted photo is written down below with what would be sent. Nothing is sent.'
       : ib.pause ? `Waiting: ${ib.pause}. Trying again every minute.` : ib.waiting ? `${ib.waiting} photo${ib.waiting === 1 ? '' : 's'} waiting to go.` : 'On: every accepted photo goes within a few seconds.';
     box.replaceChildren(h('div', { class: 'stack' },
-      note('When an edited photo is accepted (the moment it goes to the print folder), it goes to the customer in your Image Bank, found by their phone number or made new once, and becomes their profile photo. A corrected save by the editor goes too and becomes the profile photo instead. Photos accepted before this is switched on are not sent.'),
+      note('When an edited photo is accepted (the moment it goes to the print folder), it goes to the customer in your Image Bank, found by their phone number or made new once, and becomes their profile photo. A corrected save by the editor goes too and becomes the profile photo instead. Photos accepted before it was first switched on are not sent. Switched off for a while, the photos accepted meanwhile go when it is on again.'),
       h('div', { class: 'stack' }, sw('on', 'Send every edited photo to the Image Bank and make it the profile photo'),
         sw('practice', 'Practice run', 'only writes down what it would send, sends nothing')),
+      ib.practice_count ? h('div', { class: 'soft' }, h('div', { class: 'muted' }, `${ib.practice_count} photo${ib.practice_count === 1 ? ' was' : 's were'} only written down in a practice run and not sent. They are never sent by themselves.`
+        + (ib.practice ? ' Switch the practice run off to send them.' : '')),
+        ib.practice ? null : h('div', { class: 'row wrap' }, h('button', { class: 'btn', onclick: sendPractice }, 'Send these for real'))) : null,
       h('div', { class: 'soft' }, h('div', { class: 'subhead' }, 'Where the Image Bank is'),
         h('div', { class: 'row wrap' }, addr,
           h('button', { class: 'btn', onclick: () => set({ address: addr.value }, 'Saved') }, 'Save address'),

@@ -192,7 +192,7 @@ def screen_key(station_id):
 def screen_key_ok(station_id, key):
     keys = get_secret('screen_keys', {}) or {}
     want = keys.get(str(station_id))
-    return bool(want and key and hmac.compare_digest(str(want), str(key)))
+    return bool(want and key and hmac.compare_digest(str(want).encode('utf-8'), str(key).encode('utf-8')))
 
 
 def money_on(part=None, st=None):
@@ -287,8 +287,9 @@ ADDED_COLUMNS = {
     'events': [('staff_id', 'INTEGER'), ('device_id', 'INTEGER'), ('who', 'TEXT')],
     'orders': [('version', 'INTEGER DEFAULT 1'), ('billed_by', 'TEXT'), ('paid_by', 'TEXT'), ('paid_by_id', 'INTEGER'),
                ('approved_by', 'TEXT'), ('given_by', 'TEXT'), ('void_by', 'TEXT'), ('approved_code', 'TEXT'),
-               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT'), ('items', 'TEXT'), ('pay_split', 'TEXT'), ('bill_note', 'TEXT')],
+               ('pay_claim', 'TEXT'), ('pay_claim_at', 'TEXT'), ('taken_by', 'TEXT'), ('items', 'TEXT'), ('pay_split', 'TEXT'), ('bill_note', 'TEXT'), ('pay_log', 'TEXT')],
     'reprints': [('made_by', 'TEXT')],
+    'prints': [('pkg', 'TEXT')],          # which of the chosen packages the print is for (NULL: the main one)
     'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],
     'photos': [('sha', 'TEXT'), ('shot_at', 'TEXT'), ('via', 'TEXT')],

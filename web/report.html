@@ -18,6 +18,9 @@
   .big { background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07); padding: 30px 34px; }
   .big .l { font-size: 14px; color: #8e8385; letter-spacing: .12em; text-transform: uppercase; }
   .big .v { font-size: 72px; font-weight: 300; letter-spacing: -0.045em; line-height: 1.05; margin-top: 10px; color: #1d1517; }
+  /* the big number on the left, how it was paid on the right, so the card has no empty half (18 Dec 2026 review) */
+  .big { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 12px 32px; }
+  .big .split3 { justify-content: flex-end; margin-top: 0; padding-bottom: 8px; }
   .split3 { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; font-size: 16px; color: #5d5254; }
   .split3 > * { padding: 8px 14px; background: #f6f1f0; border-radius: 8px !important; }
   .split3 b { font-weight: 500; color: #1d1517; margin-left: 6px; }
@@ -32,7 +35,7 @@
   .counts .sub { color: #8e8385; font-size: 14px; margin-top: 4px; }
   .counts .warnc { border-color: #f6d3d4 !important; background: #fdeeee !important; }
   .counts .warnc .v { color: #b3141e; }
-  .two { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .two { margin-top: 14px; }
   .panel { padding: 22px 26px; background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 8px 24px rgba(70, 20, 25, .05); }
   .panel .l { font-size: 14px; color: #8e8385; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 12px; }
   .ptable { width: 100%; border-collapse: collapse; }
@@ -40,16 +43,13 @@
   .ptable tr:first-child td { border-top: 0; }
   .ptable td.n { width: 60px; text-align: right; color: #5d5254; }
   .ptable td.a { width: 120px; text-align: right; }
-  .sizes { display: flex; flex-wrap: wrap; gap: 8px; }
-  .sizes span { padding: 8px 12px; background: #f6f1f0; border-radius: 8px !important; color: #5d5254; }
-  .sizes b { font-weight: 500; color: #1d1517; margin-left: 8px; }
   .none { color: #8e8385; }
   .refund { margin-top: 16px; color: #5d5254; } .refund b { font-weight: 500; color: #1d1517; }
   @media (max-width: 900px) { .counts.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } .two { grid-template-columns: minmax(0, 1fr); } }
   .nomoney { font-size: 14px; color: #8e8385; margin: 0 0 14px; }
   .nomoney + .counts, .counts:first-child { margin-top: 0; }
   @media (max-width: 700px) {
-    .big { padding: 22px 20px; } .big .v { font-size: 48px; }
+    .big { padding: 22px 20px; grid-template-columns: minmax(0, 1fr); } .big .v { font-size: 48px; } .big .split3 { justify-content: flex-start; padding-bottom: 0; }
     .counts { grid-template-columns: minmax(0, 1fr); }
     .counts .v { font-size: 38px; }
   }
@@ -79,27 +79,27 @@ async function load() {
   document.getElementById('title').textContent = r.day === r.today ? 'Total today' : 'Total, ' + nice;
   const by = r.by_method || {};
   const methods = [['cash', 'Cash'], ['upi', 'UPI'], ['card', 'Card'], ...Object.keys(by).filter(k => !['cash', 'upi', 'card'].includes(k) && by[k]).map(k => [k, k === 'none' ? 'Not paid in the app' : k[0].toUpperCase() + k.slice(1)])];
-  const count = (label, v) => h('div', {}, h('div', { class: 'l' }, label), h('div', { class: 'v num' }, String(v)));
+  const count = (label, v, sub) => h('div', {}, h('div', { class: 'l' }, label), h('div', { class: 'v num' }, String(v)), sub ? h('div', { class: 'sub' }, sub) : null);
+  const past = r.day !== r.today;
+  // prints by size under the Prints number (was its own big card with two small chips)
+  const sizes = Object.entries(r.prints_by_size || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}: ${v}`).join(' · ');
   document.getElementById('box').replaceChildren(...[
-    r.money ? h('div', { class: 'big' }, h('div', { class: 'l' }, 'Money taken'), h('div', { class: 'v num' }, SF.money(r.net)),
-      h('div', { class: 'split3' }, methods.map(([k, label]) => h('span', {}, label + ' ', h('b', { class: 'num' }, SF.money(by[k] || 0)))))) : null,
+    r.money ? h('div', { class: 'big' }, h('div', {}, h('div', { class: 'l' }, 'Money taken'), h('div', { class: 'v num' }, SF.money(r.net))),
+      h('div', { class: 'split3' }, methods.map(([k, label]) => h('span', {}, label + ' ', h('b', { class: 'num' }, SF.money(by[k] || 0)))),
+        r.refunds ? h('span', {}, 'Refunded ', h('b', { class: 'num' }, SF.money(r.refunds))) : null)) : null,
     r.money ? null : h('div', { class: 'nomoney' }, 'Money is not taken in this app (Settings, Payments is off), so only the counts show.'),
-    h('div', { class: 'counts' }, count('Customers', r.customers), count('Photos', r.photos), count('Prints', r.prints)),
+    h('div', { class: 'counts' }, count('Customers', r.customers), count('Photos', r.photos), count('Prints', r.prints, sizes)),
     // more of the day (18 Dec 2026, the owner: "add more details")
     r.money ? h('div', { class: 'counts four' },
-      count('Bills', r.bills + (r.invoices ? `  (${r.invoices} invoice${r.invoices === 1 ? '' : 's'})` : '')),
-      count('Average bill', SF.money(r.average || 0)),
+      count('Bills', r.bills, r.invoices ? `${r.invoices === 1 ? '1 of them an invoice' : r.invoices + ' of them invoices'}` : ''),
+      count('Average bill', SF.money(Math.round(r.average || 0))),
       count('Discounts given', SF.money(r.discounts || 0)),
       h('div', { class: r.unpaid_count ? 'warnc' : '' }, h('div', { class: 'l' }, 'Not paid yet'), h('div', { class: 'v num' }, SF.money(r.unpaid_amount || 0)),
         h('div', { class: 'sub' }, r.unpaid_count ? `${r.unpaid_count} bill${r.unpaid_count === 1 ? '' : 's'}` : 'All paid'))) : null,
     h('div', { class: 'two' },
       h('div', { class: 'panel' }, h('div', { class: 'l' }, 'Packages sold'),
         (r.packages || []).length ? h('table', { class: 'ptable' }, (r.packages || []).map(p => h('tr', {}, h('td', {}, p.name), h('td', { class: 'n num' }, `${p.count}`),
-          r.money ? h('td', { class: 'a num' }, SF.money(p.amount)) : null))) : h('div', { class: 'none' }, 'None yet today')),
-      h('div', { class: 'panel' }, h('div', { class: 'l' }, 'Prints by size'),
-        Object.keys(r.prints_by_size || {}).length ? h('div', { class: 'sizes' }, Object.entries(r.prints_by_size).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('span', {}, k, h('b', { class: 'num' }, String(v)))))
-          : h('div', { class: 'none' }, 'No prints yet today'),
-        r.refunds ? h('div', { class: 'refund' }, 'Refunded ', h('b', { class: 'num' }, SF.money(r.refunds))) : null))].filter(Boolean));
+          r.money ? h('td', { class: 'a num' }, SF.money(p.amount)) : null))) : h('div', { class: 'none' }, past ? 'None on this day' : 'None yet today')))].filter(Boolean));
 }
 d.addEventListener('change', () => {
   const u = d.value === localToday() ? '/report' : '/report?day=' + d.value;

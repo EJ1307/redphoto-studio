@@ -161,12 +161,29 @@ def balance(o):
     return round(float(o['total'] or 0) - float(o['paid_amount'] or 0), 2)
 
 
+def _log_pay(o, method, amount):
+    """Each part of a payment with the moment it was taken, so Total counts money on the day it came in (a balance
+    taken today on yesterday's bill is today's money; yesterday's Total never changes afterwards)."""
+    log_ = json.loads(o['pay_log'] or '[]') if o.get('pay_log') else []
+    if not log_ and float(o['paid_amount'] or 0) > 0 and o['paid_at']:     # older bills: what was paid before
+        split = json.loads(o['pay_split'] or '{}') or {(o['pay_method'] or 'other'): float(o['paid_amount'] or 0)}
+        log_ = [[o['paid_at'], m, round(float(a), 2)] for m, a in split.items()]
+    if amount:
+        log_.append([now_s(), method, round(float(amount), 2)])
+    return json.dumps(log_)
+
+
 def pay_balance(order_id, method):
     """The rest of a paid bill whose total went up (Edit the bill). The order stays where it is in the studio; the
     new money is kept with its own method beside what was paid before."""
     method = (method or 'cash').lower()
     if method not in ('cash', 'upi', 'card', 'other'):
         raise ValueError('pay by cash, upi, card or other')
+    o = q1('SELECT * FROM orders WHERE id=?', (order_id,))
+    if o and o['status'] == 'billed':      # changed after paying and back to "billed": paying the rest finishes it
+        due = round(float(o['total'] or 0) - float(o['paid_amount'] or 0), 2)
+        pay(order_id, method)
+        return max(due, 0)
     with tx() as c:
         o = c.execute('SELECT * FROM orders WHERE id=?', (order_id,)).fetchone()
         if not o or not o['paid_at'] or o['status'] == 'void':
@@ -176,17 +193,50 @@ def pay_balance(order_id, method):
             raise ValueError('nothing more to pay on this bill')
         split = json.loads(o['pay_split'] or '{}') or ({o['pay_method']: float(o['paid_amount'] or 0)} if o['pay_method'] else {})
         split[method] = round(split.get(method, 0) + due, 2)
-        c.execute('UPDATE orders SET paid_amount=?, pay_split=?, pay_method=?, version=COALESCE(version,1)+1 WHERE id=?',
-                  (round(float(o['paid_amount'] or 0) + due, 2), json.dumps(split), method, order_id))
+        c.execute('UPDATE orders SET paid_amount=?, pay_split=?, pay_method=?, pay_log=?, version=COALESCE(version,1)+1 WHERE id=?',
+                  (round(float(o['paid_amount'] or 0) + due, 2), json.dumps(split), method, _log_pay(dict(o), method, due), order_id))
     event('paid', f'paid the balance {money(due)} by {method}', order_id)
     bill_pdf(order_id)
     return due
 
 
+def give_back(order_id, method):
+    """A paid bill whose total went down (fewer photos, Edit the bill): the money over the total was handed back.
+    Recorded on today's money, the bill then says paid in full."""
+    method = (method or 'cash').lower()
+    if method not in ('cash', 'upi', 'card', 'other'):
+        raise ValueError('give back by cash, upi, card or other')
+    with tx() as c:
+        o = c.execute('SELECT * FROM orders WHERE id=?', (order_id,)).fetchone()
+        if not o or not o['paid_at'] or o['status'] == 'void':
+            raise ValueError('this bill has no payment')
+        over = round(float(o['paid_amount'] or 0) - float(o['total'] or 0), 2)
+        if over <= 0:
+            raise ValueError('nothing to give back on this bill')
+        split = json.loads(o['pay_split'] or '{}') or ({o['pay_method']: float(o['paid_amount'] or 0)} if o['pay_method'] else {})
+        split[method] = round(split.get(method, 0) - over, 2)
+        if abs(split[method]) < 0.005:
+            split.pop(method)
+        c.execute('UPDATE orders SET paid_amount=total, pay_split=?, pay_log=?, version=COALESCE(version,1)+1 WHERE id=?',
+                  (json.dumps(split), _log_pay(dict(o), method, -over), order_id))
+    event('paid', f'gave back {money(over)} by {method}', order_id)
+    bill_pdf(order_id)
+    return over
+
+
 def new_invoice(name, phone='', email='', items=None, discount=0.0, discount_pct=None, note='', method=None):
     """New invoice (Customers page): a bill not tied to photos (a walk in sale, frames, albums). It is a customer and
     an order like any other, so it shows in Customers and in Total; it never reaches a station or an editor."""
-    from . import staff
+    from . import staff, guard
+    # checked before anything is written, so a mistake never leaves a half made invoice behind
+    if method and str(method).lower() not in ('cash', 'upi', 'card', 'other'):
+        raise ValueError('pay by cash, upi, card or other')
+    if guard.other():
+        raise ValueError(f"this is not the main studio app: open {guard.other()['address'] or 'the app on ' + guard.other()['pc']}")
+    try:
+        int(settings()['billing'].get('start') or 0)
+    except (TypeError, ValueError):
+        raise ValueError('Settings, Billing: the first bill number must be a number')
     clean = clean_items(items or [], [])
     if not clean:
         raise ValueError('add at least one line')
@@ -211,7 +261,7 @@ def new_invoice(name, phone='', email='', items=None, discount=0.0, discount_pct
         oid = c.execute('INSERT INTO orders(session_id, station, package, photo_ids, status, subtotal, extra_count, extra_amount, discount, tax, total, '
                         "created_at, items, bill_note) VALUES(?,NULL,?,'[]','picked',?,0,0,?,?,?,?,?,?)",
                         (sid, _dumps(pkg), p['subtotal'], p['discount'], p['tax'], p['total'], t, _dumps(clean), note)).lastrowid
-    event('customer', f'{name}: new invoice', oid, sid)
+    event('customer', 'new invoice', oid, sid)    # the name stays on the bill, never in the activity lines
     bill = make_bill(oid)
     if method:
         pay(oid, method)
@@ -238,6 +288,9 @@ def bill_number(b, t, n):
 
 
 def make_bill(order_id, typed=None):
+    from . import guard
+    if guard.other():          # a second copy of the app on the same Studio folder never hands out bill numbers
+        raise ValueError(f"this is not the main studio app: open {guard.other()['address'] or 'the app on ' + guard.other()['pc']}")
     st = settings()
     with tx() as c:
         o = c.execute('SELECT * FROM orders WHERE id=?', (order_id,)).fetchone()
@@ -246,10 +299,10 @@ def make_bill(order_id, typed=None):
         if o['status'] not in ('picked', 'billed'):
             raise ValueError(f'order is {o["status"]}')
         bill = o['bill_no']
-        typed = re.sub(r'\s+', '', str(typed or '')).upper()[:24]
-        if typed and not bill:                           # the number from the studio's bill book
-            if not re.fullmatch(r'[A-Z0-9][A-Z0-9/_-]*', typed):
-                raise ValueError('a bill number has letters, digits, / and - only')
+        typed = re.sub(r'\s+', '', str(typed or '')).upper().replace('/', '-').replace('\\', '-')[:24]
+        if typed and not bill:                           # the number from the studio's bill book ("/" becomes "-":
+            if not re.fullmatch(r'[A-Z0-9][A-Z0-9_-]*', typed):   # the number names folders and files)
+                raise ValueError('a bill number has letters, digits and - only')
             if c.execute('SELECT id FROM orders WHERE bill_no=? AND id<>?', (typed, order_id)).fetchone():
                 raise ValueError(f'bill {typed} is already used')
             bill = typed
@@ -260,7 +313,10 @@ def make_bill(order_id, typed=None):
 
             def nxt():
                 n = next_counter(c, key)
-                start = int(st['billing'].get('start') or 0) if running else 0
+                try:
+                    start = int(st['billing'].get('start') or 0) if running else 0
+                except (TypeError, ValueError):
+                    raise ValueError('Settings, Billing: the first bill number must be a number')
                 if n < start:                        # continue from the studio's bill book (Settings, Billing)
                     c.execute('UPDATE counters SET value=? WHERE name=?', (start, key))
                     n = start
@@ -296,10 +352,13 @@ def pay(order_id, method):
         if before > 0 and not split and o['pay_method']:
             split = {o['pay_method']: before}
         due = round(float(o['total'] or 0) - sum(split.values()), 2)
+        took = round(max(due, 0) if split else float(o['total'] or 0), 2)
         if due > 0 or not split:
-            split[method] = round(split.get(method, 0) + max(due, 0) if split else float(o['total'] or 0), 2)
-        c.execute("UPDATE orders SET status='paid', pay_method=?, paid_amount=total, pay_split=?, paid_at=?, paid_by=?, paid_by_id=?, version=COALESCE(version,1)+1 WHERE id=?",
-                  (method, json.dumps(split), now_s(), name or None, sid, order_id))
+            split[method] = round(split.get(method, 0) + took, 2)
+        plog = _log_pay(dict(o), method, took if method != 'none' else 0)
+        # paid_at stays the first payment's moment: the extra is dated in pay_log, so the bill does not jump days
+        c.execute("UPDATE orders SET status='paid', pay_method=?, paid_amount=total, pay_split=?, pay_log=?, paid_at=COALESCE(paid_at, ?), paid_by=?, paid_by_id=?, version=COALESCE(version,1)+1 WHERE id=?",
+                  (method, json.dumps(split), plog, now_s(), name or None, sid, order_id))
         if is_invoice(o):                 # a custom invoice has nothing to edit or print: paid is done
             c.execute("UPDATE orders SET status='given', given_at=COALESCE(given_at, ?), given_by=COALESCE(given_by, ?) WHERE id=?",
                       (now_s(), name or None, order_id))
@@ -753,13 +812,22 @@ def report(day):
     paid = q("SELECT * FROM orders WHERE substr(paid_at,1,10)=?", (day,))
     by = {}
     gross = 0.0
-    for o in paid:
-        split = json.loads(o['pay_split'] or '{}') if o['pay_split'] else {}
-        for m, a in (split or {(o['pay_method'] or 'other'): float(o['paid_amount'] or 0)}).items():
+    took_by = {}                             # order id: money taken on this day (for the by-staff list)
+    # every part of a payment counts on the day it was taken (pay_log); bills from before pay_log by their paid day
+    for o in q("SELECT * FROM orders WHERE substr(paid_at,1,10)=? OR pay_log LIKE ?", (day, f'%"{day}%')):
+        if o['pay_log']:
+            parts = [(m, a) for at, m, a in json.loads(o['pay_log']) if str(at)[:10] == day]
+        elif (o['paid_at'] or '')[:10] == day:
+            split = json.loads(o['pay_split'] or '{}') if o['pay_split'] else {}
+            parts = list((split or {(o['pay_method'] or 'other'): float(o['paid_amount'] or 0)}).items())
+        else:
+            parts = []
+        for m, a in parts:
             if m == 'none':                  # payments switched off: the studio's own billing took it, not money here
                 continue
             by[m] = by.get(m, 0) + float(a)
             gross += float(a)
+            took_by[o['id']] = took_by.get(o['id'], 0) + float(a)
     voids = q("SELECT * FROM orders WHERE substr(void_at,1,10)=?", (day,))
     refunds = sum(float(o['refund_amount'] or 0) for o in voids)
     for o in voids:
@@ -776,10 +844,9 @@ def report(day):
     tax = sum(float(o['tax'] or 0) for o in paid if o['status'] != 'void')
     customers = q1("SELECT COUNT(*) n FROM sessions WHERE substr(created_at,1,10)=?", (day,))['n']
     by_staff = {}
-    for o in paid:
+    for o in q("SELECT * FROM orders WHERE id IN (%s)" % ','.join(str(int(i)) for i in took_by) if took_by else "SELECT * FROM orders WHERE 0"):
         k = (o.get('paid_by') or 'not recorded').split(' on ')[0]
-        if (o['pay_method'] or '') != 'none':
-            by_staff[k] = by_staff.get(k, 0) + float(o['paid_amount'] or 0)
+        by_staff[k] = by_staff.get(k, 0) + took_by[o['id']]
     for o in voids:
         if o['refund_amount']:
             k = (o.get('paid_by') or 'not recorded').split(' on ')[0]

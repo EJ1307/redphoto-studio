@@ -405,3 +405,15 @@ body:not(.setpage)::before { content: ''; position: fixed; inset: 0; z-index: -1
               linear-gradient(180deg, #fffdfc 0%, #f8f1f0 100%); }
 .shell, .main, .page-body { background: transparent; }
 .card { background: #fff; border: 1px solid #ece3e2; border-radius: 12px !important; box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 14px 40px rgba(70, 20, 25, .07); }
+/* 18 Dec 2026 review: headlines break evenly (no lone last word); Back to studio is a plain button, so each page's own
+   main button is the only red one; on a phone the staff tabs get their own row under the logo and scroll sideways */
+h1, h2, h3 { text-wrap: balance; }
+p { text-wrap: pretty; }
+.topbar .btn { border-radius: 8px !important; height: 44px; border-color: #ddd2d1; background: #fff; color: #1d1517; }
+.topbar .btn:hover { background: #f6f1f0; }
+@media (max-width: 640px) {
+  .topbar.admin { grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; padding: 10px 16px 8px; }
+  .topbar.admin .atabs { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; }
+  .topbar.admin .atabs a { height: 40px; padding: 0 14px; }
+  .topbar .btn { height: 40px; padding: 0 14px; }
+}

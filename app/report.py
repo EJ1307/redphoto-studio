@@ -55,6 +55,8 @@ def _line(e):
     text = e.get('text') or ''
     if e.get('kind') == 'customer':
         text = _CUSTOMER.sub('a customer started on station', text)
+        if ':' in text:                   # "<name>: something": keep the something only
+            text = 'a customer:' + text.split(':', 1)[1]
     return {'seq': e['id'], 't': e.get('t') or '', 'kind': e.get('kind') or '', 'text': scrub(text)[:400],
             'bill': e.get('bill_no') or '', 'who': e.get('who') or ''}
 

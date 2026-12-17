@@ -109,8 +109,12 @@ def make(order_id):
     return out
 
 
+FAILED = {}     # order id: why the slip last failed to print (read by the "print the slip again" button)
+
+
 def print_slip(order_id):
     """Makes the slip and sends it to the token printer (Settings, Printing), if one is chosen."""
+    FAILED.pop(order_id, None)
     try:
         f = make(order_id)
     except Exception as e:
@@ -132,8 +136,11 @@ def print_slip(order_id):
         r = subprocess.run(['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', os.path.join(TOOLS, 'print_image.ps1'), '-File', f,
                             '-Printer', printer, '-DocName', 'Token ' + os.path.splitext(os.path.basename(f))[0], '-WidthIn', '3.15', '-HeightIn', f'{hin:.2f}'] + extra,
                            capture_output=True, text=True, timeout=90, creationflags=flags)
-        if r.returncode != 0:
-            log.error('token: the slip did not print: %s', (r.stdout or r.stderr).strip()[-200:])
+        out = (r.stdout or r.stderr or '').strip()
+        if r.returncode != 0 or 'ERROR' in out:
+            FAILED[order_id] = out.splitlines()[-1].replace('ERROR ', '')[:160] if out else f'exit {r.returncode}'
+            log.error('token: the slip did not print: %s', out[-200:])
     except Exception as e:
+        FAILED[order_id] = str(e)[:160]
         log.error('token: the slip did not print: %s', e)
     return f

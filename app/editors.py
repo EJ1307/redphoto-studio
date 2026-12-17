@@ -216,6 +216,7 @@ def _order_note(o, s, photos):
              f"Customer:  {s.get('name') or ''}",
              f"WhatsApp:  {s.get('phone') or ''}",
              f"Package:   {pkg.get('name') or ''}" + (f" ({pkg.get('print_size')})" if pkg.get('print_size') else ''),
+             *[f"Also:      {i.get('name') or ''}" for i in jl(o.get('items'), []) if i.get('package')],
              f"Photos:    {len(photos)}",
              f"Paid:      {o['paid_at'] or ''}",
              '', 'Save each finished photo into:', f"  {folder('edited', bill_folder(o, s))}", '',
@@ -267,7 +268,8 @@ def _all_names(top, fresh=False):
     """Every file and folder name under this folder, at any depth (names only, nothing opened). The print folder is
     left out: bill numbers there are not job numbers. Kept 15 seconds; raises when the folder cannot be read."""
     hit = _listing.get(top)
-    if hit and not fresh and time.time() - hit[0] < 15:
+    age = 0 if fresh is True else 15 if fresh is False else float(fresh)     # fresh may also be a max age in seconds
+    if hit and time.time() - hit[0] < age:
         return hit[1]
     skip = {os.path.normcase(os.path.abspath(place('print')))}
     out, todo = [], [top]
@@ -316,7 +318,9 @@ def next_job_no():
     mmyy = f'{now.tm_mon:02d}{now.tm_year % 100:02d}'
     with _numbers:
         top = 0
-        for n in _share_names():
+        # read again unless read in the last 2 seconds (one hand-over of several photos): a number the desk gave by
+        # hand a few seconds ago must be seen (18 Dec 2026 review: it was given out twice with a 15 s old listing)
+        for n in _share_names(fresh=2):
             for m in JOB.finditer(n):
                 if m.group(1).upper() == pre.upper() and m.group(2) + m.group(3) == mmyy:
                     top = max(top, int(m.group(4)))
@@ -348,8 +352,12 @@ def _hand_over_their_way(o, s):
     dest = place('edit')
     if not os.path.isdir(dest):
         raise ShareDown(f'the folder {dest} cannot be opened')
+    def now_ids():          # the customer may go back and take a photo out while big files are still copying
+        return jl((q1('SELECT photo_ids FROM orders WHERE id=?', (o['id'],)) or {}).get('photo_ids'), [])
     try:
         for pid in jl(o['photo_ids'], []):
+            if pid not in now_ids():
+                continue
             p = q1('SELECT * FROM photos WHERE id=?', (pid,))
             if not p or not os.path.exists(p['orig'] or ''):
                 raise RuntimeError(f'photo {pid} is missing on disk')
@@ -375,9 +383,15 @@ def _hand_over_their_way(o, s):
                   "VALUES(?,?,?,?,?,?,?,?,?,0,?,?,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s(), no, time.time()))
     except OSError as ex:
         raise ShareDown(f'the folder {dest} cannot be reached ({getattr(ex, "strerror", None) or ex})')
+    # a photo taken out while it was being copied: its copy and number go again (18 Dec 2026 review)
+    keep = now_ids()
+    late = [e['photo_id'] for e in q('SELECT photo_id FROM edits WHERE order_id=?', (o['id'],)) if e['photo_id'] not in keep]
+    if late:
+        drop_copies(o, s, late, 'taken out by the customer')
+        x(f"DELETE FROM edits WHERE order_id=? AND photo_id IN ({','.join('?' * len(late))})", (o['id'], *late))
     nos = [e['photo_no'] for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],)) if e['photo_no']]
     event('to edit', f"{len(nos)} photo(s) to edit: {', '.join(nos)}", o['id'])
-    _slip_once(o)
+    _slip_once(q1('SELECT * FROM orders WHERE id=?', (o['id'],)) or o)
     return dest
 
 
@@ -941,6 +955,21 @@ _share_lock = threading.Lock()
 WAIT_NOTE = 'could not go to the print folder'
 
 
+REPLACE = set()     # files of ours a corrected edit may write over (jobs.remake_print); anything else is never overwritten
+
+
+def _free(dest):
+    """dest, or "<name> (2).jpg" and so on when a file of that name is already there and is not ours to replace
+    (their desk numbers bills by hand too, so "16349  6x4  1.jpg" may be theirs)."""
+    if not os.path.exists(dest) or dest in REPLACE:
+        return dest
+    base, ext = os.path.splitext(dest)
+    k = 2
+    while os.path.exists(f'{base} ({k}){ext}'):
+        k += 1
+    return f'{base} ({k}){ext}'
+
+
 def share_prints(order_id=None):
     """Print files not yet in the studio's print folders go there now (18 Dec 2026: a print folder that was down
     lost the file, and the order still said sent). One that cannot go is tried again every 30 seconds (start()),
@@ -969,9 +998,10 @@ def share_prints(order_id=None):
                     if must and not os.path.isdir(must):
                         raise OSError(f'the folder {must} cannot be opened')
                     os.makedirs(d, exist_ok=True)
-                    dest = os.path.join(d, name)
+                    dest = _free(os.path.join(d, name))
                     shutil.copyfile(r['file'], dest + '.part')
                     os.replace(dest + '.part', dest)
+                    REPLACE.discard(dest)
                     x('UPDATE prints SET shared=? WHERE id=?', (dest, r['id']), quiet=True)
                     log.info('print: %s to %s', name, d)
                 except OSError as ex:
@@ -1012,16 +1042,19 @@ def share_noritsu(order_id=None):
              (order_id,) if order_id else ())
     left = 0
     by = {}
-    for r in rows:
-        by.setdefault(r['order_id'], []).append(r)
-    for oid, rs in by.items():
+    for r in rows:                         # one job folder per order, and one more per reprint of it
+        by.setdefault((r['order_id'], r.get('reprint_id')), []).append(r)
+    for (oid, rid), rs in by.items():
         o = q1('SELECT * FROM orders WHERE id=?', (oid,))
         s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
-        name = re.sub(r'[\\/:*?"<>|]+', ' ', (s.get('name') or '').strip()).strip()[:40] or 'customer'
-        job = f"{o['bill_no'] or o['id']}  {name}" + (f"  R{rs[0]['reprint_id']}" if rs[0].get('reprint_id') else '')
+        # Windows refuses a folder name ending in a space or dot, and tabs or new lines (a long name cut at 40, a
+        # pasted name): cut first, then tidy
+        name = re.sub(r'\s+', ' ', re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', s.get('name') or ''))[:40].strip(' .') or 'customer'
+        job = f"{o['bill_no'] or o['id']}  {name}" + (f"  R{rid}" if rid else '')
         bad = []
-        count = {}
-        for r in sorted(q('SELECT * FROM prints WHERE order_id=? ORDER BY id', (oid,)), key=lambda r: r['id']):
+        count = {}                         # numbered within this job folder only
+        same = 'reprint_id=?' if rid else 'reprint_id IS NULL'
+        for r in sorted(q(f'SELECT * FROM prints WHERE order_id=? AND {same} ORDER BY id', (oid, rid) if rid else (oid,)), key=lambda r: r['id']):
             key = print_key(r['file']) or 'print'
             count[key] = count.get(key, 0) + 1
             if r['id'] not in {x_['id'] for x_ in rs}:
@@ -1039,15 +1072,16 @@ def share_noritsu(order_id=None):
                 os.makedirs(d, exist_ok=True)
                 dest = os.path.join(d, fname)
                 k = 2
-                while os.path.exists(dest):            # never over a file already there
-                    dest = os.path.join(d, f'{os.path.splitext(fname)[0]} {k}.jpg')
-                    k += 1
+                while os.path.exists(dest) and dest not in REPLACE:   # never over a file already there, except our
+                    dest = os.path.join(d, f'{os.path.splitext(fname)[0]} {k}.jpg')   # own not yet printed one
+                    k += 1                                                         # that a corrected edit replaces
                 shutil.copyfile(r['file'], dest + '.part')
                 os.replace(dest + '.part', dest)
+                REPLACE.discard(dest)
                 x('UPDATE prints SET noritsu=? WHERE id=?', (dest, r['id']), quiet=True)
-                log.info('noritsu: %s to %s', os.path.basename(dest), d)
+                log.info('noritsu: %s for bill %s', os.path.basename(dest), o['bill_no'] or oid)   # no customer name in the log
             except OSError as ex:
-                bad.append(str(ex) if str(ex).startswith('the folder') else f'{d}: {getattr(ex, "strerror", None) or ex}')
+                bad.append(str(ex) if str(ex).startswith('the folder') else f'{root}\\{day}: {getattr(ex, "strerror", None) or ex}')
         left += len(bad)
         if bad:
             msg = f'{len(bad)} print file(s) {NORITSU_NOTE} ({bad[0]}): trying again every 30 seconds'
@@ -1075,7 +1109,11 @@ def start(stop, every=None):
 
     def loop():
         last = 0.0
+        from . import guard
         while not stop.is_set():
+            if guard.other():                              # another copy is the main app: it does all of this
+                stop.wait(every)
+                continue
             try:
                 scan()
             except Exception:

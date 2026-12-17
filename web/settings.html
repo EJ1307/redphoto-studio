@@ -77,6 +77,20 @@
   .pk + .pk { margin-top: 12px; }
   .pk > .row { flex-wrap: wrap; row-gap: 0; justify-content: space-between; }
   .pk label.f > span { font-size: 12.5px; }
+  /* the name gets the room it needs and wraps instead of being cut (18 Dec 2026 review) */
+  .pk { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); }
+  .setx .pk textarea.pkname { min-height: 46px; height: auto; resize: none; field-sizing: content; padding: 11px 12px; line-height: 1.35; }
+  .pkfind { max-width: 460px; }
+  details.pkg { border: 1px solid var(--line); background: #fff; }
+  details.pkg + details.pkg { margin-top: 10px; }
+  details.pkg > summary { display: flex; align-items: center; gap: 10px; padding: 14px 18px; cursor: pointer; list-style: none; font-weight: 500; }
+  details.pkg > summary::-webkit-details-marker { display: none; }
+  details.pkg > summary::before { content: ''; width: 7px; height: 7px; border-right: 1.8px solid var(--ink3); border-bottom: 1.8px solid var(--ink3); transform: rotate(-45deg); transition: transform .15s; }
+  details.pkg[open] > summary::before { transform: rotate(45deg); }
+  details.pkg > summary span { color: var(--ink3); font-weight: 400; font-size: var(--t-sm); }
+  details.pkg > .pkrows { padding: 0 12px 12px; }
+  .say.bad, .pane-foot .say.bad { color: var(--s-failed); }
+  .foldmore { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
   /* studio folders */
   .fold { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
@@ -84,7 +98,7 @@
   .fold .what { color: var(--text-2); }
   .fold .where { min-width: 0; display: grid; gap: 2px; }
   .fold .where b { font-weight: 500; font-size: var(--t-md); overflow-wrap: anywhere; }
-  .fold .where span { color: var(--text-3); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fold .where span { color: var(--text-3); font-size: var(--t-sm); overflow-wrap: break-word; }
   .fold.bad .where span { color: var(--s-failed); white-space: normal; }
   .mv { display: grid; grid-template-columns: auto 1fr; gap: 10px 22px; align-items: baseline; padding: 18px; background: var(--sunken); }
   .mv span { color: var(--text-2); }
@@ -100,6 +114,7 @@
   .roles { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; }
   .checks .item { cursor: default; }
   .pane-body .list .item { min-height: 60px; }
+  .pane-body .list .item .s, .pane-body .list .item .t { white-space: normal; overflow-wrap: break-word; }   /* paths wrap, never cut */
 
   /* rounded corners on this page (app.css squares everything with !important, so these need it too) */
   .snav, .spanel { border-radius: 12px !important; }
@@ -108,9 +123,9 @@
   .si .dd, .setx .dotok { border-radius: 50% !important; }
   .setx .btn, body.setpage dialog .btn { border-radius: 8px !important; }
   .setx .btn.big { border-radius: 8px !important; }
-  .setx input:not([type=checkbox]), .setx select, body.setpage dialog input:not([type=checkbox]), body.setpage dialog select { border-radius: 6px !important; }
+  .setx input:not([type=checkbox]), .setx select, .setx textarea, body.setpage dialog input:not([type=checkbox]), body.setpage dialog select { border-radius: 6px !important; }
   .setx input[type=checkbox], body.setpage dialog input[type=checkbox] { border-radius: 4px !important; }
-  .setx .item, .pk, .soft, .mv, .plist { border-radius: 8px !important; }
+  .setx .item, .pk, .soft, .mv, .plist, details.pkg { border-radius: 8px !important; }
   .setx .chip, .setx .chip::before { border-radius: 6px !important; }
   .setx .qr { border-radius: 8px !important; }
   body.setpage dialog { border-radius: 12px !important; }
@@ -122,6 +137,7 @@
     .snav { max-height: calc(100vh - 120px); }
     .pane-head { padding: 24px 26px 18px; } .pane-body { padding: 22px 26px 28px; } .pane-foot { padding: 14px 26px; }
     .pk { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pk > label.f:first-child { grid-column: 1 / -1; }
   }
   /* a phone or a narrow window: the list first, tap a section to open it, the back arrow returns to the list */
   @media (max-width: 760px) {
@@ -246,7 +262,11 @@ function drawFoot(s) {
   f.classList.toggle('dirty', kind === 'save' && d);
   f.classList.toggle('instant', kind === 'instant');
   if (kind === 'save') f.replaceChildren(h('span', { class: 'say' }, d ? 'You have changes that are not saved yet' : 'Press Save after a change'),
-    h('button', { class: 'btn primary big', onclick: () => SF.act(save, 'Saved') }, 'Save changes'));
+    h('button', { class: 'btn primary big', onclick: async () => {
+      // a mistake shows here, beside Save, not only in a pop-up (18 Dec 2026 review)
+      try { await save(); SF.toast('Saved'); }
+      catch (e) { const say = f.querySelector('.say'); if (say) { say.textContent = e.message; say.classList.add('bad'); } }
+    } }, 'Save changes'));
   else if (kind === 'instant') f.replaceChildren(h('span', { class: 'say' }, 'Changes here work as soon as you make them. No Save needed.'));
   else f.replaceChildren();
 }
@@ -300,11 +320,13 @@ function studioBody() {
 
 function billingBody() {
   return [note('Bill numbers start again from 1 each month. The cashier can also type the number from the bill book.'),
-    h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'), inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'running' ? 'Running number, like the bill book: ' : k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) }),
+    // the style on its own wide row, so its choices are never cut (18 Dec 2026 review)
+    h('div', { style: { maxWidth: '520px' } }, inp('billing.format', 'Bill number style', 'select', { options: Object.entries(st.look.bill_formats).map(([k, ex]) => [k, (k === 'running' ? 'Running number, like the bill book: ' : k === 'month-year' ? 'Month, year, number: ' : 'Year, month, number: ') + ex]) })),
+    h('div', { class: 'fields' }, inp('billing.prefix', 'Bill prefix'),
       inp('billing.start', 'Running number starts at (the next number in your bill book)', 'number', { placeholder: '16349' }), inp('billing.tax_rate', 'Tax %', 'number'), inp('billing.tax_label', 'Tax name'), inp('studio.currency', 'Currency sign')),
     inp('billing.tax_inclusive', 'Prices already include tax', 'check'),
-    inp('billing.note', 'Small print at the foot of every bill (terms, blank = none)'),
-    h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI id for the QR code (blank = no QR)'), inp('billing.upi_name', 'Name on UPI'))];
+    inp('billing.note', 'Small print at the foot of every bill, like your terms (leave empty for none)'),
+    h('div', { class: 'fields' }, inp('billing.upi_id', 'UPI ID for the QR code (leave empty for no QR code)'), inp('billing.upi_name', 'Name on UPI'))];
 }
 
 function pkgRow(p, i) {
@@ -316,36 +338,73 @@ function pkgRow(p, i) {
     return h('label', { class: 'f' }, h('span', {}, label), h('input', { type, 'data-k': k, 'data-i': i, value: p[k] ?? '' }));
   };
   const kind = p.kind || 'print';
-  return h('div', { class: 'pk' },
-    f('name', 'Name'),
+  return h('div', { class: 'pk', 'data-i': i },
+    h('label', { class: 'f' }, h('span', {}, 'Name'), h('textarea', { class: 'pkname', rows: 1, 'data-k': 'name', 'data-i': i, maxlength: 160,
+      onkeydown: e => { if (e.key === 'Enter') e.preventDefault(); }, oninput: e => { e.target.value = e.target.value.replace(/\n/g, ' '); } }, p.name ?? '')),
     f('kind', 'Type', 'select', [['print', 'Prints'], ['digital', 'Digital only'], ['passport', 'Passport']]),
     f('price', 'Price', 'number'),
     f('photos', 'Photos', 'number'),
     kind === 'passport' ? f('spec', 'Photo size', 'select', specs) : kind === 'digital' ? h('div') : f('print_size', 'Print size', 'select', sizes),
     kind === 'passport' ? f('sheets', 'Sheets', 'number') : kind === 'digital' ? h('div') : f('copies', 'Copies each', 'number'),
     f('extra_price', 'Extra photo', 'number'),
-    h('div', { class: 'row' }, f('digital', 'Digital copies', 'check'), h('button', { class: 'btn flat sm danger', onclick: () => { collect(); st.packages.splice(i, 1); markDirty('packages'); render(); } }, 'Remove')));
+    h('div', { class: 'row' }, f('digital', 'Digital copies', 'check'), h('button', { class: 'btn flat sm danger', onclick: () => {
+      collect();
+      if (!confirm(`Remove the package "${st.packages[i].name || 'New package'}"? It goes when you press Save changes.`)) return;
+      st.packages.splice(i, 1); markDirty('packages'); render(); } }, 'Remove')));
+}
+// 42 packages made a page 6000 pixels long (18 Dec 2026 review): a search box, and the packages in their groups (the
+// tabs the customer sees), each group opened by a tap; a search opens every group with a match
+let pkFind = '';
+const pkOpen = new Set();
+function filterPk() {
+  const t = pkFind.trim().toLowerCase();
+  document.querySelectorAll('#pkgroups details.pkg').forEach(d => {
+    let n = 0;
+    d.querySelectorAll('.pk').forEach(row => {
+      const p = st.packages[Number(row.dataset.i)] || {}, name = (row.querySelector('.pkname') || {}).value || p.name || '';
+      const hit = !t || (name + ' ' + (p.group || '') + ' ' + (p.code || '')).toLowerCase().includes(t);
+      row.classList.toggle('hide', !hit); if (hit) n++;
+    });
+    d.classList.toggle('hide', !n);
+    if (t) d.open = n > 0; else d.open = pkOpen.has(d.dataset.g);
+  });
 }
 function packagesBody() {
+  const groups = [...new Set(st.packages.map(p => p.group || ''))];
+  const box = h('div', { id: 'pkgroups' }, groups.map(g => {
+    const rows = st.packages.map((p, i) => [p, i]).filter(([p]) => (p.group || '') === g);
+    const d = h('details', { class: 'pkg', 'data-g': g, open: pkOpen.has(g) || groups.length === 1 ? true : null },
+      h('summary', {}, g || 'No group', h('span', {}, `${rows.length} package${rows.length === 1 ? '' : 's'}`)),
+      h('div', { class: 'pkrows' }, rows.map(([p, i]) => pkgRow(p, i))));
+    d.addEventListener('toggle', () => { if (pkFind.trim()) return; if (d.open) pkOpen.add(g); else pkOpen.delete(g); });
+    return d;
+  }));
+  setTimeout(filterPk, 0);
   return [note('Photos beyond what a package includes cost the extra photo price.'),
-    h('div', {}, st.packages.map(pkgRow)),
-    h('div', {}, h('button', { class: 'btn', onclick: () => { collect(); st.packages.push({ id: '', name: 'New package', kind: 'print', price: 0, photos: 1, print_size: '6x4', copies: 1, digital: true, extra_price: 0 }); markDirty('packages'); render(); } }, 'Add package'))];
+    h('label', { class: 'f pkfind' }, h('span', {}, 'Find a package'), h('input', { type: 'search', value: pkFind, placeholder: 'Name or group, like Visa or Family', autocomplete: 'off', oninput: e => { pkFind = e.target.value; filterPk(); } })),
+    box,
+    h('div', {}, h('button', { class: 'btn', onclick: () => { collect(); st.packages.push({ id: '', name: 'New package', kind: 'print', price: 0, photos: 1, print_size: '6x4', copies: 1, digital: true, extra_price: 0 }); pkOpen.add(''); pkFind = ''; markDirty('packages'); render(); } }, 'Add package'))];
 }
 
 function printingBody() {
   const prn = [['', 'Windows default printer'], ...printers.map(p => [p.name, p.name])];
   if (st.printing.printer && !printers.find(p => p.name === st.printing.printer)) prn.push([st.printing.printer, st.printing.printer + ' (not found)']);
-  return [note('A Windows printer, or the hot folder of a photo printer (DNP, Mitsubishi, Fujifilm). {size} in the folder becomes 6x4, 8x10 and so on. The token slip goes to the small receipt printer.'),
+  // only the boxes the chosen way needs (18 Dec 2026 review): a printer for a Windows printer, a folder for a printer
+  // that watches one, neither when the files are only saved
+  const mode = st.printing.mode || 'spooler';
+  return [note('Prints go to a Windows printer, or into a folder that a photo printer watches (DNP, Mitsubishi and Fujifilm printers can do this). The token slip goes to the small receipt printer.'),
     h('div', { class: 'fields' }, inp('printing.token_printer', 'Token slip printer', 'select', { options: [['', 'None: only save the slip'], ...printers.map(p => [p.name, p.name])] })),
-    h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
-      inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
-    inp('printing.hot_folder', 'Printer hot folder'),
+    h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A folder the printer watches'], ['folder', 'Only save the files']] }),
+      mode === 'spooler' ? inp('printing.printer', 'Printer', 'select', { options: prn }) : null,
+      mode === 'folder' ? null : inp('printing.dpi', 'Print sharpness (dots per inch)', 'number')),
+    mode === 'hotfolder' ? inp('printing.hot_folder', 'Folder the printer watches', 'text', { placeholder: 'D:\\Prints\\{size}' }) : null,
+    mode === 'hotfolder' ? note('Put {size} in the folder name to give each print size its own folder: it becomes 6x4, 8x10 and so on.') : null,
     // 18 Dec 2026, the owner: "yes, into Noritsu too": every final print also goes into their Noritsu folder, filed the way their staff do
     h('div', { class: 'soft' }, h('div', { class: 'subhead' }, 'Noritsu (final prints)'),
-      inp('noritsu.on', 'Also put every final print into Noritsu: a folder for the day, then "<bill>  <customer>", each file by size', 'check'),
+      inp('noritsu.on', 'Also put every final print into the Noritsu folder: a folder for each day, then one for each bill and customer, each file named by its size', 'check'),
       inp('noritsu.path', 'Noritsu folder', 'text', { placeholder: '\\\\192.168.10.100\\Noritsu' })),
     // 18 Dec 2026, the owner: Print to PDF as a real choice for the slip and the prints: it saves the PDF here by itself, no window
-    inp('printing.print_to_file_dir', 'Folder for PDFs (when Microsoft Print to PDF is chosen above)', 'text', { placeholder: (st.home || '') + '\\PDF prints' }),
+    inp('printing.print_to_file_dir', mode === 'spooler' ? 'Folder for PDFs (when the printer or the token slip printer is Microsoft Print to PDF)' : 'Folder for PDFs (when the token slip printer is Microsoft Print to PDF)', 'text', { placeholder: (st.home || '') + '\\PDF prints' }),
     inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
     h('div', { class: 'soft' }, h('div', { class: 'subhead' }, 'Test prints (saves first)'),
       h('div', { class: 'row wrap' }, ...st.print_sizes.slice(0, 4).map(s => h('button', { class: 'btn sm', onclick: () => save().then(() => SF.act(() => api('/api/test-print', { size: s }), `Test print ${s} sent`)) }, `Test print ${s}`))))];
@@ -394,16 +453,25 @@ function keepingBody() {
 }
 
 function checkBody() {
-  return [h('div', { class: 'list checks', id: 'checks' }), h('div', {}, h('button', { class: 'btn', onclick: checks }, 'Check again')),
-    h('div', { class: 'subhead', style: { marginTop: '28px' } }, 'Connections'), ...[].concat(connSec())];   // was its own section
+  // the printer, camera folder, email and WhatsApp are in the list above already, and the help assistant is under
+  // Connections with its button: none shown twice, and one Check again for both (18 Dec 2026 review)
+  return [h('div', { class: 'list checks', id: 'checks' }),
+    h('div', { class: 'subhead', style: { marginTop: '28px' } }, 'Connections'), connSec(['printer', 'camera', 'email', 'whatsapp'])[0],
+    h('div', {}, h('button', { class: 'btn', onclick: () => { checks(); if (connSec.reload) connSec.reload(); } }, 'Check again'))];   // was its own section
 }
+// plain words for what the main computer reports (the agent is the help assistant in Support)
+const plainName = n => ({ 'Your agent': 'Help assistant', 'Editing agent': 'Help assistant' })[n] || n;
+const plainText = t => wrapPath(String(t || '').replace(/stand in \(test mode\)/i, 'test mode').replace(/UPI id\b/g, 'UPI ID'));
+// a long folder path may break after each \ or /, so it wraps at a folder, not in the middle of a name
+function wrapPath(t) { return String(t || '').split(/(?<=[\\/])/).flatMap((part, i) => i ? [h('wbr'), part] : [part]); }
 
 function render() {
   document.getElementById('sname').textContent = st.studio.name || '';
+  connSec.draws = [];                    // the Connections lists are made again below
   for (const s of SECTIONS) {
     if (!s.team) P[s.id].body.replaceChildren(...s.body().filter(Boolean));
   }
-  document.querySelectorAll('#setx select[data-k="kind"], #setx select[data-p="whatsapp.mode"], #setx select[data-p="editing.look"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
+  document.querySelectorAll('#setx select[data-k="kind"], #setx select[data-p="whatsapp.mode"], #setx select[data-p="editing.look"], #setx select[data-p="printing.mode"]').forEach(el => el.addEventListener('change', () => { collect(); render(); }));
   paintDirty();
   route();
   checks();
@@ -467,13 +535,15 @@ function geminiSec() {
 // Connections (7 Dec 2026, the owner: "make all the connections easier"): each outside thing, connected or not, with
 // one button that connects it or opens its own section
 let conns = null;
-function connSec() {
+function connSec(skip) {
   const box = h('div', { class: 'list' });
-  const draw = () => box.replaceChildren(...(conns || []).map(c => h('div', { class: 'item', style: { cursor: 'default' } },
-    h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's', title: c.text }, c.text)),
+  const draw = () => box.replaceChildren(...(conns || []).filter(c => !(skip || []).includes(c.key)).map(c => h('div', { class: 'item', style: { cursor: 'default' } },
+    h('div', { class: 'grow' }, h('div', { class: 't' }, plainName(c.name)), h('div', { class: 's', title: c.text }, plainText(c.text))),
     h('span', { class: 'chip ' + (c.ok ? 'ok' : 'warn') }, c.ok ? 'Connected' : 'Not connected'),
-    c.ok && c.key !== 'agent' ? null : h('button', { class: 'btn sm', onclick: () => connect(c) }, c.ok ? 'Again' : c.go))));
-  const load = async () => { conns = (await api('/api/connections')).rows; draw(); };
+    c.ok && c.key !== 'agent' ? null : h('button', { class: 'btn sm', onclick: () => connect(c) }, c.ok ? 'Again' : String(c.go || '').replace(/UPI id\b/g, 'UPI ID')))));
+  // every Connections list on the page (System check's and the hidden section's) is drawn again on a reload
+  connSec.draws = (connSec.draws || []).concat([{ box, draw }]);
+  const load = async () => { conns = (await api('/api/connections')).rows; connSec.draws.forEach(d => d.draw()); draw(); };
   if (conns) draw(); else load();
   connSec.reload = load;
   return [box, h('div', {}, h('button', { class: 'btn flat', onclick: load }, 'Check again'))];
@@ -516,7 +586,7 @@ function drawFolders() {
   box.replaceChildren(
     ...fold.rows.map(f => h('div', { class: 'fold' + (f.ok ? '' : ' bad') },
       h('div', { class: 'what' }, f.what),
-      h('div', { class: 'where' }, h('b', {}, f.name), h('span', { title: f.path }, f.ok ? f.path : 'Cannot open ' + f.path)),
+      h('div', { class: 'where' }, h('b', {}, f.name), h('span', { title: f.path }, wrapPath(f.ok ? f.path : 'Cannot open ' + f.path))),
       h('button', { class: 'btn', onclick: () => pickFolder(f, set) }, 'Change'))),
     fold.style === 'paramount'
       ? h('div', { class: 'fold' }, h('div', { class: 'what' }, 'File names'), h('div', { class: 'where' }, h('b', {}, 'Paramount’s own'), h('span', {}, 'MG1226781  date of birth  phone.jpg, one number for each photo')), h('span'))
@@ -530,13 +600,21 @@ function drawFolders() {
       h('select', { onchange: e => SF.act(() => set({ customer: e.target.value }), 'Changed') }, names.map(([v, t]) => h('option', { value: v, selected: v === fold.customer ? true : null }, t)))));
 }
 // Print folders by size (17 Dec 2026): each size can go to its own folder; {date} {bill} {name} make folders inside
+let printAll = false;
 const PRINT_KEYS = [['passport', 'Passport sheets'], ['6x4', '6x4'], ['5x7', '5x7'], ['6x8', '6x8'], ['8x10', '8x10'], ['8x12', '8x12'], ['A4', 'A4'], ['12x18', '12x18'], ['6x9', '6x9'], ['6x12', '6x12'], ['6x18', '6x18'], ['10x12', '10x12'], ['12x12', '12x12'], ['12x15', '12x15'], ['15x20', '15x20'], ['16x20', '16x20'], ['20x24', '20x24'], ['20x30', '20x30'], ['24x30', '24x30'], ['24x36', '24x36'], ['30x40', '30x40']];   // every size the studio prints (18 Dec 2026: the rate card sizes too)
 function printFolders() {
   const by = (st.folders && st.folders.print_by_size) || {}, usual = ((fold && fold.rows) || []).find(r => r.kind === 'print') || {};
   const box = h('div', { class: 'pfold' });
-  const draw = () => box.replaceChildren(h('div', { class: 'subhead', style: { marginTop: '26px', marginBottom: '6px' } }, 'Print folders, size by size'),
-    ...PRINT_KEYS.map(([k, label]) => h('div', { class: 'fold' }, h('div', { class: 'what' }, label),
-      h('div', { class: 'where' }, h('b', {}, by[k] ? by[k].split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Same as Photos to print'), h('span', { title: by[k] || usual.path || '' }, by[k] || usual.path || '')),
+  // the sizes that only go to Photos to print are one short line, not 20 rows saying the same (18 Dec 2026 review);
+  // Show every size opens them all to give one its own folder
+  const draw = () => { const same = PRINT_KEYS.filter(([k]) => !by[k]), rows = printAll ? PRINT_KEYS : PRINT_KEYS.filter(([k]) => by[k]);
+    box.replaceChildren(...[h('div', { class: 'subhead', style: { marginTop: '26px', marginBottom: '6px' } }, 'Print folders, size by size'),
+    same.length && !printAll ? h('div', { class: 'fold' }, h('div', { class: 'what' }, `${same.length} size${same.length === 1 ? '' : 's'}`),
+      h('div', { class: 'where' }, h('b', {}, 'Same as Photos to print'), h('span', {}, same.map(([, l]) => l).join(', '))),
+      h('button', { class: 'btn', onclick: () => { printAll = true; draw(); } }, 'Show every size')) : null,
+    printAll ? h('div', { style: { padding: '6px 0 4px' } }, h('button', { class: 'foldmore', onclick: () => { printAll = false; draw(); } }, 'Show fewer')) : null,
+    ...rows.map(([k, label]) => h('div', { class: 'fold' }, h('div', { class: 'what' }, label),
+      h('div', { class: 'where' }, h('b', {}, by[k] ? by[k].split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Same as Photos to print'), h('span', { title: by[k] || usual.path || '' }, wrapPath(by[k] || usual.path || ''))),
       h('div', { class: 'row', style: { gap: '6px' } },
         h('button', { class: 'btn', onclick: () => pickFolder({ kind: 'print', what: `${label} prints`, ok: !!by[k], path: (by[k] || usual.path || '').split('{')[0] }, async body => {
           let path = body.path;
@@ -544,7 +622,7 @@ function printFolders() {
           if (sub) path = path.replace(/[\\/]+$/, '') + '\\' + sub.replace(/^[\\/]+/, '');
           const d = await api('/api/folders/print', { key: k, path }); st.folders.print_by_size = d.print_by_size; Object.assign(by, d.print_by_size); for (const x of Object.keys(by)) if (!(x in d.print_by_size)) delete by[x]; draw();
         }) }, 'Change'),
-        by[k] ? h('button', { class: 'btn flat', onclick: async () => { const d = await api('/api/folders/print', { key: k, path: '' }); delete by[k]; st.folders.print_by_size = d.print_by_size; draw(); } }, 'Reset') : null))));
+        by[k] ? h('button', { class: 'btn flat', onclick: async () => { const d = await api('/api/folders/print', { key: k, path: '' }); delete by[k]; st.folders.print_by_size = d.print_by_size; draw(); } }, 'Reset') : null)))].filter(Boolean)); };
   draw();
   return box;
 }
@@ -618,8 +696,8 @@ function moneyBody() {
     m.on ? h('div', { class: 'soft moneyparts' }, h('div', { class: 'subhead' }, 'Each part'),
       sw('prices', 'Show prices to the customer'),
       sw('pay_step', 'Pay step on the customer screen', 'off: the order goes straight to the editor'),
-      sw('cashier', 'Payments tab (cashier)'),
-      sw('report', 'End of day report')) : null];
+      sw('cashier', 'Cashier screen (for a computer given the Cashier job)'),
+      sw('report', 'Money on the Total page')) : null];
 }
 
 function collect() {
@@ -652,7 +730,7 @@ async function save() {
 async function checks() {
   const hc = await api('/api/health');
   const box = document.getElementById('checks');
-  if (box) box.replaceChildren(...hc.checks.map(c => h('div', { class: 'item' }, h('i', { class: 'dotok' + (c.ok ? '' : ' no') }), h('div', { class: 'grow' }, h('div', { class: 't' }, c.name), h('div', { class: 's', title: c.text }, c.text)))));
+  if (box) box.replaceChildren(...hc.checks.filter(c => c.name !== 'Editing agent').map(c => h('div', { class: 'item' }, h('i', { class: 'dotok' + (c.ok ? '' : ' no') }), h('div', { class: 'grow' }, h('div', { class: 't' }, plainName(c.name)), h('div', { class: 's', title: c.text }, plainText(c.text))))));
 }
 
 // ---------------------------------------------------------------- people and computers

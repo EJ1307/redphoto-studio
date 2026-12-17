@@ -75,9 +75,13 @@ def send(file, size, copies, doc_name):
     # OneNote, Fax): never send to it by surprise, Windows would pop up a "Save Print Output As" window for every print
     # (18 Dec 2026, the owner: "why are multiple popups coming"). The print is saved instead and the staff are told.
     pdf_dir = None
-    if st.get('printer') and is_pdf(st['printer']):   # Print to PDF chosen on purpose: the PDF is saved by itself, no window
+    chosen = (st.get('printer') or '').strip()
+    if chosen and is_pdf(chosen):     # Print to PDF chosen on purpose: the PDF is saved by itself, no window
         pdf_dir = st.get('print_to_file_dir') or pdf_folder()
-    elif not virtual_ok(st.get('printer') or default_printer(), st):
+    elif not chosen and is_pdf(default_printer()) and st.get('print_to_file_dir'):
+        pdf_dir = st['print_to_file_dir']    # nothing chosen, Windows' default is Print to PDF and a folder is set
+    elif not chosen or not virtual_ok(chosen, st):
+        # no printer chosen: never send to Windows' default printer by surprise, real or not
         dest_dir = os.path.join(OUTBOX, 'prints')
         os.makedirs(dest_dir, exist_ok=True)
         for c in range(copies):
@@ -96,8 +100,7 @@ def send(file, size, copies, doc_name):
         args += ['-PaperName', paper]
     if st.get('borderless', True):
         args += ['-Borderless']
-    if pdf_dir or st.get('print_to_file_dir'):      # a PDF printer: the file goes straight into the folder
-        pdf_dir = pdf_dir or st['print_to_file_dir']
+    if pdf_dir:      # only a PDF printer writes to a file; a real printer always prints on paper
         os.makedirs(pdf_dir, exist_ok=True)
         args += ['-ToFile', os.path.join(pdf_dir, _safe(doc_name) + '.pdf')]
     try:
@@ -133,7 +136,15 @@ def printer_problem():
     return f'printer "{want}" not found'
 
 
-VIRTUAL = ('microsoft print to pdf', 'microsoft xps', 'onenote', 'fax', 'send to', 'adobe pdf', 'pdf')
+VIRTUAL = ('print to pdf', 'adobe pdf', 'pdf24', 'cutepdf', 'pdfcreator', 'foxit pdf', 'nitro pdf', 'bullzip', 'dopdf',
+           'novapdf', 'microsoft xps', 'xps document', 'onenote', 'fax', 'send to')
+
+
+def _virtual(name):
+    # a file printer by its name; a photo printer that only has "pdf" somewhere in its name ("Canon PDF-ready Photo")
+    # is a real printer
+    name = (name or '').strip().lower()
+    return bool(name) and (any(v in name for v in VIRTUAL) or name.endswith(' pdf') or name == 'pdf')
 
 
 def default_printer():
@@ -159,14 +170,14 @@ def virtual_ok(name, st=None):
     name = (name or '').strip().lower()
     if not name:
         return False
-    if any(v in name for v in VIRTUAL):
+    if _virtual(name):
         return bool((st or {}).get('print_to_file_dir'))
     return True
 
 
 def is_pdf(name):
     """A printer that makes a file instead of paper (and would ask where to save it)."""
-    return any(v in (name or '').strip().lower() for v in VIRTUAL)
+    return _virtual(name)
 
 
 def pdf_folder():

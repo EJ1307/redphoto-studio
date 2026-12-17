@@ -144,7 +144,16 @@
   .start .dobrow input.dob:focus { outline: none; box-shadow: none; background: transparent; }
   .start .dobrow input.dob::-webkit-calendar-picker-indicator { opacity: .6; cursor: pointer; }
   .dobrow:focus-within { border-color: var(--red); background: #fff; box-shadow: 0 0 0 4px var(--red-ring); }
+  /* a laptop screen (1366x768): Your details fits without scrolling */
+  @media (max-height: 820px) and (min-width: 641px) {
+    .center:has(> .start) { padding-top: 18px; padding-bottom: 18px; }
+    .start { padding: 28px 36px 26px; gap: 10px; } .start h1 { margin-bottom: 6px; }
+    .start input, .pick2 { height: 54px; } .start .acts { margin-top: 4px; }
+  }
+  /* a phone: Day, Month and Year fit in their boxes */
   @media (max-width: 460px) {
+    .dsels { grid-template-columns: 1fr 1.25fr 1.15fr; gap: 8px; }
+    .pick2 { padding: 0 10px 0 12px; gap: 4px; font-size: 16px; }
     .dobrow, html.keys-on .dobrow { grid-template-columns: minmax(0, 1fr); height: auto; gap: 0; padding: 8px 16px 4px; }
     .dobrow span { font-size: 14px; }
     .start .dobrow input.dob, html.keys-on .start .dobrow input.dob { height: 40px; text-align: left; padding: 0; font-size: 18px; }
@@ -177,7 +186,7 @@
   .tile.on { border-color: var(--red); box-shadow: 0 0 0 2px var(--red), 0 10px 26px rgba(215, 26, 42, .14); }
   .tile.on .pick { background: var(--red); border-color: var(--red); }
   .tile.on .pick::after { content: ""; width: 12px; height: 6px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: translateY(-2px) rotate(-45deg); }
-  .vpick.on::before { content: ""; width: 15px; height: 8px; border-left: 2.5px solid var(--red); border-bottom: 2.5px solid var(--red); transform: translateY(-2px) rotate(-45deg); }
+  .vpick.on::before { content: ""; width: 15px; height: 8px; border-left: 2.5px solid #fff; border-bottom: 2.5px solid #fff; transform: translateY(-2px) rotate(-45deg); }
   .tile.wip img { opacity: .45; }
   .tile .wipl { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); padding: 7px 14px; background: rgba(29, 21, 23, .72); color: #fff; font-size: 14px; white-space: nowrap; }
   @keyframes fade { from { opacity: 0; transform: translateY(6px); } }
@@ -208,7 +217,7 @@
   .pgroup { height: 48px; padding: 0 22px; border: 1px solid var(--line2); background: #fff; color: var(--ink2); font-size: 16px; cursor: pointer; transition: background .15s; }
   .pgroup:hover { background: var(--field); }
   .pgroup.on { background: var(--ink); border-color: var(--ink); color: #fff; }
-  .spage.pkpage { min-height: calc(100vh - var(--tb)); display: flex; flex-direction: column; justify-content: center; padding-bottom: 150px; }
+  .spage.pkpage { min-height: calc(100vh - var(--tb)); display: flex; flex-direction: column; justify-content: center; padding-bottom: 200px; }   /* the last cards scroll clear of Back and Next */
   .pk { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 290px)); justify-content: center; gap: 18px; }
   .pcard { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 34px 24px 28px; min-height: 250px; cursor: pointer; color: var(--ink);
     background: #fff; border: 1.5px solid var(--line); box-shadow: var(--card-sh); transition: transform .15s, border-color .15s, box-shadow .15s; }
@@ -320,17 +329,20 @@
   .look { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 280px)); justify-content: center; gap: 18px; }
   .look .tile { cursor: default; }
 
-  /* ---------- the big photo: a dark room, so the photo is what you see ---------- */
-  .viewer { position: fixed; inset: 0; z-index: 50; background: rgba(22, 15, 16, .95); backdrop-filter: blur(10px); display: grid; grid-template-rows: 1fr auto; color: #fff; }
+  /* ---------- the big photo ---------- */
+  /* light, like the rest of the screen (18 Dec 2026 review): a warm white room, the photo on a soft shadow */
+  .viewer { position: fixed; inset: 0; z-index: 50; background: #fbf8f7; display: grid; grid-template-rows: 1fr auto; color: var(--ink); }
   .viewer .stage { position: relative; display: grid; place-items: center; padding: 30px 100px 0; min-height: 0; }
-  .viewer .stage img { max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
-  .viewer .nav2 { position: absolute; top: 50%; transform: translateY(-50%); width: 64px; height: 64px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font-size: 32px; cursor: pointer; }
+  .viewer .stage img { max-width: 100%; max-height: calc(100vh - 150px); object-fit: contain; background: #fff; box-shadow: 0 2px 6px rgba(70, 20, 25, .08), 0 18px 48px rgba(70, 20, 25, .16); }
+  .viewer .nav2 { position: absolute; top: 50%; transform: translateY(-50%); width: 64px; height: 64px; border: 1px solid var(--line2); background: #fff; color: var(--ink); font-size: 32px; cursor: pointer; }
+  .viewer .nav2:hover { background: var(--field); }
   .viewer .prev { left: 22px; } .viewer .next { right: 22px; }
   .viewer .foot2 { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 22px; }
-  .viewer .sbtn.ghost { background: rgba(255, 255, 255, .1); color: #fff; border-color: rgba(255, 255, 255, .24); }
+  .viewer .sbtn.ghost { background: #fff; color: var(--ink); border-color: var(--line2); }
   .vpick { display: inline-flex; align-items: center; gap: 12px; }
   .vpick::before { content: ""; }
-  .x { position: absolute; top: 20px; right: 24px; width: 54px; height: 54px; border: 1px solid rgba(255, 255, 255, .22); background: rgba(255, 255, 255, .1); color: #fff; font-size: 28px; cursor: pointer; z-index: 2; }
+  .x { position: absolute; top: 20px; right: 24px; width: 54px; height: 54px; border: 1px solid var(--line2); background: #fff; color: var(--ink); font-size: 28px; cursor: pointer; z-index: 2; }
+  .x:hover { background: var(--field); }
 
   /* ---------- the Customers panel ---------- */
   .cbtn { display: inline-flex; align-items: center; gap: 10px; }
@@ -354,8 +366,8 @@
   .dcust .av { width: 46px; height: 46px; display: grid; place-items: center; background: var(--field); color: var(--ink2); font-size: 16px; font-weight: 500; border-radius: 8px; }
   .dcust.on .av { background: var(--red); color: #fff; }
   .dcust .who { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .dcust .nm { font-size: 18px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dcust .sub { color: var(--ink3); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dcust .nm { font-size: 18px; font-weight: 500; overflow-wrap: anywhere; line-height: 1.25; }   /* a long name takes two lines, never cut */
+  .dcust .sub { color: var(--ink3); font-size: 14px; overflow-wrap: anywhere; }
   .dcust .tags { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
   .dcust .stp { font-size: 14px; color: var(--ink2); white-space: nowrap; }
   .dsec { margin: 14px 10px 6px; color: var(--ink3); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
@@ -514,6 +526,7 @@ function render() {
   if (typing) app.querySelectorAll('.top2').forEach(t => t.remove()); else renderBody(now);
   const flow = h('div', { class: 'flow' });
   const onWelcome = !state.session && intro;
+  const guard = !!state.other_app;     // a second copy of the app: no steps, arrows or Customers on its page
   // payments off (17 Dec 2026): no Pay step, so four steps
   const STEPS = payOn() ? STEPS5 : STEPS5.filter(s => s !== 'Payment'), shownNow = payOn() || now < 4 ? now : now - 1, last = STEPS.length;
   const f = state.session ? far() : 1;
@@ -547,10 +560,10 @@ function render() {
   const gear = h('a', { class: 'rbtn', href: '/settings', title: 'Settings', 'aria-label': 'Settings' }, icon('gear'));
   app.prepend(h('div', { class: 'top2' + (onWelcome ? ' bare' : '') },   // Welcome: no line under the top (the owner)
     h('div', { class: 'brand' }, onWelcome ? null : h('span', { class: 'plate' }, h('img', { class: 'logo', src: LOGO, alt: state.studio }))),   // Welcome shows it big
-    onWelcome ? h('div', { class: 'flow' }) : flow,
+    onWelcome || guard ? h('div', { class: 'flow' }) : flow,
     // the arrows only where they help (the owner: "no need for arrows on this page"): not on Welcome, not on Thank you
-    h('div', { class: 'end' }, onWelcome || now === 5 ? null : arrows,
-      h('button', { class: 'cbtn', onclick: customersDialog }, icon('people'), h('span', {}, 'Customers'),
+    h('div', { class: 'end' }, onWelcome || now === 5 || guard ? null : arrows,
+      guard ? null : h('button', { class: 'cbtn', onclick: customersDialog }, icon('people'), h('span', {}, 'Customers'),
         state.waiting ? h('b', { class: 'cnt' }, String(state.waiting)) : null), gear)));
   fitGrid();
 }
@@ -708,19 +721,25 @@ function details() {
     if (m && p.startsWith('+')) { cc.value = m[0]; phone.value = p.slice(m[0].length).trim(); } else phone.value = p; }
   if (was) { name.value = was.name || ''; email.value = was.email || ''; idno.value = was.id_no || ''; dob.value = was.dob || ''; }
   const err = h('div', { class: 'err' });
+  // the message goes as soon as the box it is about is changed (18 Dec 2026 review), not only on the next Next
+  let errFor = [];
+  const showErr = (msg, ...boxes) => { err.textContent = msg; errFor = boxes; };
+  const clearFor = el => () => { if (errFor.includes(el)) { err.textContent = ''; errFor = []; } };
+  [name, phone, email, idno].forEach(el => el.addEventListener('input', clearFor(el)));
+  [cc, dd, mm, yy].forEach(el => el.addEventListener('change', clearFor(el)));
   const go = async ev => {
-    err.textContent = '';
-    if (!name.value.trim()) { err.textContent = 'Type your name'; return name.focus(); }
+    showErr('');
+    if (!name.value.trim()) { showErr('Type your name', name); return name.focus(); }
     const digits = phone.value.replace(/\D/g, '');
-    if (cc.value === '+91' ? digits.length !== 10 : digits.length < 6) { err.textContent = cc.value === '+91' ? 'Type the 10 digit WhatsApp number' : 'Type your WhatsApp number'; return phone.focus(); }
-    if (dobBad()) { err.textContent = dobBad(); return; }
+    if (cc.value === '+91' ? digits.length !== 10 : digits.length < 6) { showErr(cc.value === '+91' ? 'Type the 10 digit WhatsApp number' : 'Type your WhatsApp number', phone, cc); return phone.focus(); }
+    if (dobBad()) { showErr(dobBad(), dd, mm, yy); return; }
     const btn = ev && ev.currentTarget; if (btn) btn.disabled = true;
     const body = { name: name.value, phone: `${cc.value} ${digits}`, email: email.value, id_no: idno.value, dob: dobVal() };
     try {
       if (was) { await post('/api/screen/details', body, true); editing = false; welcomeEl = null; await refresh(); }
       else { const r = await post('/api/screen/start', body, true); setC(r.id); want = 0; welcomeEl = null; clearTimeout(idleTimer); await refresh(); }
     }
-    catch (e) { err.textContent = cap(e.message); }
+    catch (e) { showErr(cap(e.message), name, phone, cc, email, idno, dd, mm, yy); }
     if (btn) btn.disabled = false;
   };
   idno.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
@@ -747,7 +766,8 @@ function fitGrid() {
   const g = document.querySelector('.grid.fit');
   if (!g) return;
   const n = +g.dataset.n || 1, gap = 14, ratio = 5 / 4;
-  const W = Math.min(g.parentElement.clientWidth, 1500);
+  const ps = getComputedStyle(g.parentElement);     // inside the page's side padding (a phone: 16px each side)
+  const W = Math.min(g.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight), 1500);
   const H = Math.max(240, innerHeight - (g.getBoundingClientRect().top + window.scrollY) - 112);   // down to the bottom buttons
   let best = { w: 0, c: 1 };
   for (let c = 1; c <= n; c++) {
@@ -888,16 +908,20 @@ function packages() {
     const k = state.packages.filter(p => (p.group || '') === g && chosen.includes(p.id)).length;
     return h('button', { class: 'pgroup' + (g === pkGroup ? ' on' : ''), onclick: () => { pkGroup = g; render(); } }, g || 'Packages', k ? h('b', { class: 'gk' }, String(k)) : null);
   })) : null;
+  // the main one is the package whose extra photos cost least (the server picks it the same way), so the order the
+  // cards were tapped never changes the price
+  const exCost = pk => priceFor(pk, n).total - Number(pk.price);
+  const sel = chosen.map(id => state.packages.find(p => p.id === id)).filter(Boolean)
+    .map((pk, k) => [pk, k]).sort((a, b) => exCost(a[0]) - exCost(b[0]) || a[1] - b[1]).map(a => a[0]);
   const priceOf = (pk, i) => i === 0 ? priceFor(pk, n).total : Number(pk.price);
   const cards = list.map(pk => {
-    const i = chosen.indexOf(pk.id), pr = priceFor(pk, n);
+    const i = sel.indexOf(pk), pr = priceFor(pk, n);
     const shown = i > 0 ? { total: Number(pk.price), extra: 0 } : pr;
     return h('button', { class: 'pcard' + (i >= 0 ? ' on' : ''), onclick: () => toggle(pk.id) },
       h('h2', {}, pk.name), h('p', {}, pk.note || pk.label),
       pricesOn() ? h('div', { class: 'price num' }, SF.money(shown.total)) : null,
-      h('div', { class: 'ex' }, pricesOn() && shown.extra ? `includes ${plural(shown.extra, 'extra photo')} at ${SF.money(pk.extra_price)}` : ''));
+      h('div', { class: 'ex' }, pricesOn() && shown.extra && Number(pk.extra_price) > 0 ? `includes ${plural(shown.extra, 'extra photo')} at ${SF.money(pk.extra_price)}` : ''));
   });
-  const sel = chosen.map(id => state.packages.find(p => p.id === id)).filter(Boolean);
   const total = sel.reduce((t, pk, i) => t + priceOf(pk, i), 0);
   const strip = sel.length ? h('div', { class: 'chosen' }, h('span', { class: 'cl' }, sel.length === 1 ? 'Your package' : `Your ${sel.length} packages`),
     sel.map((pk, i) => h('span', { class: 'chip2' }, h('span', {}, pk.name), pricesOn() ? h('b', {}, SF.money(priceOf(pk, i))) : null,
@@ -905,7 +929,7 @@ function packages() {
     null) : null;   // no total here (the owner): Next shows it
   const o = state.order, paidBefore = o && o.paid_amount > 0 ? o.paid_amount : 0;
   const nextLabel = () => {
-    if (!sel.length || !pricesOn()) return 'Next';
+    if (!sel.length || !pricesOn() || (o && o.adjusted)) return 'Next';
     if (!paidBefore) return `Next · ${SF.money(total)}`;
     return total > paidBefore ? `Next · ${SF.money(total - paidBefore)} more` : 'Next';
   };
@@ -916,7 +940,7 @@ function packages() {
       tabs, strip, h('div', { class: 'pk' + (groups.length > 1 ? ' many' : '') }, cards),
       state.consent ? h('div', { class: 'consent' }, state.consent) : null),
     bar(h('button', { class: 'sbtn ghost', onclick: () => goStep(2) }, 'Back'), null,
-      h('button', { class: 'sbtn prime fwd', disabled: sel.length ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_ids: chosen }); want = 0; } catch (e) { } await refresh(); } },
+      h('button', { class: 'sbtn prime fwd', disabled: sel.length ? null : true, onclick: async ev => { ev.currentTarget.disabled = true; try { await post('/api/screen/order', { package_ids: sel.map(p => p.id) }); want = 0; } catch (e) { } await refresh(); } },
         nextLabel(), h('span', { class: 'arr' }, '→'))));
 }
 
@@ -1028,7 +1052,10 @@ function thanks(o) {
   return h('div', { class: 'center' }, h('div', { class: 'thanks' },
     h('div', { class: 'tleft' },
       h('h1', {}, `Thank you, ${state.session.name}`),
-      h('p', {}, 'Take your slip to the editor. Your photos are ready to edit.'),
+      // said by where the order is (18 Dec 2026 review: it said "ready to edit" when they were already done)
+      h('p', {}, ({ editing: 'Take your slip to the editor. Your photos are with the editor now.',review: 'Your edited photos are ready for you to see.',
+        printing: 'Your photos are printing now.', sending: 'Your photos are on their way to you.',
+        ready: 'Your photos are ready to collect.', given: 'Your photos are ready to collect.' })[o.status] || 'Take your slip to the editor. Your photos go to the editor now.'),
       nos.length ? h('div', { class: 'nos' }, nos.map(n => h('span', {}, n))) : null,   // the owner: no "Getting your photos ready"
       h('div', { class: 'row2' },
         o.changeable ? h('button', { class: 'sbtn ghost', onclick: () => { clearTimeout(thanksTimer); goStep(2); } }, 'Add or change photos') : null,

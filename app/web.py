@@ -597,7 +597,11 @@ def api_screen(h, m, b, qs):
                             'package': jl(o['package'], {}).get('name'), 'upi': bool(billing.upi_link(o)) and o['status'] == 'billed',
                             'claim': o['pay_claim'] if o['status'] == 'billed' else None,
                             'extra_count': o['extra_count'], 'extra_amount': o['extra_amount'], 'discount': o['discount'],
-                            'problem': o['error'] or ''}         # 18 Dec 2026: e.g. the studio folder cannot be reached
+                            'problem': o['error'] or '',         # 18 Dec 2026: e.g. the studio folder cannot be reached
+                            # the studio changed the bill (lines, a discount) or tax is on: the screen cannot work out
+                            # the price by itself, so its Next button shows no amount
+                            'adjusted': bool(float(o['discount'] or 0) or float(o['tax'] or 0)
+                                             or any(not i.get('package') for i in jl(o.get('items'), [])))}
             # step 4 on the customer's screen: their photos as your agent finishes them (7 Dec 2026)
             from . import editors
             from . import slip as _slip
@@ -729,7 +733,19 @@ def api_screen_order(h, m, b, qs):
     if not s:
         raise ValueError('no customer on this screen')
     if not b.get('package_id') and b.get('package_ids'):
-        b['package_id'] = b['package_ids'][0]
+        if not isinstance(b['package_ids'], list):
+            raise ValueError('choose a package')
+        # the main package (it covers the photos) is the one whose extra photos cost least, so the price never
+        # depends on which card was tapped first (18 Dec 2026 review); the screen orders them the same way
+        n = q1('SELECT COUNT(*) n FROM photos WHERE session_id=? AND picked=1 AND hidden=0', (s['id'],))['n']
+
+        def extra_cost(pid):
+            pk = package_by_id(pid) or {}
+            more = max(0, n - int(pk.get('photos') or 0)) if pk.get('photos') else 0
+            return more * float(pk.get('extra_price') or 0)
+        ids = [pid for _, pid in sorted(enumerate(b['package_ids']), key=lambda t: (extra_cost(t[1]), t[0]))]
+        b['package_ids'] = ids
+        b['package_id'] = ids[0]
     pkg = package_by_id(b.get('package_id'))
     if not pkg:
         raise ValueError('choose a package')
@@ -819,7 +835,7 @@ def api_screen_customers(h, m, b, qs):
         done = bool(s['closed_at']) or s['status'] == 'closed'
         step = 'Done' if done else _screen_step(s, o)
         paid = bool(o and o['paid_at'])
-        out.append({'id': s['id'], 'name': s['name'], 'phone': s['phone'] or '', 'step': step, 'photos': n, 'done': done,
+        out.append({'id': s['id'], 'name': s['name'], 'phone': re.sub(r'\D', '', s['phone'] or '')[-4:], 'step': step,   # last 4 only: it is a customer facing screen 'photos': n, 'done': done,
                     'camera': s['id'] == cam, 'at': (s['created_at'] or '')[11:16], 'order_id': o['id'] if o else None,
                     'bill_no': (o['bill_no'] if o else None) or '', 'slip': paid, 'bill': bool(o and o['bill_no']),
                     '_rank': (1, -s['id']) if done else (0, -order.get(step, 0), -s['id'])})
@@ -1379,6 +1395,13 @@ def api_pay(h, m, b, qs):
     return {'ok': True}
 
 
+@route('POST', r'/api/orders/(\d+)/give-back', area='cashier')
+def api_give_back(h, m, b, qs):
+    """The money over the total of a paid bill was handed back to the customer."""
+    _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
+    return {'ok': True, 'gave': billing.give_back(_oid(m), b.get('method'))}
+
+
 @route('POST', r'/api/orders/(\d+)/edit-bill', area='cashier')
 def api_edit_bill(h, m, b, qs):
     """Edit the bill (Customers page, 18 Dec 2026): its lines, a discount (amount or percent) and a note. A paid bill
@@ -1392,7 +1415,11 @@ def api_edit_bill(h, m, b, qs):
 def api_pay_balance(h, m, b, qs):
     """The rest of a paid bill whose total went up."""
     _fresh(q1('SELECT * FROM orders WHERE id=?', (_oid(m),)) or {'id': 0}, b)
-    return {'ok': True, 'paid': billing.pay_balance(_oid(m), b.get('method'))}
+    was = q1('SELECT status FROM orders WHERE id=?', (_oid(m),))
+    paid = billing.pay_balance(_oid(m), b.get('method'))
+    if was and was['status'] == 'billed':     # it was changed after paying: now paid again, it goes on to the editor
+        jobs.on_paid(_oid(m))
+    return {'ok': True, 'paid': paid}
 
 
 @route('POST', '/api/invoices', area='cashier')
@@ -1585,8 +1612,16 @@ def api_open_folder(h, m, b, qs):
 @route('GET', r'/files/bill/(\d+)')
 def file_bill(h, m, b, qs):
     p = billing.bill_path(_oid(m))
-    if not os.path.exists(p):
+    if not q1('SELECT id FROM orders WHERE id=?', (_oid(m),)):
+        raise FileNotFoundError('no such bill')
+    # made again each time it is opened: a name changed on the screen, a cancelled bill, a new studio address
+    # must never show the old one (a few tenths of a second)
+    try:
         billing.bill_pdf(_oid(m))
+    except Exception as e:
+        if not os.path.exists(p):
+            raise
+        log.warning('bill %s: kept the last PDF (%s)', _oid(m), e)
     return FileResp(p, 'application/pdf')
 
 
@@ -1688,6 +1723,8 @@ def api_order_slip(h, m, b, qs):
     if not slip.print_slip(o['id']):
         raise ValueError('the slip could not be made')
     printer = (settings().get('printing') or {}).get('token_printer') or ''
+    if o['id'] in slip.FAILED:
+        raise ValueError(f'the slip printer did not print it: {slip.FAILED[o["id"]]}')
     event('slip', 'slip printed again' if printer else 'slip made again (no slip printer chosen)', o['id'])
     return {'ok': True, 'printer': printer or None}
 
@@ -1704,24 +1741,29 @@ def api_total(h, m, b, qs):
     # the packages sold and the prints by size
     day_orders = q("SELECT * FROM orders WHERE status!='void' AND substr(created_at,1,10)=?", (day,))
     unpaid = [o for o in day_orders if o['bill_no'] and float(o['total'] or 0) - float(o['paid_amount'] or 0) > 0.009]
+    # packages counted on the day they were paid for, like the money (18 Dec 2026 review: by made day they disagreed)
+    paid_day = q("SELECT * FROM orders WHERE status!='void' AND substr(paid_at,1,10)=?", (day,))
     pk = {}
-    for o in day_orders:
-        if not o['paid_at']:
-            continue
+    for o in paid_day:
         main = jl(o['package'], {})
-        lines = [(main.get('name') or 'Invoice', float(main.get('price') or 0) + float(o['extra_amount'] or 0))] + \
-                [(i['name'], float(i.get('rate') or 0) * float(i.get('qty') or 1)) for i in jl(o.get('items'), []) if i.get('package')]
+        items = jl(o.get('items'), [])
+        if main.get('kind') == 'invoice':                 # a custom invoice: its own total, under one name
+            lines = [('Invoices', float(o['total'] or 0))]
+        else:
+            others = sum(float(i.get('rate') or 0) * float(i.get('qty') or 1) for i in items)
+            lines = [(main.get('name') or 'Package', max(0.0, float(o['subtotal'] or 0) - others))] + \
+                    [(i['name'], float(i.get('rate') or 0) * float(i.get('qty') or 1)) for i in items if i.get('package')]
         for n, amt in lines:
             row = pk.setdefault(n, {'name': n, 'count': 0, 'amount': 0.0})
             row['count'] += 1
             row['amount'] = round(row['amount'] + amt, 2)
-    bills = r['orders']
+    bills = len(paid_day)
     return {'day': day, 'today': today_s(), 'money': money_on('report'), 'net': r['net'], 'by_method': r['by_method'],
             'customers': r['customers'], 'photos': photos, 'prints': sum(r['prints'].values()), 'orders': bills,
-            'bills': bills, 'average': round(r['net'] / bills, 2) if bills else 0, 'discounts': r['discounts'], 'refunds': r['refunds'],
+            'bills': bills, 'average': round(r['net'] / bills) if bills else 0, 'discounts': r['discounts'], 'refunds': r['refunds'],
             'unpaid_count': len(unpaid), 'unpaid_amount': round(sum(float(o['total'] or 0) - float(o['paid_amount'] or 0) for o in unpaid), 2),
             'packages': sorted(pk.values(), key=lambda x: (-x['count'], -x['amount']))[:12],
-            'prints_by_size': r['prints'], 'invoices': sum(1 for o in day_orders if (jl(o['package'], {}).get('kind') == 'invoice'))}
+            'prints_by_size': r['prints'], 'invoices': sum(1 for o in paid_day if (jl(o['package'], {}).get('kind') == 'invoice'))}
 
 
 # ---------------------------------------------------------------- settings and health
@@ -2608,9 +2650,14 @@ class Handler(BaseHTTPRequestHandler):
                     n = int(self.headers.get('Content-Length') or 0)
                     if n > 5_000_000:
                         return self.send_json({'error': 'too big'}, 413)
+                    if n < 0:
+                        self.close_connection = True
+                        return self.send_json({'error': 'bad request'}, 400)
                     raw = self.rfile.read(n) if n else b''
                     self._read = True
                     body = json.loads(raw.decode('utf-8')) if raw else {}
+                    if not isinstance(body, dict):       # every route takes a JSON object
+                        return self.send_json({'error': 'bad request: send a JSON object'}, 400)
                 res = fn(self, mm, body, qs)
                 if res is SENT:                          # the handler has answered by itself
                     return
@@ -2631,12 +2678,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({'error': str(e).strip("'") or 'bad request'}, 400)
         except PermissionError as e:
             return self.send_json({'error': str(e)}, 403)
+        except (TypeError, AttributeError) as e:      # a field of the wrong kind (a list for a name): the sender's mistake
+            log.warning('%s %s refused: %s', method, re.sub(r'([?&]k=)[^&]+', r'\1...', self.path), e)
+            return self.send_json({'error': 'bad request: a value is of the wrong kind'}, 400)
         except FileNotFoundError as e:
             return self.send_json({'error': str(e) or 'not found'}, 404)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         except Exception as e:
-            log.error('%s %s failed: %s\n%s', method, self.path, e, traceback.format_exc())
+            log.error('%s %s failed: %s\n%s', method, re.sub(r'([?&]k=)[^&]+', r'\1...', self.path), e, traceback.format_exc())
             try:
                 return self.send_json({'error': f'{type(e).__name__}: {e}'}, 500)
             except Exception:

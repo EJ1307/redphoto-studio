@@ -53,9 +53,9 @@
   .crow + .crow { margin-top: 2px; }
   .crow:hover { background: var(--hover); }
   .crow.on { background: var(--brand-soft); box-shadow: inset 3px 0 0 var(--brand); }
-  .crow .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .t { font-weight: 500; overflow-wrap: anywhere; }   /* long names wrap to a second line, never cut (18 Dec 2026 review) */
   .crow.on .t { color: var(--brand-2); }
-  .crow .s { font-size: var(--t-sm); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow .s { font-size: var(--t-sm); color: var(--text-3); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* up to two lines */
   .crow .m { font-size: var(--t-sm); color: var(--text-2); text-align: right; white-space: nowrap; }
   .crow .chip { justify-self: end; }
   .clist .count-line { padding: 8px 14px 8px; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
@@ -73,7 +73,7 @@
   .cphoto { margin: 0; cursor: pointer; }
   .cphoto img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; display: block; background: var(--field); border: 1px solid var(--line); }
   .cphoto figcaption { padding-top: 7px; display: grid; gap: 1px; }
-  .cphoto .no { font-weight: 500; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cphoto .no { font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .cphoto .st { font-size: var(--t-xs); color: var(--text-3); }
   .cphoto .st.ok { color: var(--s-posted); }
   .slipimg { display: block; width: 100%; border: 1px solid var(--line); background: #fff; cursor: zoom-in; }
@@ -93,6 +93,8 @@
   .daside { position: sticky; top: 16px; }
   .billcard { background: #fbf8f7; border: 1px solid var(--line); border-radius: 10px !important; padding: 4px 20px; }
   .billcard .lines td { padding: 12px 0; }
+  .billcard .where td:last-child { padding-left: 18px; word-break: break-all; }   /* the label never touches the path; long paths wrap */
+  .lines tr.billno td:last-child { white-space: nowrap; }                       /* RP2612-0004 stays on one line */
   .billcard .lines tr:last-child td { border-bottom: 0; }
   .cphotos { grid-template-columns: repeat(auto-fill, minmax(120px, 140px)) !important; gap: 14px !important; }
   .cphoto img { aspect-ratio: 4 / 5; object-fit: contain !important; background: #fff !important; padding: 6px; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(70, 20, 25, .05), 0 6px 16px rgba(70, 20, 25, .06); }
@@ -110,6 +112,10 @@
   /* Edit the bill and New invoice */
   .cpage dialog.bedit { width: min(980px, calc(100vw - 32px)); max-height: calc(100vh - 40px); }
   dialog.bedit > .pad { padding: 24px 28px 22px; max-height: calc(100vh - 140px); overflow-y: auto; }
+  /* the lines and totals scroll, the foot with Save (and any mistake) always stays in view */
+  dialog.bedit[open] { display: flex; flex-direction: column; }
+  dialog.bedit[open] > .pad { flex: 1 1 auto; min-height: 0; max-height: none; }
+  dialog.bedit[open] > .foot { flex: none; }
   dialog.bedit h2 { font-size: 24px; font-weight: 400; letter-spacing: -0.02em; }
   dialog.bedit .sub { color: var(--text-3); margin-top: -6px; }
   .who3 { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 14px; }
@@ -119,7 +125,7 @@
   .bl.headrow { min-height: 0; padding-top: 10px; padding-bottom: 10px; background: #fbf8f7; font-size: 12px; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
   .bl .r { text-align: right; }
   .bl .d { min-width: 0; }
-  .bl .d .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bl .d .n { overflow-wrap: anywhere; }   /* the whole name, on two lines when long */
   .bl .d .c { font-size: var(--t-xs); color: var(--text-3); margin-top: 1px; }
   .bl .amt { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .bl input { height: 40px !important; text-align: right; font-variant-numeric: tabular-nums; padding: 0 10px; }
@@ -152,6 +158,10 @@
   .sums .tot b { font-size: 24px; font-weight: 500; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
   .sums .ln.due, .sums .ln.due b { color: var(--brand); font-weight: 500; }
   .berr { color: var(--brand); min-height: 20px; font-size: var(--t-sm); }
+  /* a mistake shows on its own line right above Save, always in view (18 Dec 2026 review) */
+  dialog.bedit .foot { flex-wrap: wrap; row-gap: 10px; }
+  dialog.bedit .foot .berr { flex: 1 1 100%; order: -1; min-height: 0; text-align: right; text-wrap: balance; }
+  dialog.bedit .foot .berr:empty { display: none; }
   .paynow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   dialog.bedit .foot { align-items: center; }
   dialog.bedit .foot .lefty { margin-right: auto; flex: none; }
@@ -160,7 +170,9 @@
   @media (max-width: 1100px) { .body2 { grid-template-columns: minmax(0, 1fr); } .slipbox { max-width: 320px; } }
   @media (max-width: 900px) { .cgrid { grid-template-columns: minmax(0, 1fr); } .clist { max-height: none; } .chead input[type=search] { width: 100%; } .chead .tools { width: 100%; }
     .bfoot, .who3 { grid-template-columns: minmax(0, 1fr); } .dcard { padding: 20px; } }
-  @media (max-width: 640px) { .bl { grid-template-columns: minmax(0, 1fr) 64px 92px 36px; } .bl .amt { display: none; } .addres { right: 0; } .addbar { flex-wrap: wrap; } }
+  /* a phone: the lines keep all their columns and the box scrolls sideways; the dialog's foot wraps */
+  @media (max-width: 640px) { .blines { overflow-x: auto; } .bl { grid-template-columns: minmax(150px, 1fr) 60px 92px 84px 36px; min-width: 500px; } .addres { right: 0; } .addbar { flex-wrap: wrap; }
+    dialog.bedit > .pad { padding: 20px 18px; } dialog.bedit .foot { padding: 12px 16px; } dialog.bedit .foot .lefty { padding: 0 6px; } }
 </style>
 </head>
 <body class="cpage">
@@ -237,7 +249,8 @@ function drawList() {
       return h('div', { class: 'crow' + (c.id === pick ? ' on' : ''), onclick: () => choose(c.id) },
         h('div', { class: 't' }, c.name || 'Walk in'), SF.chip(st, word),
         h('div', { class: 's' }, sub),
-        h('div', { class: 'm num' }, o ? (list.money ? `${SF.money(o.total)} · ${paidText(o)}` : (o.n ? `${o.n} photo${o.n === 1 ? '' : 's'}` : o.package)) : ''));
+        // not paid: the chip above says it, so only the amount here (18 Dec 2026 review: said five times)
+        h('div', { class: 'm num' }, o ? (list.money ? [SF.money(o.total), paidText(o) === 'Not paid' ? '' : paidText(o)].filter(Boolean).join(' · ') : (o.n ? `${o.n} photo${o.n === 1 ? '' : 's'}` : o.package)) : ''));
     }) : [h('div', { class: 'empty' }, 'Nobody by that name, phone or bill')]));
 }
 
@@ -259,7 +272,7 @@ function viewer(src, name) {
 function billLines(o, money) {
   const rows = [];
   const tr = (k, v, cls) => h('tr', { class: cls || '' }, h('td', { class: 'k' }, k), h('td', {}, v));
-  rows.push(tr('Bill number', o.bill_no || 'Not made yet'));
+  rows.push(tr('Bill number', o.bill_no || 'Not made yet', 'billno'));
   const pkg = o.package || {};
   if (!o.invoice) rows.push(tr(pkg.name || 'Package', money ? SF.money(pkg.price || 0) : `${o.n} photo${o.n === 1 ? '' : 's'}`));
   if (money) {
@@ -267,8 +280,10 @@ function billLines(o, money) {
     for (const it of o.items || []) rows.push(tr(`${it.name}${Number(it.qty || 1) > 1 ? ' x ' + it.qty : ''}`, SF.money(Number(it.rate) * Number(it.qty || 1))));
     if (o.discount) rows.push(tr('Discount', '-' + SF.money(o.discount)));
     rows.push(tr('Total', SF.money(o.total), 'total'));
-    rows.push(tr('Payment', o.paid_at ? `${splitText(o) || SF.money(o.paid_amount) + ' ' + (METHOD[o.pay_method] || '')} at ${SF.hm(o.paid_at)}`
-      : o.status === 'void' ? 'Cancelled' : o.pay_claim ? `Says paid (${METHOD[o.pay_claim] || o.pay_claim}), not checked yet` : 'Not paid yet'));
+    // a bill not paid yet: the "to pay" box above says it, so no Payment row saying it again
+    if (o.paid_at || o.status === 'void' || o.pay_claim || !o.bill_no || o.status !== 'billed')
+      rows.push(tr('Payment', o.paid_at ? `${splitText(o) || SF.money(o.paid_amount) + ' ' + (METHOD[o.pay_method] || '')} at ${SF.hm(o.paid_at)}`
+        : o.status === 'void' ? 'Cancelled' : o.pay_claim ? `Says paid (${METHOD[o.pay_claim] || o.pay_claim}), not checked yet` : 'Not paid yet'));
     if (o.paid_at && o.status !== 'void' && o.balance > 0.004) rows.push(tr('Balance due', SF.money(o.balance), 'due'));
     if (o.paid_at && o.status !== 'void' && o.balance < -0.004) rows.push(tr('To give back', SF.money(-o.balance)));
     if (o.refund_amount) rows.push(tr('Refunded', SF.money(o.refund_amount)));
@@ -281,6 +296,12 @@ function billLines(o, money) {
 function takeBox(o) {
   if (o.status === 'void' || !o.bill_no) return null;
   const unpaid = o.status === 'billed' && !o.paid_at, due = unpaid ? o.total : o.balance;
+  if (o.paid_at && due < -0.004) {         // the bill went down after paying: the money over it goes back
+    const seg2 = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === takeWith ? 'on' : '', onclick: () => { takeWith = m; drawnDetail = ''; drawDetail(); } }, METHOD[m])));
+    const back = () => SF.act(async () => { await api(`/api/orders/${o.id}/give-back`, { version: o.version, method: takeWith }); await loadDetail(); },
+      `${SF.money(-due)} given back by ${METHOD[takeWith]}`);
+    return h('div', { class: 'takebox' }, h('b', {}, `To give back ${SF.money(-due)}`), seg2, h('button', { class: 'btn primary', onclick: back }, `Gave back ${SF.money(-due)}`));
+  }
   if (!(due > 0.004) || (!unpaid && !o.paid_at)) return null;
   const seg = h('div', { class: 'seg' }, ['cash', 'upi', 'card'].map(m => h('button', { class: m === takeWith ? 'on' : '', onclick: () => { takeWith = m; drawnDetail = ''; drawDetail(); } }, METHOD[m])));
   const go = () => SF.act(async () => {
@@ -316,21 +337,28 @@ function drawDetail() {
   const o = detail.orders.find(x => x.id === pickOrder) || detail.orders[0] || null;
   SF.setOpenOrder(o ? o.id : null);
   const [st, word] = state(o);
-  const reprint = () => SF.act(async () => {
-    const r = await api(`/api/orders/${o.id}/slip`, {});
-    SF.toast(r.printer ? 'Sent to the slip printer' : 'Slip made again. No slip printer is chosen (Settings, Printing), so it is only saved.');
-    loadDetail();
-  });
+  // greyed out and "Printing..." while it works, so it is not pressed twice (18 Dec 2026 review)
+  const reprint = ev => { const b = ev.currentTarget; if (b.disabled) return; const was = b.textContent; b.disabled = true; b.textContent = 'Printing...';
+    SF.act(async () => {
+      const r = await api(`/api/orders/${o.id}/slip`, {});
+      SF.toast(r.printer ? 'Sent to the slip printer' : 'Slip made again. No slip printer is chosen (Settings, Printing), so it is only saved.');
+      loadDetail();
+    }).catch(() => { }).finally(() => { b.disabled = false; b.textContent = was; }); };
   const head = h('div', { class: 'who' },
     h('div', {}, h('h2', {}, c.name || 'Walk in'),
       h('div', { class: 'muted' }, [c.phone, c.email, `came in at ${SF.hm(c.created_at)}`].filter(Boolean).join(' · '))),
-    SF.chip(st, word));
+    o && o.status === 'billed' && !o.paid_at && !o.pay_claim && o.bill_no && (money || o.invoice) ? null : SF.chip(st, word));   // not paid: the "to pay" box says it
   const canEdit = o && o.status !== 'void' && o.status !== 'picked';
   const take = o && (money || o.invoice) ? takeBox(o) : null;
   const acts = o ? h('div', { class: 'acts' },
     o.slip_ok ? h('button', { class: 'btn primary', onclick: reprint }, 'Print the slip again') : null,
     canEdit ? h('button', { class: 'btn' + (o.slip_ok || take ? '' : ' primary'), onclick: () => editBill(o) }, 'Edit the bill') : null,
     o.bill_no ? h('a', { class: 'btn', href: `/files/bill/${o.id}?v=${o.version}`, target: '_blank' }, 'Open the invoice') : null,
+    // a bill nobody paid (the customer left): cancel it so it is not counted as owed
+    o.status === 'billed' && !o.paid_at ? h('button', { class: 'btn', onclick: () => {
+      if (!confirm(`Cancel bill ${o.bill_no || ''}? Nothing was paid on it.`)) return;
+      SF.act(async () => { await api(`/api/orders/${o.id}/void`, { version: o.version, reason: 'cancelled, not paid' }); await loadDetail(); }, 'Bill cancelled');
+    } }, 'Cancel this bill') : null,
     detail.orders.length > 1 ? h('div', { class: 'seg' }, detail.orders.map(x => h('button', { class: x.id === o.id ? 'on' : '', onclick: () => { pickOrder = x.id; drawDetail(); } },
       (x.bill_no || 'No bill') + (x.status === 'void' ? ' (cancelled)' : '')))) : null) : null;
   let body;
@@ -443,7 +471,7 @@ function checkLines(items) {
     if (it.package) continue;
     if (it.custom && !String(it.name || '').trim()) return 'Every line of your own needs words saying what it is';
     if (!(num(it.qty) >= 1)) return `${it.name || 'A line'}: the quantity is 1 or more`;
-    if (String(it.rate).trim() === '' || num(it.rate) < 0 || (!it.custom && !(num(it.rate) > 0))) return `Type the price for ${it.name || 'every line'}`;
+    if (String(it.rate).trim() === '' || num(it.rate) < 0 || (!it.custom && !(num(it.rate) >= 0))) return `Type the price for ${it.name || 'every line'}`;
   }
   return '';
 }
@@ -470,7 +498,7 @@ function footParts(state, fixedBase, extraAmount, paid) {
   const discIn = h('input', { type: 'number', min: 0, step: 'any', value: state.disc || '', placeholder: '0', inputmode: 'decimal', 'aria-label': 'Discount',
     oninput: e => { state.disc = e.target.value; draw(); } });
   const seg = h('div', { class: 'seg' });
-  const drawSeg = () => seg.replaceChildren(...[[false, cur], [true, '%']].map(([v, t]) => h('button', { type: 'button', class: state.pct === v ? 'on' : '', onclick: () => { state.pct = v; drawSeg(); draw(); } }, t)));
+  const drawSeg = () => seg.replaceChildren(...[[false, cur], [true, '%']].map(([v, t]) => h('button', { type: 'button', class: state.pct === v ? 'on' : '', onclick: () => { if (state.pct !== v) { state.disc = ''; discIn.value = ''; } state.pct = v; drawSeg(); draw(); } }, t)));   // ₹100 must never become 100%
   drawSeg();
   const note = h('textarea', { maxlength: 400, placeholder: 'Printed on the invoice, like Delivery on 22 Dec or Advance for the album', oninput: e => { state.note = e.target.value; } });
   note.value = state.note || '';
@@ -493,8 +521,8 @@ async function editBill(o) {
   const err = h('div', { class: 'berr' });
   const body = h('div', { class: 'stack' },
     h('p', { class: 'sub' }, [o.bill_no, o.session && o.session.name, o.paid_at ? `paid ${SF.money(o.paid_amount)}, that stays as it is` : 'not paid yet'].filter(Boolean).join(' · ')),
-    linesEditor(fixed, state.items, foot.draw), foot.el, err);
-  const d = SF.dialog('Edit the bill', body, close => [
+    linesEditor(fixed, state.items, foot.draw), foot.el);
+  const d = SF.dialog('Edit the bill', body, close => [err,
     h('a', { class: 'btn flat lefty', href: `/files/bill/${o.id}?v=${o.version}`, target: '_blank' }, 'Open the invoice'),
     h('button', { class: 'btn', onclick: close }, 'Cancel'),
     h('button', { class: 'btn primary', onclick: async () => {
@@ -502,8 +530,9 @@ async function editBill(o) {
       err.textContent = bad;
       if (bad) return;
       try {
-        await SF.act(() => api(`/api/orders/${o.id}/edit-bill`, { version: o.version, items: state.items, note: state.note,
-          ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) }), 'Saved. The invoice is made again.');
+        await api(`/api/orders/${o.id}/edit-bill`, { version: o.version, items: state.items, note: state.note,
+          ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) });
+        SF.toast('Saved. The invoice is made again.');
         close(); drawnDetail = ''; await loadDetail();
       } catch (e) { err.textContent = e.message; }
     } }, 'Save')]);
@@ -524,16 +553,16 @@ async function newInvoice() {
     h('p', { class: 'sub' }, 'A bill not tied to photos: frames, albums, a walk in sale. It gets the next bill number and shows in Customers and Total.'),
     h('div', { class: 'who3' }, f('Customer name', 'name', 'text', 'Name'), f('Phone', 'phone', 'tel', '+91 98765 43210'), f('Email (if any)', 'email', 'email', '')),
     linesEditor([], state.items, foot.draw), foot.el,
-    h('div', { class: 'paynow' }, h('span', { class: 'lbl', style: { margin: 0 } }, 'Paid now'), pay), err);
-  const d = SF.dialog('New invoice', body, close => [
+    h('div', { class: 'paynow' }, h('span', { class: 'lbl', style: { margin: 0 } }, 'Paid now'), pay));
+  const d = SF.dialog('New invoice', body, close => [err,
     h('button', { class: 'btn', onclick: close }, 'Cancel'),
     h('button', { class: 'btn primary', onclick: async () => {
       const bad = !state.items.length ? 'Add at least one line' : checkLines(state.items);
       err.textContent = bad;
       if (bad) return;
       try {
-        const r = await SF.act(() => api('/api/invoices', { name: state.name, phone: state.phone, email: state.email, items: state.items, note: state.note,
-          method: state.method || undefined, ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) }), null);
+        const r = await api('/api/invoices', { name: state.name, phone: state.phone, email: state.email, items: state.items, note: state.note,
+          method: state.method || undefined, ...(state.pct ? { discount_pct: num(state.disc) } : { discount: num(state.disc) }) });
         SF.toast(`Invoice ${r.bill_no} made`);
         close();
         dayBox.value = localToday(); P.delete('c'); pick = r.session_id; pickOrder = null; drawnList = ''; drawnDetail = '';

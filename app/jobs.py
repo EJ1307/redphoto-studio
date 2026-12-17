@@ -397,13 +397,27 @@ def _fit(im, aspect):
     return im.crop((0, (h - nh) // 2, w, (h - nh) // 2 + nh))
 
 
-def _print_rows_for(o, pkg, photo_ids, copies, reprint_id, insert=True):
-    """Makes the print files (once) and their rows. insert False: only the files again, at the same paths."""
+def extra_packages(o):
+    """The other packages the customer chose beside the main one (18 Dec 2026: "one or multiple"), as [(n, pkg)]:
+    each one's prints are made too. A package taken off the list since is skipped; digital ones have no prints."""
+    from .common import package_by_id
+    out = []
+    for i in jl(o.get('items'), []):
+        if i.get('package'):
+            pk = package_by_id(i['package'])
+            if pk and pk.get('kind') not in ('digital', 'invoice'):
+                out.append((len(out) + 2, pk))
+    return out
+
+
+def _print_rows_for(o, pkg, photo_ids, copies, reprint_id, insert=True, pkg_no=None):
+    """Makes the print files (once) and their rows. insert False: only the files again, at the same paths.
+    pkg_no: the 2nd, 3rd... package chosen (its files are named apart, its rows carry the package id)."""
     st = settings()
     dpi = int(st['printing'].get('dpi') or 300)
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
     bill = o['bill_no'] or f"ORDER{o['id']}"
-    tag = f"_R{reprint_id}" if reprint_id else ''
+    tag = (f"_R{reprint_id}" if reprint_id else '') + (f"_P{pkg_no}" if pkg_no else '')
     all_ids = jl(o['photo_ids'], [])
     n = len(all_ids)
     for pid in photo_ids:
@@ -447,8 +461,8 @@ def _print_rows_for(o, pkg, photo_ids, copies, reprint_id, insert=True):
         imaging.save_jpeg(out, path, quality=95, dpi=dpi)
         if not insert:
             continue
-        x('INSERT INTO prints(order_id, photo_id, file, size, copies, status, reprint_id, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?)',
-          (o['id'], pid, path, size, cp, 'ready', reprint_id, now_s(), now_s()))
+        x('INSERT INTO prints(order_id, photo_id, file, size, copies, status, reprint_id, created_at, updated_at, pkg) VALUES(?,?,?,?,?,?,?,?,?,?)',
+          (o['id'], pid, path, size, cp, 'ready', reprint_id, now_s(), now_s(), pkg.get('id') if pkg_no else None))
 
 
 def do_print(job):
@@ -469,10 +483,20 @@ def do_print(job):
     if rid:
         r = q1('SELECT * FROM reprints WHERE id=?', (rid,))
         want, copies = jl(r['photo_ids'], []), int(r['copies'] or 1)
-    have = {r['photo_id'] for r in rows}
+    have = {r['photo_id'] for r in rows if not r.get('pkg')}
     missing = [p for p in want if p not in have]
+    made = False
     if missing:
         _print_rows_for(o, pkg, missing, copies, rid)
+        made = True
+    if not rid:                                   # every other package chosen gets its own prints too
+        for k, pk in extra_packages(o):
+            got = {r['photo_id'] for r in rows if r.get('pkg') == pk['id']}
+            miss = [p for p in want if p not in got]
+            if miss:
+                _print_rows_for(o, pk, miss, None, None, pkg_no=k)
+                made = True
+    if made:
         rows = q(f'SELECT * FROM prints WHERE order_id=? AND {cond} ORDER BY id', args)
     from . import editors
     waiting = editors.share_prints(o['id'])                        # 4 Print, for the person at the printer
@@ -515,9 +539,22 @@ def remake_print(order_id, pid):
         return 0
     from . import editors
     editors._cols()
-    _print_rows_for(o, jl(o['package'], {}), [pid], rows[0]['copies'], None, insert=False)
-    x('UPDATE prints SET shared=NULL, updated_at=? WHERE order_id=? AND photo_id=? AND reprint_id IS NULL', (now_s(), order_id, pid))
+    main = [r for r in rows if not r.get('pkg')]
+    if main:
+        _print_rows_for(o, jl(o['package'], {}), [pid], main[0]['copies'], None, insert=False)
+    for k, pk in extra_packages(o):
+        mine = [r for r in rows if r.get('pkg') == pk['id']]
+        if mine:
+            _print_rows_for(o, pk, [pid], mine[0]['copies'], None, insert=False, pkg_no=k)
+    for r in rows:                     # our own earlier copies in the print and Noritsu folders may be written over
+        for f in (r.get('shared'), r.get('noritsu')):
+            if f and os.path.isabs(str(f)):
+                editors.REPLACE.add(f)
+    # the corrected file goes to the print folder and to Noritsu again (Noritsu kept the old edit before); the day's
+    # print count stays on the day it first printed (updated_at is left alone)
+    x('UPDATE prints SET shared=NULL, noritsu=NULL WHERE order_id=? AND photo_id=? AND reprint_id IS NULL', (order_id, pid))
     editors.share_prints(order_id)
+    editors.share_noritsu(order_id)
     return len(rows)
 
 

@@ -1,7 +1,11 @@
 """A stand-in of Paramount's Image Bank for tests on our side only: the same pages, the same answers and the same
 quirks as their code (read 17 Dec 2026): the security token on create and add photo, a crash when gender is not sent,
 "already exists" with a link when the phone or email is known, search results followed by suggestions, the same
-picture never added twice, setprofpic without a token. /_data shows what it holds (tests only).
+picture never added twice, setprofpic without a token. /_data shows what it holds (tests only), each customer with
+the name they were made with (f_name, shown on their page and in search results).
+TROUBLE (tests only, 18 Dec 2026): 'addimage': 'too_big' answers an added photo with a 200 page "File too large" and
+adds nothing; 'login': True sends every page to a Django style sign in page (/accounts/login/, a security token and a
+password field), the way their app would after a sign in is switched on.
 Copied from C:\\BrainNotBraining\\paramount-bridge\\tests on 18 Dec 2026, with a home page (/) and --db, a file that keeps
 what it holds, so a stop and start (the Image Bank off, then on again) keeps its customers.
 
@@ -22,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LOCK = threading.Lock()
 DB = {'users': {}, 'images': {}, 'next_user': 160583, 'next_image': 900001, 'log': []}
 DB_FILE = None
+TROUBLE = {'addimage': None, 'login': False}
 
 
 def load(path):
@@ -83,9 +88,23 @@ class H(BaseHTTPRequestHandler):
         c = self.cookies().get('csrftoken')
         return bool(c) and fields.get('csrfmiddlewaretoken') == c
 
+    def sign_in(self, u):
+        """TROUBLE['login']: every page but /_data goes to the sign in page."""
+        if not TROUBLE.get('login') or u.path in ('/_data', '/accounts/login/'):
+            return False
+        self.send(302, '', headers=[('Location', '/accounts/login/?next=' + urllib.parse.quote(u.path))])
+        return True
+
     def do_GET(self):
         u = urllib.parse.urlsplit(self.path)
         qs = {k: v[0] for k, v in urllib.parse.parse_qs(u.query, keep_blank_values=True).items()}
+        if self.sign_in(u):
+            return
+        if u.path == '/accounts/login/':
+            tok, field = form_token(self)
+            return self.send(200, page(f'<form method="post">{field}<input type="text" name="username">'
+                                       '<input type="password" name="password"><button>Log in</button></form>', 'Log in'),
+                             headers=[('Set-Cookie', f'csrftoken={tok}; Path=/')])
         if u.path == '/ping_server':
             return self.send(200, '')
         if u.path in ('/', '/home'):
@@ -135,6 +154,8 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         raw = self.body()
         ctype = self.headers.get('Content-Type') or ''
+        if self.sign_in(u):
+            return
         if u.path == '/setprofpic':                                 # csrf_exempt in their code
             f = {k: v[0] for k, v in urllib.parse.parse_qs(raw.decode()).items()}
             with LOCK:
@@ -182,6 +203,8 @@ class H(BaseHTTPRequestHandler):
                     fields[name] = part.get_content().strip()
             if not self.csrf_ok(fields):
                 return self.send(403, 'CSRF verification failed')
+            if TROUBLE.get('addimage') == 'too_big':
+                return self.send(200, page('<div class="alert alert-danger">File too large</div>'))
             dupe = False
             with LOCK:
                 if uid not in DB['users']:

@@ -213,7 +213,7 @@ const SF = (() => {
     }
     const right = inAdmin
       ? h('div', { class: 'tb-right' },          // 17 Dec 2026, the owner: no Lock button
-          h('a', { class: 'btn primary', href: '/' }, 'Back to studio'))
+          h('a', { class: 'btn', href: '/' }, 'Back to studio'))
       : h('div', { class: 'tb-right' }, person, adminBtn);
     // 17 Dec 2026, the owner: "add navigation buttons to go back and forth" (a full screen browser has none)
     const arrows = h('div', { class: 'navarrows' }, h('button', { class: 'btn flat', title: 'Back', 'aria-label': 'Back', onclick: () => history.back() }, '\u2039'),

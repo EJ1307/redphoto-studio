@@ -10,10 +10,19 @@ image bank and makes a profile for them").
 2. It finds the customer in the Image Bank by phone (`/searchuser_submit?phone=`, then confirms the phone on
    `/userpage/<id>`), or makes them once (`/createuser_submit`: name, date of birth, phone, email).
 3. It adds the photo (`/<id>/addimage`), named their way: `MG<no>  <ddmmyyyy>  <phone>.jpg`.
-4. It makes it the profile photo (`/setprofpic`).
+4. It makes it the profile photo (`/setprofpic`), unless the customer found for that phone has a clearly different
+   name (a child or a spouse on the same phone): then the photo is still added to that page, the profile photo is left
+   as it was, and the row says so. Names are compared leniently ("Anna" and "Anna Joseph" are the same person).
 
-Only their pages are used, never their code or database. If the Image Bank is off, the photo waits and is tried again
-every minute. Nothing is sent twice (one record per edit version, and the picture's fingerprint).
+Only their pages are used, never their code or database. If the Image Bank is off, shows an error page (like "File
+too large") or a sign in page, the photo waits and is tried again every minute; it is only taken as "already there"
+when it really is on the customer's page by its name, or their answer says it is a duplicate. Nothing is sent twice:
+one record per edit version, each row is claimed ("sending") before it goes, and the same picture for the same
+customer is skipped (another customer still gets it). An edit whose file is missing is written down once as not sent.
+While another computer runs the main app (`app/guard.py`), this copy does nothing.
+
+Phones: Indian numbers as their 10 digits; other countries with every digit and the country code, also when typed
+without a space (`+971501234567`), and the file name then carries the same digits.
 
 ## Switches (Settings, Photos and printing, Image Bank)
 
@@ -21,7 +30,11 @@ every minute. Nothing is sent twice (one record per edit version, and the pictur
 - **Practice run**: on by default. It only writes down what it would send, and sends nothing.
 - **Address**: `http://192.168.10.25:8000` by default. "Check the connection" only reads their home page.
 
-Turning Send on leaves every edit accepted before that moment alone.
+The very first time Send is switched on, every edit accepted before that moment is left alone (kept as `first_on`).
+Switching it off and on again later only pauses it: edits accepted meanwhile go once it is on. Photos written down
+in a practice run are never sent by themselves; Settings shows how many there are and, with the practice run off,
+offers **Send these for real** (one click, then confirm). Only real true or false is taken for the switches, and only
+an address like `http://host:port` (no path); anything else is refused.
 
 ## How it sits beside Red Photo
 
