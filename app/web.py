@@ -806,7 +806,9 @@ def api_screen_start(h, m, b, qs):
         raise ValueError('type your WhatsApp number')
     email = (b.get('email') or '').strip()[:120]           # optional (7 Dec 2026, the owner: "ask email but keep optional")
     id_no = (b.get('id_no') or '').strip()[:40]             # optional (15 Dec 2026: name, ID, WhatsApp, email)
-    dob = _dob(b.get('dob'))                                # optional: their file names carry it (17 Dec 2026)
+    dob = _dob(b.get('dob'))                                # their file names carry it (17 Dec 2026)
+    if not dob:                                             # 18 Dec 2026, the owner: "DOB is compulsory"
+        raise ValueError('choose your date of birth')
     if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
         raise ValueError('that email does not look right, or leave it empty')
     with tx() as c:

@@ -786,9 +786,11 @@ def customer_flow(app, hot):
     check("the studio's own computer opens the customer's screen", r.status_code == 302 and r.headers.get('Location', '').startswith('/screen?s='), r.headers.get('Location'))
     bad = sp('/api/screen/start', {'name': 'Kiran', 'phone': '123'})
     check('step 1: a short WhatsApp number is refused with the reason', bad.status_code == 400 and 'WhatsApp' in bad.text, bad.text[:80])
-    bad_mail = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554', 'email': 'kiran-at-home'})
+    no_dob = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554'})
+    check('step 1: the date of birth must be given', no_dob.status_code == 400 and 'date of birth' in no_dob.text, no_dob.text[:80])
+    bad_mail = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554', 'email': 'kiran-at-home', 'dob': '01011990'})
     check('step 1: email is optional, and a wrong one is refused with the reason', bad_mail.status_code == 400 and 'email' in bad_mail.text, bad_mail.text[:80])
-    ok = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554'})
+    ok = sp('/api/screen/start', {'name': 'Kiran', 'phone': '98777 66554', 'dob': '01011990'})
     check('step 1: the customer starts with their name and number', ok.ok and ok.json().get('token'), ok.text[:80])
     data = open(os.path.join(FIX, 'IMG_0008.jpg'), 'rb').read()      # a file no other part of the test sends
     up = lambda key: app.s.post(app.base + '/api/screen/upload', data=data, headers={'X-Station': '1', 'X-Screen-Key': key, 'X-File-Name': 'phone_photo.jpg', 'Content-Type': 'application/octet-stream'})
@@ -852,7 +854,7 @@ def studio_computers(app, sp, k):
     ch = app.post(f"/api/devices/{first['computer']}", {'home': 'cashier'})
     now = pc.get(app.base + '/api/rev', timeout=30).json()
     check("its job changed in Admin reaches it at once (the page goes to its new screen)", ch.ok and now.get('job') == '/cashier', now)
-    ok = sp('/api/screen/start', {'name': 'Meera', 'phone': '98111 22334'})
+    ok = sp('/api/screen/start', {'name': 'Meera', 'phone': '98111 22334', 'dob': '01011990'})
     data = open(os.path.join(FIX, 'IMG_0006.jpg'), 'rb').read() + b'meera'      # its own file: other parts send this photo
     pid = app.s.post(app.base + '/api/screen/upload', data=data, headers={'X-Station': '1', 'X-Screen-Key': k, 'X-File-Name': 'meera.jpg',
                                                                            'Content-Type': 'application/octet-stream'}).json().get('photo_id')

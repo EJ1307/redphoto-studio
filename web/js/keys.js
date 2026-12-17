@@ -1,12 +1,14 @@
 // The keyboard on the touch screen (17 Dec 2026): the customer types on a TV with no keyboard. It opens when a box is
 // touched. Some touch TVs say they are a mouse, so on the customer screen a click opens it too, until somebody types on
-// a real keyboard there: then only a touch does.
+// a real keyboard there: then only a touch does. A computer without a touch display never gets it (18 Dec 2026, the
+// owner: "keyboard only if it's a touch display").
 (() => {
   const { h } = SF, customer = location.pathname === '/screen';
   const real = { get on() { try { return localStorage.getItem('realKeys') === '1'; } catch (e) { return false; } }, set() { try { localStorage.setItem('realKeys', '1'); } catch (e) { } } };
   const TEXT = ['text', 'tel', 'email', 'password', 'number', 'search', ''];
   const typed = el => el && ((el.tagName === 'INPUT' && TEXT.includes(el.getAttribute('type') || '')) || el.tagName === 'TEXTAREA') && !el.readOnly && !el.disabled;
   const digits = el => ['tel', 'number'].includes(el.type) || el.inputMode === 'numeric' || el.dataset.was === 'numeric';
+  const touchScreen = (navigator.maxTouchPoints || 0) > 0 || matchMedia('(any-pointer: coarse)').matches;
   let box = null, at = null, caps = false, signs = false, finger = false;
 
   document.head.append(h('style', {}, `
@@ -85,7 +87,7 @@
   }
   document.addEventListener('pointerdown', e => {
     if (box && box.contains(e.target)) return;
-    finger = e.pointerType === 'touch' || (customer && !real.on);
+    finger = e.pointerType === 'touch' || (customer && touchScreen && !real.on);
     if (typed(e.target)) { if (finger) { const t = e.target; setTimeout(() => { if (finger && document.activeElement === t) open(t); }, 0); } }
     else if (box) close();
   }, true);
