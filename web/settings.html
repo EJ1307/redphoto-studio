@@ -156,6 +156,7 @@
 </main>
 <script src="/static/js/common.js"></script>
 <script src="/static/js/keys.js"></script>
+<script src="/api/plugins/settings.js"></script>
 <script>
 const { h, api } = SF;
 let st = null, printers = [];
@@ -203,6 +204,12 @@ const GROUPS = [
     { id: 'updates', title: 'Updates and support', desc: 'The app’s version, its updates and the short report sent to Red Dot.', body: supportBody },
   ]],
 ];
+// plugins (plugins\<name>\settings.js, 18 Dec 2026): each adds its own section; with no plugins nothing changes
+for (const p of window.RP_PLUGIN_SECTIONS || []) {
+  const g = GROUPS.find(([label]) => label === p.group), list = g ? g[1] : (GROUPS.push([p.group, []]), GROUPS[GROUPS.length - 1][1]);
+  const at = list.findIndex(x => x.id === p.after);
+  list.splice(at < 0 ? list.length : at + 1, 0, p.section);
+}
 const SECTIONS = GROUPS.flatMap(([, list]) => list);
 const P = {};              // id -> { pane, body, foot, nav, dot }
 const visible = s => !s.show || s.show();

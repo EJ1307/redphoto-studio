@@ -150,6 +150,9 @@ def main():
     except Exception as e:
         print(f'  Studio folders: not ready ({e}); choose them in Settings')
     editors.start(stop)                          # the editors' finished photos, taken from 3 Edited
+    if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plugins', '__init__.py')):
+        import plugins                           # add-ons beside the app (the Image Bank); without the folder nothing changes
+        plugins.start(stop)
     from app import guard
     guard.start(stop, port)                      # one main app per Studio folder (18 Dec 2026)
     print(f'\nParamount Studios is running. Data folder: {HOME}')

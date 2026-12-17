@@ -33,7 +33,7 @@ fs.mkdirSync(OUT, { recursive: true });
 if (want('app')) {
   const A = fresh(path.join(OUT, 'app'));
   // 15 Dec 2026: the automatic editor (archive/ai-editing) is not part of the app any more: the studio's editors edit
-  for (const f of ['server.py', 'app', 'web', 'config', 'models', 'README.md', 'requirements.txt']) copy(path.join(ROOT, f), path.join(A, f));
+  for (const f of ['server.py', 'app', 'plugins', 'web', 'config', 'models', 'README.md', 'requirements.txt']) copy(path.join(ROOT, f), path.join(A, f));
   fs.mkdirSync(path.join(A, 'tools'), { recursive: true });
   for (const f of ['print_image.ps1', 'reset_owner_pin.py', 'install_startup.ps1']) fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(A, 'tools', f));
   if (!fs.existsSync(path.join(A, 'models', 'face_detection_yunet_2023mar.onnx'))) throw new Error('the face model is missing in models');

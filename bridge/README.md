@@ -23,7 +23,7 @@ Red Photo itself prints automatically to the studio printer (Settings, Printing)
 - `their`: their four folders.
 - `write_to_their_folders`: **false** = watching only: every write meant for their server goes to
   `<data>\would-write` instead. Make it true only when the owner says so, after their Studio share is backed up.
-- `imagebank.enabled`: false until tried on a stand-in and on one approved test customer.
+- `imagebank.enabled`: keep **false**. KEEP THE IMAGE BANK PART HERE OFF (18 Dec 2026): Red Photo's Image Bank plugin (redphoto-studio\plugins\imagebank) now sends the photos; two senders would upload every photo twice.
 - On its first start the bridge leaves everything Red Photo already had alone (old test orders and prints).
 
 ## Run

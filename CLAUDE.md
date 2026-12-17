@@ -56,6 +56,13 @@ with the Image Bank part, the owner decides which is kept). bridge/live_pull_edi
 17 Dec (reads their STUDIO SITTING, copies an open order's MG numbered edit into Red Photo's finished folder).
 
 
+Plugins (18 Dec 2026, the owner: "none of the old code is changed add as an additional plugin or feature"): `plugins/`,
+one folder each, started by plugins.start(stop) from server.py only when the folder is there; each may give routes(),
+start(stop) and settings_js() (its own Settings section through /api/plugins/settings.js and window.RP_PLUGIN_SECTIONS).
+Nothing in app/ calls a plugin. `plugins/imagebank` (README there) sends each accepted edit to Paramount's Image Bank
+and makes it the profile photo; off by default, practice run on by default; tested only on the stand-in
+(tools/paramount_lab/imagebank_check.py). Keep the Image Bank part of bridge/ and C:\BrainNotBraining\paramount-bridge off.
+
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
 app. Read `groups/README.md` before any school or large group job: it holds the steps, the shapes and the checklist learned
 on the owner's first 8 class photos (16 Dec 2026).

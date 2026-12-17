@@ -693,6 +693,29 @@ def main():
         check('the camera folder reached by another address brings no old shots; a new shot and a new shot with an old name still come in',
               fc.get('camera') == [2, 2, 3] and fc.get('reused_name') == 1, (fc.get('camera'), fc.get('reused_name'), fc.get('crash')))
 
+        # their Image Bank (18 Dec 2026, tools/paramount_lab/imagebank_check.py: its own data folder and the stand-in of
+        # their Image Bank on this computer only; never their real one)
+        ibr = subprocess.run([sys.executable, os.path.join(ROOT, 'tools', 'paramount_lab', 'imagebank_check.py')], capture_output=True, text=True,
+                             cwd=ROOT, env=dict(env, REDPHOTO_IMAGEBANK_LOCAL_ONLY='1'), timeout=300)
+        try:
+            ib = json.loads(ibr.stdout.strip().splitlines()[-1])
+        except Exception:
+            ib = {'crash': (ibr.stdout + ibr.stderr)[-300:]}
+        check('Image Bank: off by default with a practice run, tests reach only this computer, phones as the Image Bank keeps them',
+              ib.get('defaults', [None])[:2] == [False, True] and ib.get('guard') is True
+              and ib.get('phones') == ['9876543210'] * 4 + ['971501234567', ''], (ib.get('defaults'), ib.get('phones'), ib.get('crash')))
+        check('Image Bank: the practice run sends nothing and is never sent later; edits accepted before the switch stay out',
+              ib.get('practice_sent') == 0 and ib.get('after_practice_sent') == 0 and ib.get('before') == 'before'
+              and ib.get('practice_text') == 'Practice run only, nothing sent', ib)
+        check('Image Bank: a new customer is made once, the photo named their way is added and made the profile photo',
+              ib.get('new_customer') == [1, ['9000000001']] and ib.get('profile_is_photo') is True
+              and (ib.get('sent_name') or '').endswith('  31011990  9000000001.jpg') and (ib.get('sent_text') or '').startswith('Sent at'), ib)
+        check('Image Bank: an existing customer is found by phone; a corrected save goes too and becomes the profile photo; a restart sends nothing twice',
+              ib.get('found_existing') == [True, 2] and ib.get('resave') == [['sent', 'sent'], True, True] and ib.get('restart_same') is True, ib)
+        check('Image Bank: while it is off the order says it waits and why, and it goes once it is back; another country keeps all its digits; off sends nothing',
+              (ib.get('down') or [None])[0] == 'waiting' and 'does not answer' in str(ib.get('down')) and ib.get('up') == ['sent', 1]
+              and ib.get('foreign') == ['971501234567'] and (ib.get('off') or [None])[:2] == [True, True] and (ib.get('check') or {}).get('ok'), ib)
+
         # the desktop app's report for the owner's tracker, backups before updates, the update buttons (6 Dec 2026)
         dk = {'X-Desktop-Key': env['REDPHOTO_DESKTOP_KEY']}
         check('the tracker report is closed without the desktop key', app.s.get(f'{app.base}/api/desktop/report').status_code == 403
