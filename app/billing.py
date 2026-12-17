@@ -5,6 +5,7 @@ MG1126117 in the month-year style, or the number typed from the studio's bill bo
 They are given out inside one database transaction and never reused; a void keeps its number.
 """
 import io
+import json
 import os
 import re
 import urllib.parse
@@ -143,9 +144,18 @@ def pay(order_id, method):
             raise ValueError('make the bill first')
         from . import staff
         sid, _, name = staff.who()
-        c.execute("UPDATE orders SET status='paid', pay_method=?, paid_amount=total, paid_at=?, paid_by=?, paid_by_id=?, version=COALESCE(version,1)+1 WHERE id=?",
-                  (method, now_s(), name or None, sid, order_id))
-    event('paid', f'paid {money(o["total"])} by {method}', order_id)
+        # a paid order changed later (more photos) is paid again only for the extra: keep each part with its own
+        # method, so 390 in cash then 90 by UPI is not all counted as UPI (18 Dec 2026)
+        before = float(o['paid_amount'] or 0)
+        split = json.loads(o['pay_split'] or '{}') if before > 0 else {}
+        if before > 0 and not split and o['pay_method']:
+            split = {o['pay_method']: before}
+        due = round(float(o['total'] or 0) - sum(split.values()), 2)
+        if due > 0 or not split:
+            split[method] = round(split.get(method, 0) + max(due, 0) if split else float(o['total'] or 0), 2)
+        c.execute("UPDATE orders SET status='paid', pay_method=?, paid_amount=total, pay_split=?, paid_at=?, paid_by=?, paid_by_id=?, version=COALESCE(version,1)+1 WHERE id=?",
+                  (method, json.dumps(split), now_s(), name or None, sid, order_id))
+    event('paid', f'paid {money(max(due, 0) if before > 0 else o["total"])} by {method}', order_id)
     bill_pdf(order_id)
 
 
@@ -344,7 +354,9 @@ def report(day):
     by = {}
     gross = 0.0
     for o in paid:
-        by[o['pay_method'] or 'other'] = by.get(o['pay_method'] or 'other', 0) + float(o['paid_amount'] or 0)
+        split = json.loads(o['pay_split'] or '{}') if o['pay_split'] else {}
+        for m, a in (split or {(o['pay_method'] or 'other'): float(o['paid_amount'] or 0)}).items():
+            by[m] = by.get(m, 0) + float(a)
         gross += float(o['paid_amount'] or 0)
     voids = q("SELECT * FROM orders WHERE substr(void_at,1,10)=?", (day,))
     refunds = sum(float(o['refund_amount'] or 0) for o in voids)

@@ -83,9 +83,14 @@ function state(o) {
     printing: 'Printing', sending: 'Sending', ready: 'Ready', given: 'Done', void: 'Cancelled' }[o.status] || o.status];
 }
 const METHOD = { cash: 'Cash', upi: 'UPI', card: 'Card', other: 'Other', none: 'Not paid in the app' };
+function splitText(o) {                // 390 in cash, then 90 by UPI for an added photo (18 Dec 2026)
+  let sp = null; try { sp = o.pay_split ? JSON.parse(o.pay_split) : null; } catch (e) { }
+  const k = sp ? Object.keys(sp) : [];
+  return k.length > 1 ? k.map(m => `${METHOD[m] || m} ${SF.money(sp[m])}`).join(' + ') : '';
+}
 function paidText(o) {
   if (!o) return '';
-  if (o.paid_at) return `${METHOD[o.pay_method] || o.pay_method || 'Paid'}`;
+  if (o.paid_at) return splitText(o) || `${METHOD[o.pay_method] || o.pay_method || 'Paid'}`;
   if (o.status === 'void') return 'Cancelled';
   return 'Not paid';
 }
@@ -145,7 +150,7 @@ function billLines(o, money) {
     for (const it of o.items || []) rows.push(tr(`${it.name}${Number(it.qty || 1) > 1 ? ' x ' + it.qty : ''}`, SF.money(Number(it.rate) * Number(it.qty || 1))));
     if (o.discount) rows.push(tr('Discount', '-' + SF.money(o.discount)));
     rows.push(tr('Total', SF.money(o.total), 'total'));
-    rows.push(tr('Payment', o.paid_at ? `${SF.money(o.paid_amount)} ${METHOD[o.pay_method] || ''} at ${SF.hm(o.paid_at)}`
+    rows.push(tr('Payment', o.paid_at ? `${splitText(o) || SF.money(o.paid_amount) + ' ' + (METHOD[o.pay_method] || '')} at ${SF.hm(o.paid_at)}`
       : o.status === 'void' ? 'Cancelled' : o.pay_claim ? `Says paid (${METHOD[o.pay_claim] || o.pay_claim}), not checked yet` : 'Not paid yet'));
     if (o.refund_amount) rows.push(tr('Refunded', SF.money(o.refund_amount)));
   }

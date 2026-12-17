@@ -119,7 +119,7 @@ def session_json(s, counts=True):
 ORDER_FIELDS = ('id', 'session_id', 'station', 'status', 'bill_no', 'subtotal', 'extra_count', 'extra_amount', 'discount', 'tax', 'total',
                 'pay_method', 'paid_amount', 'created_at', 'billed_at', 'paid_at', 'ready_at', 'given_at', 'void_at', 'void_reason',
                 'refund_amount', 'refund_method', 'error', 'version', 'billed_by', 'paid_by', 'approved_by', 'given_by', 'void_by',
-                'pay_claim', 'pay_claim_at')
+                'pay_claim', 'pay_claim_at', 'pay_split')
 
 
 def order_json(o, full=False):
@@ -1490,7 +1490,7 @@ def _order_line(o):
     if not o:
         return None
     return {'id': o['id'], 'bill_no': o['bill_no'], 'status': o['status'], 'package': (jl(o['package'], {}) or {}).get('name') or '',
-            'n': len(jl(o['photo_ids'], [])), 'total': o['total'], 'paid_amount': o['paid_amount'], 'pay_method': o['pay_method'],
+            'n': len(jl(o['photo_ids'], [])), 'total': o['total'], 'paid_amount': o['paid_amount'], 'pay_method': o['pay_method'], 'pay_split': o['pay_split'],
             'paid_at': o['paid_at'], 'pay_claim': o['pay_claim']}
 
 
