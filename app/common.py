@@ -88,7 +88,7 @@ DEFAULTS = {
     'billing': {'prefix': 'RP', 'format': 'year-month', 'tax_rate': 0.0, 'tax_inclusive': True, 'tax_label': 'GST', 'upi_id': '', 'upi_name': ''},
     'stations': [{'id': 1, 'name': 'Studio 1', 'hot_folder': os.path.join(default_shared_root(), '1 Camera', 'Studio 1')}],
     # any job can use any folder (16 Dec 2026): blank = the name in app/editors.py inside root; the camera's is the station's
-    'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': []},
+    'folders': {'root': '', 'edit': '', 'edited': '', 'print': '', 'bank': '', 'customer': '{bill} {name}', 'past': [], 'style': '', 'prefix': 'MG'},
     'packages': [
         {'id': 'classic', 'name': 'Classic', 'kind': 'print', 'price': 499, 'photos': 2, 'print_size': '6x4', 'copies': 1, 'digital': True, 'extra_price': 150},
         {'id': 'family', 'name': 'Family', 'kind': 'print', 'price': 1499, 'photos': 5, 'print_size': '8x10', 'copies': 1, 'digital': True, 'extra_price': 200},
@@ -276,6 +276,7 @@ ADDED_COLUMNS = {
     'sessions': [('made_by', 'TEXT'), ('dob', 'TEXT'), ('id_no', 'TEXT')],
     'staff': [('code', 'TEXT')],
     'photos': [('sha', 'TEXT'), ('shot_at', 'TEXT'), ('via', 'TEXT')],
+    'edits': [('photo_no', 'TEXT')],
     'devices': [('station', 'INTEGER')],
 }
 

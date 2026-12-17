@@ -243,14 +243,21 @@ function foldersSec() {
 function drawFolders() {
   const box = document.getElementById('folds');
   if (!box || !fold) return;
-  const set = async body => { const d = await api('/api/folders/choose', body); fold = d; st.stations = d.stations; drawFolders(); };
+  const set = async body => { const d = await api(body.paramount ? '/api/folders/paramount' : '/api/folders/choose', body.paramount ? { server: body.paramount } : body); fold = d; st.stations = d.stations; drawFolders(); };
   const names = NAMED.some(n => n[0] === fold.customer) ? NAMED : NAMED.concat([[fold.customer, fold.customer]]);
   box.replaceChildren(
     ...fold.rows.map(f => h('div', { class: 'fold' + (f.ok ? '' : ' bad') },
       h('div', { class: 'what' }, f.what),
       h('div', { class: 'where' }, h('b', {}, f.name), h('span', { title: f.path }, f.ok ? f.path : 'Cannot open ' + f.path)),
       h('button', { class: 'btn', onclick: () => pickFolder(f, set) }, 'Change'))),
-    h('label', { class: 'f', style: { marginTop: '18px', maxWidth: '460px' } }, h('span', {}, 'Name of each customer\u2019s folder'),
+    fold.style === 'paramount'
+      ? h('div', { class: 'fold' }, h('div', { class: 'what' }, 'File names'), h('div', { class: 'where' }, h('b', {}, 'Paramount\u2019s own'), h('span', {}, 'MG1226781  date of birth  phone.jpg, one number for each photo')), h('span'))
+      : h('div', { class: 'row', style: { marginTop: '14px' } }, h('button', { class: 'btn', onclick: () => {
+          const srv = h('input', { type: 'text', value: '\\\\192.168.10.100' }), err = h('div', { class: 'perr' });
+          SF.dialog('Use Paramount\u2019s own folders', h('div', { class: 'stack picker' }, h('div', {}, 'The camera\u2019s folder D2X, Studio for photos to edit, STUDIO SITTING for finished photos, and its print folder, on this server. Each photo gets its own number, like MG1226781, with the date of birth and phone, the way the studio names them now.'), h('label', { class: 'f' }, h('span', {}, 'Server'), srv), err),
+            close => [h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: async () => { err.textContent = ''; try { await set({ paramount: srv.value }); close(); SF.toast('Changed'); } catch (e) { err.textContent = e.message; } } }, 'Use them')]);
+        } }, 'Use Paramount\u2019s own folders')),
+    fold.style === 'paramount' ? null : h('label', { class: 'f', style: { marginTop: '18px', maxWidth: '460px' } }, h('span', {}, 'Name of each customer\u2019s folder'),
       h('select', { onchange: e => SF.act(() => set({ customer: e.target.value }), 'Changed') }, names.map(([v, t]) => h('option', { value: v, selected: v === fold.customer ? true : null }, t)))));
 }
 function pickFolder(f, set) {

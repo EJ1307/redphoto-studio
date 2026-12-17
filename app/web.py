@@ -221,10 +221,12 @@ def api_editing(h, m, b, qs):
         ids = jl(o['photo_ids'], [])
         done = q1("SELECT COUNT(*) n FROM edits WHERE order_id=? AND edited IS NOT NULL AND edited!=''", (o['id'],))['n']
         name = editors.bill_folder(o, s)
+        nos = [e['photo_no'] for e in q('SELECT photo_no FROM edits WHERE order_id=? AND photo_no IS NOT NULL ORDER BY photo_id', (o['id'],))]
         out.append({'id': o['id'], 'bill': o['bill_no'] or f"order {o['id']}", 'name': s.get('name') or 'Customer', 'status': o['status'],
                     'n': len(ids), 'done': done, 'package': jl(o['package'], {}).get('name') or '', 'paid_at': o['paid_at'], 'waiting': True,
                     'cover': f'/media/p/{ids[0]}/thumb' if ids else None, 'taken': o['taken_by'] or '', 'mine': bool(o['taken_by']) and o['taken_by'] == _editor_name(h),
-                    'to_edit': editors.folder('edit', name), 'edited': editors.folder('edited', name)})
+                    'nos': nos,
+                    'to_edit': editors.place('edit') if nos else editors.folder('edit', name), 'edited': editors.place('edited') if nos else editors.folder('edited', name)})
     return {'edit': editors.label('edit'), 'edited': editors.label('edited'), 'same': editors.same_folder(), 'orders': out}
 
 
@@ -619,16 +621,34 @@ def api_screen_start(h, m, b, qs):
         raise ValueError('type your WhatsApp number')
     email = (b.get('email') or '').strip()[:120]           # optional (7 Dec 2026, the owner: "ask email but keep optional")
     id_no = (b.get('id_no') or '').strip()[:40]             # optional (15 Dec 2026: name, ID, WhatsApp, email)
+    dob = _dob(b.get('dob'))                                # optional: their file names carry it (17 Dec 2026)
     if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email):
         raise ValueError('that email does not look right, or leave it empty')
     with tx() as c:
         token = next_counter(c, f'token:{today_s()}')
-        cur = c.execute("INSERT INTO sessions(station, name, phone, email, id_no, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?,?)",
-                        (sid, name, phone, email, id_no, token, 'shooting', now_s(), 'the customer'))
+        cur = c.execute("INSERT INTO sessions(station, name, phone, email, id_no, dob, token, status, created_at, made_by) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                        (sid, name, phone, email, id_no, dob, token, 'shooting', now_s(), 'the customer'))
         new = cur.lastrowid
     watcher.switch_station(sid, new)
     event('customer', f'a customer started on station {sid} (number {token})', session_id=new)
     return {'ok': True, 'id': new, 'token': token}
+
+
+def _dob(v):
+    """A date of birth as typed (17 12 1990, 17/12/1990, 17121990) to 1990-12-17, or None."""
+    d = re.sub(r'\D', '', str(v or ''))
+    if not d:
+        return None
+    if len(d) != 8:
+        raise ValueError('type the date of birth as day, month, year: 17 12 1990')
+    import datetime as _dt
+    try:
+        day = _dt.date(int(d[4:]), int(d[2:4]), int(d[:2]))
+    except ValueError:
+        raise ValueError('that date of birth does not look right')
+    if not 1900 < day.year <= _dt.date.today().year:
+        raise ValueError('that date of birth does not look right')
+    return day.isoformat()
 
 
 def _screen_target(sid):
@@ -1463,6 +1483,13 @@ def api_folders_choose(h, m, b, qs):
     else:
         editors.choose(b.get('kind'), b.get('path'))
     return dict(editors.view(), stations=settings()['stations'])
+
+
+@route('POST', '/api/folders/paramount', area='settings')
+def api_folders_paramount(h, m, b, qs):
+    """Their own folders and file names in one go (their server's address, as \\\\192.168.10.100)."""
+    from . import editors
+    return dict(editors.preset_paramount(b.get('server') or ''), stations=settings()['stations'])
 
 
 @route('POST', '/api/folders/look', area='settings')

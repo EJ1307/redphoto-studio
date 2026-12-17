@@ -164,7 +164,7 @@ def view():
         p = place(k)
         rows.append({'kind': k, 'what': WHAT[k], 'path': p, 'name': label(k), 'ok': os.path.isdir(p),
                      'own': bool(own.get(k)) if k != 'camera' else False})
-    return {'rows': rows, 'customer': own.get('customer') or '{bill} {name}'}
+    return {'rows': rows, 'customer': own.get('customer') or '{bill} {name}', 'style': own.get('style') or ''}
 
 
 README = """Paramount Studios: the studio's shared folders.
@@ -223,9 +223,124 @@ def _order_note(o, s, photos):
     return '\n'.join(lines) + '\n'
 
 
+# ---------------------------------------------------------------- Paramount's own way (17 Dec 2026)
+# Read from their server PMTDC on the setup day (nothing there was changed): the camera saves into Studio\D2X (old shots
+# are moved into date folders); each photo the customer picks is copied into Studio as its own job number and the
+# customer's details, "MG1226780  01011990  9000000000.jpg" (MG, month, two digit year, a running number that starts
+# again each month; then the date of birth and the WhatsApp number, either may be missing); the editor saves the edit
+# into Studio\STUDIO SITTING under the same number, often with the size ("MG1226774  18031990  5x7.jpg"); prints go to
+# STUDIO SITTING\print as "<bill>  <size>  <n>.jpg". Settings folders.style 'paramount' works this way.
+JOB = re.compile(r'(?<![A-Za-z0-9])([A-Za-z]{1,4})(\d{2})(\d{2})(\d{1,6})(?!\d)')
+_numbers = threading.Lock()
+
+
+def their_way():
+    return (settings().get('folders') or {}).get('style') == 'paramount'
+
+
+def _names(top, depth):
+    out = []
+    try:
+        for e in os.scandir(top):
+            out.append(e.name)
+            if depth and e.is_dir() and not e.name.startswith('.'):
+                out += _names(e.path, depth - 1)
+    except OSError:
+        pass
+    return out
+
+
+def next_job_no():
+    """The next job number of this month, after the highest already in their folders (the counter at the desk keeps
+    going by hand too) and after the last one this app gave."""
+    from .common import next_counter, tx
+    pre = str((settings().get('folders') or {}).get('prefix') or 'MG').strip()
+    now = time.localtime()
+    mmyy = f'{now.tm_mon:02d}{now.tm_year % 100:02d}'
+    with _numbers:
+        top = 0
+        for n in _names(place('edit'), 0) + _names(place('edited'), 2):
+            m = JOB.search(n)
+            if m and m.group(1).upper() == pre.upper() and m.group(2) + m.group(3) == mmyy:
+                top = max(top, int(m.group(4)))
+        with tx() as c:
+            v = next_counter(c, f'job:{pre}{mmyy}')
+            if v <= top:
+                v = top + 1
+                c.execute('UPDATE counters SET value=? WHERE name=?', (v, f'job:{pre}{mmyy}'))
+        return f'{pre}{mmyy}{v}'
+
+
+def job_name(no, s, ext='.jpg'):
+    """Their file name: the job number, the date of birth (ddmmyyyy) and the WhatsApp number, two spaces apart."""
+    dob = s.get('dob') or ''
+    dob = f'{dob[8:10]}{dob[5:7]}{dob[0:4]}' if re.fullmatch(r'\d{4}-\d{2}-\d{2}', dob) else ''
+    phone = re.sub(r'\D', '', s.get('phone') or '')[-10:]
+    return '  '.join(x for x in (no, dob, phone) if x) + ext
+
+
+def _hand_over_their_way(o, s):
+    """Each chosen photo into the folder for photos to edit, under its own new job number. No folders, no note: the
+    details are on the card at the desk, as now."""
+    dest = place('edit')
+    if not os.path.isdir(dest):
+        raise OSError(f'the folder {dest} cannot be opened')
+    for pid in jl(o['photo_ids'], []):
+        p = q1('SELECT * FROM photos WHERE id=?', (pid,))
+        if not p or not os.path.exists(p['orig'] or ''):
+            raise RuntimeError(f'photo {pid} is missing on disk')
+        e = q1('SELECT * FROM edits WHERE order_id=? AND photo_id=?', (o['id'], pid))
+        if e and e.get('photo_no'):
+            continue
+        no = next_job_no()
+        target = os.path.join(dest, job_name(no, s, os.path.splitext(p['orig'])[1].lower() or '.jpg'))
+        shutil.copyfile(p['orig'], target + '.part')
+        os.replace(target + '.part', target)
+        if e:
+            x('UPDATE edits SET photo_no=? WHERE id=?', (no, e['id']))
+        else:
+            x("INSERT INTO edits(order_id, photo_id, recipe, auto, source, flags, note, edited, preview, version, updated_at, photo_no) "
+              "VALUES(?,?,?,?,?,?,?,?,?,0,?,?)", (o['id'], pid, '{}', '{}', 'editor', '["photoshop"]', 'with the editor', None, None, now_s(), no))
+    nos = [e['photo_no'] for e in q('SELECT photo_no FROM edits WHERE order_id=? ORDER BY photo_id', (o['id'],)) if e['photo_no']]
+    event('to edit', f"{len(nos)} photo(s) to edit: {', '.join(nos)}", o['id'])
+    return dest
+
+
+def _their_matches(o, recent):
+    """The editor's file of each photo: any picture in the finished folder with that photo's job number in its name
+    (with the size or not); the newest when there are several."""
+    out = {}
+    for e in q('SELECT photo_id, photo_no FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],)):
+        rx = re.compile(r'(?<![A-Za-z0-9])' + re.escape(e['photo_no']) + r'(?!\d)', re.I)
+        hits = [f for f in recent if rx.search(os.path.basename(f))]
+        ready = _ready_files(hits)
+        if ready:
+            out[e['photo_id']] = max(ready, key=lambda r: r[1])
+    return out
+
+
+def preset_paramount(server):
+    """Settings, Studio folders, "Use Paramount's own folders": every job pointed at their server at once."""
+    server = '\\\\' + re.sub(r'^[\\/]+', '', str(server or '').strip()).rstrip('\\/')
+    want = {'camera': server + r'\Studio\D2X', 'edit': server + r'\Studio', 'edited': server + r'\Studio\STUDIO SITTING',
+            'print': server + r'\Studio\STUDIO SITTING\print'}
+    missing = [p for p in want.values() if not os.path.isdir(p)]
+    if missing:
+        raise ValueError('these folders cannot be opened from here: ' + ', '.join(missing))
+    from .common import replace_settings_key
+    sts = settings()['stations']
+    sts[0]['hot_folder'], sts[0]['top_only'] = want['camera'], True      # the date folders inside are old shots
+    replace_settings_key('stations', sts)
+    save_settings({'folders': {'edit': want['edit'], 'edited': want['edited'], 'print': want['print'], 'style': 'paramount'}})
+    event('settings', "the studio's own folders and file names are in use")
+    return view()
+
+
 def hand_over(o):
     """A paid order's chosen photos go to 2 To edit, each waiting for the editor's file. Safe to run again."""
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+    if their_way():
+        return _hand_over_their_way(o, s)
     ensure()
     name = bill_folder(o, s)
     dest = folder('edit', name)
@@ -385,21 +500,24 @@ def scan():
                 continue
             photos = [q1('SELECT * FROM photos WHERE id=?', (pid,)) for pid in jl(o['photo_ids'], [])]
             photos = [p for p in photos if p]
-            files = _files_for(o, photos, recent, stems)
-            if not files:
+            mine = their_way() and q1('SELECT id FROM edits WHERE order_id=? AND photo_no IS NOT NULL', (o['id'],))
+            files = [] if mine else _files_for(o, photos, recent, stems)
+            if not files and not mine:
                 continue
             by_stem = {}
             for f, mt in files:
                 by_stem.setdefault(_stem(f), (f, mt))
-            used, match = set(), {}
-            for p in photos:
+            used, match = set(), (_their_matches(o, recent) if mine else {})
+            for p in ([] if mine else photos):
                 hit = by_stem.get(_stem(p['orig'])) or by_stem.get(_stem(p['name'] or ''))
                 if hit:
                     match[p['id']] = hit
                     used.add(hit[0])
             rest_p = [p for p in photos if p['id'] not in match]
             rest_f = [(f, mt) for f, mt in files if f not in used]
-            if rest_p and rest_f and len(rest_f) >= len(rest_p) and not match:
+            if mine:
+                pass
+            elif rest_p and rest_f and len(rest_f) >= len(rest_p) and not match:
                 for p, hit in zip(rest_p, rest_f):          # other names: taken in order (one photo, one file)
                     match[p['id']] = hit
             elif len(rest_p) == 1 and len(rest_f) == 1:
@@ -470,6 +588,8 @@ def bank_save(o, files=None):
 
 def mark_taken(o):
     """A small note in the bill's folder too, for an editor who only looks in File Explorer: 'TAKEN by Sunil.txt'."""
+    if their_way():
+        return                                            # their own folder holds only photos: the app shows who has it
     d = folder('edit', bill_folder(o))
     try:
         for n in os.listdir(d):
@@ -485,6 +605,18 @@ def mark_taken(o):
 def print_copy(o, paths):
     """The order's print files into 4 Print, for the person at the printer."""
     try:
+        if their_way():                                   # their way: "<bill>  <size>  <n>.jpg", loose in the print folder
+            d = place('print')
+            for k, p in enumerate(paths, 1):
+                if p and os.path.exists(p):
+                    size = (re.search(r'_([0-9A-Za-z.]+)\.jpe?g$', os.path.basename(p)) or [None, 'print'])[1]
+                    base = f"{o['bill_no'] or o['id']}  {size}  {k}"
+                    dest, n = os.path.join(d, base + '.jpg'), 1
+                    while os.path.exists(dest):
+                        n += 1
+                        dest = os.path.join(d, f'{base} ({n}).jpg')
+                    shutil.copyfile(p, dest)
+            return
         d = folder('print', bill_folder(o))
         os.makedirs(d, exist_ok=True)
         for p in paths:

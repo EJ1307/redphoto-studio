@@ -54,7 +54,10 @@ class Watcher(threading.Thread):
         cutoff = time.time() - 30 * 60
         from .editors import _key, not_for
         skip = not_for('camera')                  # the finished, print and bank folders, when they lie inside this one
+        top_only = bool(stn.get('top_only'))     # their camera folder: the date folders inside hold old shots
         for root, dirs, files in os.walk(folder):
+            if top_only:
+                dirs[:] = []
             dirs[:] = [d for d in dirs if not d.startswith('.') and _key(os.path.join(root, d)) not in skip]
             for fn in files:
                 p = os.path.join(root, fn)
@@ -64,7 +67,8 @@ class Watcher(threading.Thread):
                     stt = os.stat(p)
                 except OSError:
                     continue
-                if first and stt.st_mtime < cutoff:
+                born = max(stt.st_mtime, getattr(stt, 'st_birthtime', stt.st_ctime))
+                if (first and stt.st_mtime < cutoff) or born < cutoff:     # moved in from an older folder: not a new shot
                     self.done.add(p)                 # old files already in the folder when it was first watched
                     continue
                 if p not in self.owner:              # the shot belongs to whoever is on the station as it appears, asked now:

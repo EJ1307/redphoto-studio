@@ -56,7 +56,7 @@ async function load() {
   document.getElementById('jobs').replaceChildren(...(d.orders.length ? d.orders.map(o => h('div', { class: 'job' + (o.taken && !o.mine ? ' other' : '') },
     o.cover ? h('img', { src: o.cover, alt: '' }) : h('div', { class: 'ph' }),
     h('div', { style: { minWidth: 0 } },
-      h('div', { class: 't' }, `${o.name}  ·  ${o.bill}`),
+      h('div', { class: 't' }, `${o.name}  ·  ${o.nos && o.nos.length ? o.nos.join(', ') : o.bill}`),
       h('div', { class: 's' }, [o.package, o.waiting ? `paid ${SF.ago(o.paid_at)}` : ''].filter(Boolean).join('  ·  ')),
       h('div', { class: 'paths' }, pathRow('Open from', o.to_edit, 'edit', o), pathRow('Save into', o.edited, 'edited', o))),
     h('div', { class: 'r' },

@@ -35,6 +35,17 @@ typed, since some touch TVs say they are a mouse). An editor takes a bill ("I'll
 by note in the bill's folder). desktop/main.cjs: the main computer's address can be typed when the search finds nothing,
 and a joined computer fills the screen on /screen. tools/lan: check-lan.ps1 lists the LAN's PCs and shares (looks only),
 and a .cmd that adds the firewall rule for port 8460. Their own photo bank is to be integrated, not built (unseen yet).
+Paramount's own way (17 Dec 2026, read from their server PMTDC \\192.168.10.100 on the setup day, nothing there changed;
+the owner: "do not change the folders for now but analyse them and understand and integrate"): settings folders.style
+'paramount' (Settings, Studio folders, "Use Paramount's own folders", editors.preset_paramount): the camera folder is
+Studio\D2X, top level only (stations[].top_only: the date folders inside hold old shots), photos to edit = Studio,
+finished = Studio\STUDIO SITTING, print = STUDIO SITTING\print. Each chosen photo gets its own job number (edits.photo_no,
+editors.next_job_no: MG + month + two digit year + running number, after the highest already in their folders, since
+the desk also numbers by hand) and is copied to Studio as "MG1226781  <ddmmyyyy>  <phone>.jpg" (no bill folders, no
+ORDER.txt, no TAKEN note). The editor's file is any picture in STUDIO SITTING (and its recent subfolders) with that number
+in its name, newest first. Prints go loose as "<bill>  <size>  <n>.jpg". The watcher skips a file whose creation time is
+over 30 minutes old (moved in from an older folder). The customer screen asks the date of birth (optional, sessions.dob).
+Not switched on at the studio yet. Tested on a copy of their layout (scratch their.py); never written to their server.
 
 
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
