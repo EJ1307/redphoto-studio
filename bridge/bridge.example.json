@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "redphoto_home": "C:\\ParamountMain",
+  "their": {
+    "camera": "\\\\192.168.10.100\\Studio\\D2X",
+    "studio": "\\\\192.168.10.100\\Studio",
+    "sitting": "\\\\192.168.10.100\\Studio\\STUDIO SITTING",
+    "print": "\\\\192.168.10.100\\Studio\\STUDIO SITTING\\print"
+  },
+  "prefix": "MG",
+  "write_to_their_folders": false,
+  "imagebank": { "enabled": false, "url": "http://192.168.10.25:8000" },
+  "every": 2
+}

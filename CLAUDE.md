@@ -46,6 +46,14 @@ ORDER.txt, no TAKEN note). The editor's file is any picture in STUDIO SITTING (a
 in its name, newest first. Prints go loose as "<bill>  <size>  <n>.jpg". The watcher skips a file whose creation time is
 over 30 minutes old (moved in from an older folder). The customer screen asks the date of birth (optional, sessions.dob).
 Not switched on at the studio yet. Tested on a copy of their layout (scratch their.py); never written to their server.
+No PIN on the studio's other computers (17 Dec 2026, the owner: "remove the pin system from secondary systems"): a
+computer that Admin has given a job (Settings, Computers in the studio) opens that job's screens with no PIN
+(staff.by_job, JOB_AREAS: cashier, editor, photos, pickup); Admin still needs the admin password, and the admin password
+on such a computer opens Admin as the owner. Every page tells the main computer it is there (common.js announce), so a
+new computer shows in Admin at once and moves to its screen the moment it gets a job. bridge/ is the Paramount bridge
+add-on (README there; not running at the studio yet; another session built a second one in C:\BrainNotBraining\paramount-bridge
+with the Image Bank part, the owner decides which is kept). bridge/live_pull_edits.py: the live test helper used on
+17 Dec (reads their STUDIO SITTING, copies an open order's MG numbered edit into Red Photo's finished folder).
 
 
 School class photos (big prints, white background, the school's layout): `groups/`, run by hand by the agent, never by the
