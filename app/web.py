@@ -299,8 +299,10 @@ def api_me(h, m, b, qs):
     sj = staff.staff_json(me)
     sj['areas'] = sorted(staff.screen_areas(me, h.admin()))
     return {'ok': True, 'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'admin': h.admin(),
+            'open': bool((st.get('access') or {}).get('open', True)),
             'admin_password': staff.admin_password_set(), 'can_admin': bool(set(staff.roles_of(me)) & {'owner', 'manager'}),
-            'staff': sj, 'device': {'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])},
+            'staff': sj, 'device': ({'id': dev['id'], 'name': dev['name'], 'home': dev['home'], 'alerts': bool(dev['alerts'])} if dev
+                                   else {'id': None, 'name': '', 'home': '', 'alerts': False}),   # a browser new to the studio (17 Dec 2026)
             'stations': [{'id': s['id'], 'name': s['name'], 'screen': f"/screen?s={s['id']}&k={screen_key(s['id'])}"} for s in st['stations']],
             'money': {k: bool((st.get('money') or {}).get('on')) and bool((st.get('money') or {}).get(k, True)) for k in ('prices', 'pay_step', 'cashier', 'report')}}
 

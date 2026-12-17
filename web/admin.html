@@ -72,6 +72,7 @@ async function overview(me) {
   // the door needs nobody signed in: the admin password alone opens the portal (7 Dec 2026)
   let me = null;
   try { me = await SF.api('/api/me'); } catch (e) { me = null; }
+  if (me && me.open) return location.replace('/settings');   // no passwords: the old Admin page is just Settings (17 Dec 2026)
   if (!me || !me.admin) {
     document.body.prepend(h('header', { class: 'topbar admin' }, h('a', { class: 'brand', href: '/' }, SF.wordmark(), h('span', { class: 'atag' }, 'Admin')), h('span'),
       h('div', { class: 'tb-right' }, h('a', { class: 'btn primary', href: '/' }, 'Back to studio'))));
