@@ -241,6 +241,8 @@
   .pk.many .pcard.on::after { top: 14px; right: 14px; width: 22px; height: 22px; background-size: 14px; }
   .pgroup .gk { margin-left: 8px; min-width: 20px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; background: var(--red); color: #fff; font-size: 12px; font-weight: 500; border-radius: 4px; }
   .pgroup.on .gk { background: #fff; color: var(--ink); }
+  .gofor p { color: var(--ink2); font-size: 15px; margin: 0 0 10px; }
+  .golink { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 16px; background: var(--field); border-radius: 8px; font-size: 18px; color: var(--ink); user-select: text; }
   .chosen { max-width: 1200px; margin: 0 auto 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
   .chosen .cl { color: var(--ink3); font-size: 14px; margin-right: 4px; }
   .chip2 { display: inline-flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: var(--red-soft); border: 1px solid #f6d3d4; border-radius: 6px; font-size: 14px; color: var(--ink); }
@@ -611,7 +613,12 @@ function renderBody(now) {
     return app.replaceChildren(h('div', { class: 'center' }, h('div', { class: 'gcard start', style: { textAlign: 'center' } },
       h('h1', {}, 'Open the main studio app'),
       h('p', { class: 'muted', style: { margin: '0 0 18px' } }, `The studio app is already running on ${oa.pc}. Two copies would give out the same bill numbers, so this one takes no customers.`),
-      oa.address ? h('a', { class: 'sbtn prime', href: oa.address }, `Go to ${oa.pc}`) : null)));
+      // the owner: say that the main app's link makes this computer a customer screen
+      oa.address ? h('div', { class: 'gofor' },
+        h('p', {}, 'To use this computer as a customer screen, open this link. It becomes the customer screen by itself:'),
+        h('div', { class: 'golink' }, h('span', {}, oa.address),
+          h('button', { class: 'mini', onclick: ev => { try { navigator.clipboard.writeText(oa.address); ev.currentTarget.textContent = 'Copied'; } catch (e) { } } }, 'Copy'))) : null,
+      oa.address ? h('a', { class: 'sbtn prime', href: oa.address, style: { marginTop: '18px' } }, 'Open the customer screen') : null)));
   }
   if (!s) return app.replaceChildren(intro ? splash() : details());
   if (editing) return app.replaceChildren(details());

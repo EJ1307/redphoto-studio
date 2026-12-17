@@ -150,6 +150,8 @@ def main():
     except Exception as e:
         print(f'  Studio folders: not ready ({e}); choose them in Settings')
     editors.start(stop)                          # the editors' finished photos, taken from 3 Edited
+    from app import guard
+    guard.start(stop, port)                      # one main app per Studio folder (18 Dec 2026)
     print(f'\nParamount Studios is running. Data folder: {HOME}')
     print(f'  On this PC:      http://localhost:{port}')
     for ip in lan_ips():
