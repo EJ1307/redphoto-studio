@@ -1925,7 +1925,7 @@ def api_save_settings(h, m, b, qs):
                 if k in p:
                     p[k] = max(0 if k == 'photos' else 1, int(p.get(k) or 0))
         replace_settings_key('packages', pk)
-    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders', 'money')}
+    rest = {k: v for k, v in b.items() if k in ('studio', 'billing', 'editing', 'printing', 'email', 'whatsapp', 'screen', 'retention_days', 'folders', 'money', 'noritsu')}
     if isinstance(b.get('rate_card'), list):         # the studio's price list (their RATE CARD, 17 Dec 2026)
         replace_settings_key('rate_card', [{'group': str(r.get('group') or ''), 'code': str(r.get('code') or ''), 'name': str(r.get('name') or ''),
                                             'rate': (float(r['rate']) if r.get('rate') not in (None, '') else None), 'unit': str(r.get('unit') or '')}

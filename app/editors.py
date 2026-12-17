@@ -254,6 +254,9 @@ def _cols():
         x("UPDATE prints SET shared='before' WHERE shared IS NULL", quiet=True)
     if 'handed_at' not in {r['name'] for r in q('PRAGMA table_info(edits)')}:
         x('ALTER TABLE edits ADD COLUMN handed_at REAL')
+    if 'noritsu' not in have:                 # where each print file was put in their Noritsu folder (18 Dec 2026)
+        x('ALTER TABLE prints ADD COLUMN noritsu TEXT')
+        x("UPDATE prints SET noritsu='before' WHERE noritsu IS NULL", quiet=True)
     _cols_ok = True
 
 
@@ -483,6 +486,8 @@ def preset_paramount(server):
     sts[0]['hot_folder'], sts[0]['top_only'] = want['camera'], True      # the date folders inside are old shots
     replace_settings_key('stations', sts)
     save_settings({'folders': {'edit': want['edit'], 'edited': want['edited'], 'print': want['print'], 'style': 'paramount'}})
+    if os.path.isdir(server + r'\Noritsu'):        # their final print folder (the owner: "yes, into Noritsu too")
+        save_settings({'noritsu': {'on': True, 'path': server + r'\Noritsu'}})
     event('settings', "the studio's own folders and file names are in use")
     return view()
 
@@ -984,10 +989,83 @@ def share_prints(order_id=None):
         return left
 
 
+NORITSU_NOTE = 'could not go to Noritsu'
+
+
+def share_noritsu(order_id=None):
+    r"""Their final printable images (18 Dec 2026, the owner: "the folder that starts with N is where they store the
+    final printable images", then "yes, into Noritsu too"). The way their staff already file them, read from the
+    folder: Noritsu\<dd-mm-yyyy>\<job folder>\<files by size>. The app's job folder is "<bill>  <customer name>" (they
+    use a running number or the bill number, then a name), each file "<size> (<n>).jpg", "<size>  3copy (<n>).jpg"
+    when each is printed 3 times, "passport (<n>).jpg" for a passport sheet. Only on Paramount's way, only when
+    Settings, Printing has Noritsu on. A file is put there once and never written over; one that cannot go is tried
+    again every 30 seconds; the print folder copy is not held up by it."""
+    st = settings()
+    nor = st.get('noritsu') or {}
+    if not (their_way() and nor.get('on') and nor.get('path')):
+        return 0
+    from .jobs import set_order
+    _cols()
+    root = nor['path']
+    rows = q("SELECT p.* FROM prints p JOIN orders o ON o.id=p.order_id WHERE p.noritsu IS NULL AND p.shared IS NOT NULL "
+             "AND p.shared NOT IN ('before', 'no file') AND o.status!='void'" + (' AND p.order_id=?' if order_id else '') + ' ORDER BY p.id',
+             (order_id,) if order_id else ())
+    left = 0
+    by = {}
+    for r in rows:
+        by.setdefault(r['order_id'], []).append(r)
+    for oid, rs in by.items():
+        o = q1('SELECT * FROM orders WHERE id=?', (oid,))
+        s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
+        name = re.sub(r'[\\/:*?"<>|]+', ' ', (s.get('name') or '').strip()).strip()[:40] or 'customer'
+        job = f"{o['bill_no'] or o['id']}  {name}" + (f"  R{rs[0]['reprint_id']}" if rs[0].get('reprint_id') else '')
+        bad = []
+        count = {}
+        for r in sorted(q('SELECT * FROM prints WHERE order_id=? ORDER BY id', (oid,)), key=lambda r: r['id']):
+            key = print_key(r['file']) or 'print'
+            count[key] = count.get(key, 0) + 1
+            if r['id'] not in {x_['id'] for x_ in rs}:
+                continue
+            if not os.path.exists(r['file']):
+                x("UPDATE prints SET noritsu='no file' WHERE id=?", (r['id'],), quiet=True)
+                continue
+            day = time.strftime('%d-%m-%Y')
+            copies = int(r.get('copies') or 1)
+            fname = f"{key}  {copies}copy ({count[key]}).jpg" if copies > 1 else f"{key} ({count[key]}).jpg"
+            d = os.path.join(root, day, job)
+            try:
+                if not os.path.isdir(root):
+                    raise OSError(f'the folder {root} cannot be opened')
+                os.makedirs(d, exist_ok=True)
+                dest = os.path.join(d, fname)
+                k = 2
+                while os.path.exists(dest):            # never over a file already there
+                    dest = os.path.join(d, f'{os.path.splitext(fname)[0]} {k}.jpg')
+                    k += 1
+                shutil.copyfile(r['file'], dest + '.part')
+                os.replace(dest + '.part', dest)
+                x('UPDATE prints SET noritsu=? WHERE id=?', (dest, r['id']), quiet=True)
+                log.info('noritsu: %s to %s', os.path.basename(dest), d)
+            except OSError as ex:
+                bad.append(str(ex) if str(ex).startswith('the folder') else f'{d}: {getattr(ex, "strerror", None) or ex}')
+        left += len(bad)
+        if bad:
+            msg = f'{len(bad)} print file(s) {NORITSU_NOTE} ({bad[0]}): trying again every 30 seconds'
+            if (o['error'] or '') != msg and WAIT_NOTE not in (o['error'] or ''):
+                set_order(oid, error=msg)
+                event('print', msg, oid)
+        elif NORITSU_NOTE in (o['error'] or ''):
+            set_order(oid, error=None)
+            event('print', 'the print files are in Noritsu now', oid)
+    return left
+
+
 def print_copy(o, paths=None):
     """The order's print files into the print folders (kept for older callers: share_prints does the work)."""
     try:
-        return share_prints(o['id'])
+        n = share_prints(o['id'])
+        share_noritsu(o['id'])
+        return n
     except Exception as e:
         log.error('editors: print folder: %s', e)
 
@@ -1008,5 +1086,9 @@ def start(stop, every=None):
                     share_prints()
                 except Exception:
                     log.exception('editors: the print folders')
+                try:
+                    share_noritsu()
+                except Exception:
+                    log.exception('editors: Noritsu')
             stop.wait(every)
     threading.Thread(target=loop, name='editors', daemon=True).start()

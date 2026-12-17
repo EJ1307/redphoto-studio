@@ -340,6 +340,10 @@ function printingBody() {
     h('div', { class: 'fields' }, inp('printing.mode', 'Send prints to', 'select', { options: [['spooler', 'A Windows printer'], ['hotfolder', 'A printer hot folder'], ['folder', 'Only save the files']] }),
       inp('printing.printer', 'Printer', 'select', { options: prn }), inp('printing.dpi', 'Print resolution (dpi)', 'number')),
     inp('printing.hot_folder', 'Printer hot folder'),
+    // 18 Dec 2026, the owner: "yes, into Noritsu too": every final print also goes into their Noritsu folder, filed the way their staff do
+    h('div', { class: 'soft' }, h('div', { class: 'subhead' }, 'Noritsu (final prints)'),
+      inp('noritsu.on', 'Also put every final print into Noritsu: a folder for the day, then "<bill>  <customer>", each file by size', 'check'),
+      inp('noritsu.path', 'Noritsu folder', 'text', { placeholder: '\\\\192.168.10.100\\Noritsu' })),
     // 18 Dec 2026, the owner: Print to PDF as a real choice for the slip and the prints: it saves the PDF here by itself, no window
     inp('printing.print_to_file_dir', 'Folder for PDFs (when Microsoft Print to PDF is chosen above)', 'text', { placeholder: (st.home || '') + '\\PDF prints' }),
     inp('printing.borderless', 'Borderless (edge to edge)', 'check'),
