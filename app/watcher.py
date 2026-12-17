@@ -5,11 +5,14 @@ Photos that come in while no customer is started wait as "unassigned" on the Des
 """
 import os
 import shutil
+import sqlite3
 import threading
 import time
 
 from . import imaging
 from .common import HOME, event, log, now_s, q1, session_dir, settings, x
+
+_IMPORT_LOCK = threading.Lock()
 
 SKIP = ('.part', '.tmp', '.crdownload', '~')
 
@@ -140,21 +143,49 @@ def import_photo(station_id, path, fp, sess, sha=None, shot_at=None, via='camera
     folder = session_dir(sess, 'orig') if sess else os.path.join(HOME, 'unassigned', f'station-{station_id}')
     os.makedirs(folder, exist_ok=True)
     base = os.path.basename(path)
-    dest = os.path.join(folder, base)
-    k = 1
-    while os.path.exists(dest):
-        stem, ext = os.path.splitext(base)
-        dest = os.path.join(folder, f'{stem}_{k}{ext}')
-        k += 1
-    shutil.copy2(path, dest + '.part')
-    os.replace(dest + '.part', dest)
+    with _IMPORT_LOCK:                   # two uploads with the same name at once must not pick the same file (18 Dec 2026)
+        dupe = q1('SELECT id FROM photos WHERE fp=?', (fp,)) if fp else None
+        if dupe:
+            return dupe['id']
+        dest = os.path.join(folder, base)
+        k = 1
+        while os.path.exists(dest) or os.path.exists(dest + '.part'):
+            stem, ext = os.path.splitext(base)
+            dest = os.path.join(folder, f'{stem}_{k}{ext}')
+            k += 1
+        open(dest + '.part', 'wb').close()          # holds the name while the copy runs
+    try:
+        shutil.copy2(path, dest + '.part')
+        os.replace(dest + '.part', dest)
+    except Exception:
+        for f in (dest + '.part', dest):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+        raise
     stem = os.path.splitext(os.path.basename(dest))[0]
     pv_dir = os.path.join(os.path.dirname(folder), 'preview') if sess else os.path.join(folder, 'preview')
     preview = os.path.join(pv_dir, stem + '.jpg')
     thumb = os.path.join(pv_dir, stem + '_t.jpg')
-    w, h = imaging.make_previews(dest, preview, thumb)
-    pid = x('INSERT INTO photos(session_id, station, name, src, orig, preview, thumb, w, h, imported_at, fp, sha, shot_at, via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-            (sess, station_id, base, path, dest, preview, thumb, w, h, now_s(), fp, sha, shot_at, via))
+    try:
+        w, h = imaging.make_previews(dest, preview, thumb)
+    except Exception:
+        try:
+            os.remove(dest)
+        except OSError:
+            pass
+        raise ValueError(f'{base} is not a photo that can be opened')
+    try:
+        pid = x('INSERT INTO photos(session_id, station, name, src, orig, preview, thumb, w, h, imported_at, fp, sha, shot_at, via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (sess, station_id, base, path, dest, preview, thumb, w, h, now_s(), fp, sha, shot_at, via))
+    except sqlite3.IntegrityError:               # the same photo came in twice at the same moment: keep the first
+        for f in (dest, preview, thumb):
+            try:
+                os.remove(f)
+            except OSError:
+                pass
+        return (q1('SELECT id FROM photos WHERE fp=?', (fp,)) or {}).get('id')
     x('INSERT INTO stations(id, last_import) VALUES(?, ?) ON CONFLICT(id) DO UPDATE SET last_import=excluded.last_import', (station_id, now_s()))
     log.info('station %s: %s -> session %s (%s)', station_id, base, sess, via)
     return pid

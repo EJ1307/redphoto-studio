@@ -355,7 +355,8 @@ def api_admin_password(h, m, b, qs):
 @route('POST', '/api/device/hello')
 def api_hello(h, m, b, qs):
     """Every few seconds from each open staff screen: which computer, who, which screen and order."""
-    staff.hello(h.device(), h.staff(), h.client_address[0], b.get('page'), b.get('order_id'))
+    if h.device():                                  # a browser new to the studio has no computer row yet (18 Dec 2026)
+        staff.hello(h.device(), h.staff(), h.client_address[0], b.get('page'), b.get('order_id'))
     return {'ok': True}
 
 
@@ -363,6 +364,8 @@ def api_hello(h, m, b, qs):
 def api_name_device(h, m, b, qs):
     """Names this computer and picks its start screen and alerts."""
     dev = h.device()
+    if not dev:
+        raise ValueError('reload this page, then try again')
     name = (b.get('name') or dev['name'] or '').strip()[:40]
     if not name:
         raise ValueError('give this computer a name, like Cashier counter')
@@ -375,7 +378,7 @@ def api_name_device(h, m, b, qs):
 
 @route('GET', '/api/devices', area='settings')
 def api_devices(h, m, b, qs):
-    return {'devices': staff.list_devices(), 'me': h.device()['id']}
+    return {'devices': staff.list_devices(), 'me': (h.device() or {}).get('id')}
 
 
 @route('POST', r'/api/devices/(\d+)', area='settings')
@@ -528,8 +531,11 @@ def _screen_c(src):
     return str(v).strip()
 
 
-def _screen_session(src, sid):
-    """The customer this screen works on: its own c when still open, else the station's active customer."""
+def _screen_session(src, sid, follow=False):
+    """The customer this screen works on: its own c when still open, else the station's active customer. A screen
+    that names a customer who is finished is refused, never moved onto the camera's customer: a tap on an old
+    screen must not pay, change or close somebody else (18 Dec 2026, the flow test). Only the screen's own
+    reading (follow) falls back, and it is told c_gone so it can let go of the old customer."""
     c = _screen_c(src)
     if c == 'new':
         return None
@@ -537,6 +543,8 @@ def _screen_session(src, sid):
         s = _screen_reach(sid, int(c))
         if s:
             return s
+        if not follow:
+            raise ValueError('that customer is finished on this screen: press Customers to choose who is here')
     return _station_session(sid)
 
 
@@ -559,7 +567,7 @@ def api_screen(h, m, b, qs):
     stn = station_by_id(sid)
     if not stn:
         raise ValueError('no such station')
-    s = _screen_session(qs, sid)
+    s = _screen_session(qs, sid, follow=True)
     c = _screen_c(qs)
     out = {'studio': st['studio']['name'], 'currency': st['studio']['currency'], 'station': {'id': sid, 'name': stn['name']},
            'c_gone': bool(c.isdigit() and (not s or s['id'] != int(c))), 'camera': watcher.active_session(sid),
@@ -797,12 +805,15 @@ def api_screen_switch(h, m, b, qs):
 @route('POST', '/api/screen/start', auth=False)
 def api_screen_start(h, m, b, qs):
     """Step 1: the customer types their name and WhatsApp number; the camera's next photos are theirs."""
+    if not isinstance(b, dict):
+        raise ValueError('type your name and number')
     sid = _screen_station(b)
+    b = {k: ('' if b.get(k) is None else str(b.get(k))) if k in ('name', 'phone', 'email', 'id_no', 'dob') else b.get(k) for k in set(b) | {'name', 'phone', 'email', 'id_no', 'dob'}}
     name = (b.get('name') or '').strip()[:80]
     phone = re.sub(r'[^0-9+ ]', '', b.get('phone') or '').strip()[:20]
     if not name:
         raise ValueError('type your name')
-    if len(re.sub(r'\D', '', phone)) < 10:
+    if len(re.sub(r'\D', '', phone)) < 10 or len(set(re.sub(r'\D', '', phone)[-10:])) == 1:
         raise ValueError('type your WhatsApp number')
     email = (b.get('email') or '').strip()[:120]           # optional (7 Dec 2026, the owner: "ask email but keep optional")
     id_no = (b.get('id_no') or '').strip()[:40]             # optional (15 Dec 2026: name, ID, WhatsApp, email)
@@ -833,7 +844,7 @@ def _dob(v):
         day = _dt.date(int(d[4:]), int(d[2:4]), int(d[:2]))
     except ValueError:
         raise ValueError('that date of birth does not look right')
-    if not 1900 < day.year <= _dt.date.today().year:
+    if not 1900 < day.year or day >= _dt.date.today():   # a date in the future, or today, is a mistake
         raise ValueError('that date of birth does not look right')
     return day.isoformat()
 
@@ -912,7 +923,9 @@ def api_screen_paid(h, m, b, qs):
     o = _latest_order(s['id']) if s else None
     if not o or o['status'] != 'billed':
         raise ValueError('nothing to pay')
-    method = b.get('method') if b.get('method') in ('cash', 'upi', 'card') else 'cash'
+    if b.get('method') and b.get('method') not in ('cash', 'upi', 'card'):
+        raise ValueError('pay by cash, UPI or card')
+    method = b.get('method') or 'cash'
     # 7 Dec 2026, the owner: with a cashier's computer in the studio, Paid on the customer's screen waits for the
     # cashier to confirm the money there; with none, the customer's Paid is the payment (no PIN)
     if cashier_computer():
@@ -1578,7 +1591,8 @@ def api_total(h, m, b, qs):
     from .common import money_on
     day = _day(qs)
     r = billing.report(day)
-    photos = sum(len(jl(o['photo_ids'], [])) for o in q("SELECT photo_ids FROM orders WHERE status!='void' AND substr(created_at,1,10)=?", (day,)))
+    photos = sum(len(jl(o['photo_ids'], [])) for o in q("SELECT photo_ids FROM orders WHERE status NOT IN ('void', 'picked', 'billed') "
+                                                           "AND substr(created_at,1,10)=?", (day,)))   # ordered and paid for
     return {'day': day, 'today': today_s(), 'money': money_on('report'), 'net': r['net'], 'by_method': r['by_method'],
             'customers': r['customers'], 'photos': photos, 'prints': sum(r['prints'].values()), 'orders': r['orders']}
 
@@ -1778,6 +1792,8 @@ def api_save_settings(h, m, b, qs):
                 raise ValueError(f"package {p.get('name')}: passport size must be one of {', '.join(PASSPORT_SPECS)}")
             for k in ('price', 'extra_price'):
                 p[k] = float(p.get(k) or 0)
+                if p[k] < 0:
+                    raise ValueError(f"package {p.get('name')}: a price cannot be below 0")
             for k in ('photos', 'copies', 'sheets'):
                 if k in p:
                     p[k] = max(0 if k == 'photos' else 1, int(p.get(k) or 0))

@@ -356,8 +356,10 @@ def report(day):
     for o in paid:
         split = json.loads(o['pay_split'] or '{}') if o['pay_split'] else {}
         for m, a in (split or {(o['pay_method'] or 'other'): float(o['paid_amount'] or 0)}).items():
+            if m == 'none':                  # payments switched off: the studio's own billing took it, not money here
+                continue
             by[m] = by.get(m, 0) + float(a)
-        gross += float(o['paid_amount'] or 0)
+            gross += float(a)
     voids = q("SELECT * FROM orders WHERE substr(void_at,1,10)=?", (day,))
     refunds = sum(float(o['refund_amount'] or 0) for o in voids)
     for o in voids:
@@ -376,7 +378,8 @@ def report(day):
     by_staff = {}
     for o in paid:
         k = (o.get('paid_by') or 'not recorded').split(' on ')[0]
-        by_staff[k] = by_staff.get(k, 0) + float(o['paid_amount'] or 0)
+        if (o['pay_method'] or '') != 'none':
+            by_staff[k] = by_staff.get(k, 0) + float(o['paid_amount'] or 0)
     for o in voids:
         if o['refund_amount']:
             k = (o.get('paid_by') or 'not recorded').split(' on ')[0]

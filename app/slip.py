@@ -27,6 +27,16 @@ def _font(size, bold=False):
     return ImageFont.load_default()
 
 
+def _font_for(text, size, bold=False):
+    """Segoe UI has no Malayalam or other Indian letters (they print as boxes): Nirmala UI has them (18 Dec 2026)."""
+    if any(ord(ch) > 0x24F for ch in str(text)):
+        try:
+            return ImageFont.truetype(os.path.join(FD, 'Nirmala.ttc'), size, index=1 if bold else 0)
+        except OSError:
+            pass
+    return _font(size, bold)
+
+
 def path(o):
     return os.path.join(OUTBOX, 'tokens', f"{o['bill_no'] or o['id']}.png")
 
@@ -37,9 +47,9 @@ def make(order_id):
     s = q1('SELECT * FROM sessions WHERE id=?', (o['session_id'],)) or {}
     st = settings()
     pkg = jl(o['package'], {})
-    rows = q('SELECT e.photo_id, e.photo_no, p.name, p.thumb FROM edits e JOIN photos p ON p.id=e.photo_id WHERE e.order_id=? ORDER BY e.photo_id', (o['id'],))
+    rows = q('SELECT e.photo_id, e.photo_no, p.name, p.orig, p.thumb FROM edits e JOIN photos p ON p.id=e.photo_id WHERE e.order_id=? ORDER BY e.photo_id', (o['id'],))
     if not rows:
-        rows = [{'photo_id': pid, 'photo_no': None, **(q1('SELECT name, thumb FROM photos WHERE id=?', (pid,)) or {})} for pid in jl(o['photo_ids'], [])]
+        rows = [{'photo_id': pid, 'photo_no': None, **(q1('SELECT name, orig, thumb FROM photos WHERE id=?', (pid,)) or {})} for pid in jl(o['photo_ids'], [])]
     cell = 170
     per_row = 3
     h = 40 + 4 * 34 + 70 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 20
@@ -49,7 +59,7 @@ def make(order_id):
     for label, value in (('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or ''), ('Package', pkg.get('name') or '')):
         if value:
             d.text((24, y), label, font=_font(22), fill=0)
-            d.text((150, y), str(value)[:34], font=_font(24, True), fill=0)
+            d.text((150, y), str(value)[:34], font=_font_for(value, 24, True), fill=0)
             y += 34
     y += 8
     d.line((20, y, W - 20, y), fill=0, width=2)
@@ -66,7 +76,7 @@ def make(order_id):
                 im.paste(t, (x0 + (cell - t.width) // 2, y0 + (cell - t.height) // 2))
         except Exception:
             d.rectangle((x0, y0, x0 + cell, y0 + cell), outline=0)
-        label = r.get('photo_no') or os.path.splitext(r.get('name') or '')[0]
+        label = r.get('photo_no') or os.path.splitext(os.path.basename(r.get('orig') or '') or r.get('name') or '')[0]
         d.text((x0 + cell // 2, y0 + cell + 8), label[:16], font=_font(22, True), anchor='mt', fill=0)
     y += ((len(rows) + per_row - 1) // per_row) * (cell + 56)
     out = path(o)
