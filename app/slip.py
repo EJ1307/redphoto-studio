@@ -2,7 +2,8 @@
 a small bill or token with all the image details, and they will take that and give to the editor"). A slip 80 mm wide
 for a receipt printer: the bill, the customer's name and phone, the package, and each chosen photo with its number
 (MG1226781, the file name in Studio) and a small picture, so the editor knows which files to edit. Nothing else (the
-owner, 17 Dec 2026: "remove the token... Bill, name, phone, package, and 2 photos to edit. That is enough.")
+owner, 17 Dec 2026: "remove the token... Bill, name, phone, package, and 2 photos to edit. That is enough.") and the
+date, as on their own paper slip (18 Dec 2026).
 
 Settings, Printing: "Token printer" (a Windows printer, or none: the slip is only saved). Every slip is saved in
 <data>\\outbox\\tokens\\<bill>.png and shown on the customer's Thank you screen."""
@@ -55,7 +56,14 @@ def make(order_id):
     # every package on its own line, long ones wrapped, never cut (18 Dec 2026: more than one package; the owner saw
     # "Regular package (size:8x6)(12-pass" cut on the slip)
     pkgs = [pkg.get('name') or ''] + [i['name'] for i in jl(o.get('items'), []) if i.get('package')]
-    fields = [('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or '')] + \
+    # their own paper slip (18 Dec 2026, the owner: "this is the minimum info that should go to the editor"): date,
+    # customer name, file numbers, package and bill number
+    day = str(o.get('paid_at') or o.get('created_at') or now())[:10]
+    try:
+        day = f'{day[8:10]}/{day[5:7]}/{day[2:4]}'
+    except Exception:
+        day = ''
+    fields = [('Date', day), ('Bill', o['bill_no'] or ''), ('Name', s.get('name') or ''), ('Phone', s.get('phone') or '')] + \
              [('Package' if i == 0 else '', p) for i, p in enumerate(pkgs) if p]
     probe = ImageDraw.Draw(Image.new('L', (W, 10), 255))
 
@@ -73,7 +81,7 @@ def make(order_id):
     h = 40 + sum(len(ls) for _, ls, _ in laid) * 34 + 70 + ((len(rows) + per_row - 1) // per_row) * (cell + 56) + 20
     im = Image.new('L', (W, h), 255)
     d = ImageDraw.Draw(im)
-    y = 20                       # only what the editor needs (the owner, 17 Dec 2026): no studio name, date or token
+    y = 20                       # only what the editor needs: no studio name or token
     for label, ls, f in laid:
         if label:
             d.text((24, y), label, font=_font(22), fill=0)
@@ -83,7 +91,7 @@ def make(order_id):
     y += 8
     d.line((20, y, W - 20, y), fill=0, width=2)
     y += 14
-    d.text((24, y), f"{len(rows)} photo{'s' if len(rows) != 1 else ''} to edit:", font=_font(24, True), fill=0)
+    d.text((24, y), f"File No ({len(rows)} photo{'s' if len(rows) != 1 else ''} to edit)", font=_font(24, True), fill=0)
     y += 40
     for i, r in enumerate(rows):
         x0 = 24 + (i % per_row) * (cell + 12)
